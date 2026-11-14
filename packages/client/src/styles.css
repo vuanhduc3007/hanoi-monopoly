@@ -2013,3 +2013,168 @@ button.small {
   margin: 8px auto 0;
   border-radius: var(--radius);
 }
+
+/* ================================================================ 2D / 3D board, tools, phone layout */
+
+/* The board frame shrinks to the board, so the tools can sit in the centre square's corner. */
+.board-wrap {
+  position: relative;
+  align-self: center;
+  justify-self: center;
+  width: min(100%, calc(100dvh - 24px));
+}
+.board-scale .board {
+  width: 100%;
+}
+.board-tools {
+  position: absolute;
+  /* Above the pieces (5), under pop-ups like the card draw (7). */
+  z-index: 6;
+  display: flex;
+  gap: 4px;
+  --corner: calc(100% * 1.6 / (var(--side, 9) + 3.2));
+  right: calc(var(--corner) + 10px);
+  bottom: calc(var(--corner) + 10px);
+}
+.board-tools button {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 7px;
+  font-size: 13px;
+  font-weight: 800;
+  background: var(--paper);
+}
+.board-tools .zoom {
+  display: none;
+  font-size: 18px;
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .board-tools .zoom {
+    display: inline-block;
+  }
+}
+
+/* ---- 2D pieces: portraits that walk tile by tile ---- */
+.pieces-2d {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.piece-2d {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition-property: transform;
+  transition-timing-function: ease-out;
+  will-change: transform;
+}
+.piece-2d .token {
+  display: block;
+  filter: drop-shadow(1px 2px 0 rgba(43, 37, 34, 0.45));
+}
+.piece-me .token {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+.piece-jail .token {
+  outline: 2px dashed var(--ink);
+  outline-offset: 1px;
+}
+/* Whose turn: a gold ring that breathes (transform / opacity only). */
+.piece-current::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 3px solid var(--gold);
+  border-radius: 50%;
+  animation: piece-ring 1.1s ease-in-out infinite alternate;
+}
+@keyframes piece-ring {
+  from {
+    transform: scale(0.94);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.1);
+    opacity: 0.55;
+  }
+}
+.piece-you {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translate(-50%, -3px);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.board-2d .tile-tokens {
+  display: none;
+}
+/* ---- 2D buildings: sized to the tile, across its top ---- */
+.board-2d .tile-buildings {
+  top: 17%;
+  left: 2px;
+  right: 2px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1px;
+  z-index: 4;
+}
+.board-2d .tile-buildings .house {
+  width: calc(100cqw / var(--units) * 0.22);
+  height: auto;
+}
+.board-2d .tile-buildings .hotel {
+  width: calc(100cqw / var(--units) * 0.3);
+  height: auto;
+}
+
+/* ---- phones held sideways: board on the left at full height, panels on the right ---- */
+@media (orientation: landscape) and (max-height: 600px) {
+  .game {
+    grid-template-columns: auto minmax(240px, 1fr);
+    height: 100dvh;
+    padding: 6px;
+    gap: 8px;
+  }
+  .board-wrap {
+    width: calc(100dvh - 12px);
+    align-self: start;
+  }
+  .board-scroll {
+    max-height: calc(100dvh - 12px);
+    border: none;
+  }
+  .side {
+    position: static;
+    height: calc(100dvh - 12px);
+    overflow: auto;
+    border-top: none;
+    padding-top: 0;
+  }
+  .drawer-toggle {
+    display: none;
+  }
+  .drawer,
+  .drawer.open {
+    display: flex;
+    max-height: none;
+  }
+  .celebration {
+    position: absolute;
+    top: 52%;
+  }
+}
+
+
+/* Holds the canvas a 3D preview makes for itself on each mount. */
+.model-3d-host {
+  display: contents;
+}

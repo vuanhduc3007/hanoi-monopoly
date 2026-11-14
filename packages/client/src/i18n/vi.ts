@@ -53,6 +53,10 @@ export const t = {
     body: 'Game miễn phí và không có quảng cáo. Nếu bạn thấy vui, có thể mời tác giả một ly cà phê bằng cách quét mã bằng ứng dụng ngân hàng.',
     qrAlt: 'Mã QR chuyển khoản ngân hàng của tác giả',
   },
+  view: {
+    switchTo: (mode: string) => (mode === '2d' ? 'Chuyển sang bàn cờ 2D (nhẹ hơn cho máy yếu)' : 'Chuyển sang bàn cờ 3D'),
+  },
+
   surrender: {
     button: 'Đầu hàng',
     title: 'Đầu hàng?',

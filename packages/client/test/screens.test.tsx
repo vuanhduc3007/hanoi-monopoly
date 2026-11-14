@@ -403,6 +403,18 @@ describe('screens', () => {
     expect(screen.getAllByText(t.assets.why.noHousesLeft).length).toBeGreaterThan(0);
   });
 
+  it('2D / 3D switch: the player choice is kept; the 2D board draws a piece per player', () => {
+    playing();
+    render(<App />);
+    expect(document.querySelectorAll('.piece-2d')).toHaveLength(2);
+    const toggle = document.querySelector('.view-toggle') as HTMLButtonElement;
+    const before = toggle.textContent;
+    fireEvent.click(toggle);
+    expect(toggle.textContent).not.toBe(before);
+    expect(localStorage.getItem('hm.view')).toBe(before === '3D' ? '2d' : '3d');
+    fireEvent.click(toggle);
+  });
+
   it('S7 trade and S8 assets open from the side panel', () => {
     playing((st) => {
       st.ownables.P01.owner = 'u1';

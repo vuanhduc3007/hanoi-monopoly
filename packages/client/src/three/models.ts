@@ -238,7 +238,8 @@ export function makeHotel(ownerColor: number | string = COLORS.indigo): THREE.Gr
   for (let i = 0; i < 4; i++) {
     g.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.05, 0.47), toon(COLORS.gold)), 0, 0.22 + i * 0.22, 0));
   }
-  g.add(at(inked(new THREE.ConeGeometry(0.36, 0.22, 4), COLORS.ink), 0, 1.21, 0));
+  // Gold roof: an ink one read as a black square from the board's camera.
+  g.add(at(inked(new THREE.ConeGeometry(0.36, 0.22, 4), COLORS.gold), 0, 1.21, 0));
   g.children[g.children.length - 1].rotation.y = Math.PI / 4;
   return g;
 }
@@ -294,13 +295,23 @@ export function disposeObject(o: THREE.Object3D): void {
   });
 }
 
+let webglChecked: boolean | null = null;
+
+/**
+ * WebGL works here. Checked once: every probe opens a GPU context, and a browser keeps
+ * only ~16 alive — past that it drops the oldest one, which is the board's.
+ */
 export function hasWebGL(): boolean {
+  if (webglChecked !== null) return webglChecked;
   try {
     const c = document.createElement('canvas');
-    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
+    webglChecked = !!(window.WebGLRenderingContext && gl);
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
   } catch {
-    return false;
+    webglChecked = false;
   }
+  return webglChecked;
 }
 
 // ---------------------------------------------------------------- dice

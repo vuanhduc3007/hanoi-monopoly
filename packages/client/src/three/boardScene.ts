@@ -536,6 +536,8 @@ export class BoardScene {
     this.pieces.clear();
     this.buildings.clear();
     this.renderer.dispose();
+    // The listener is gone already: this loss is ours, not one to recover from.
+    this.renderer.forceContextLoss();
   }
 }
 

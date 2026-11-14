@@ -69,5 +69,8 @@ export class Showcase {
     cancelAnimationFrame(this.frame);
     for (const c of this.holder.children) disposeObject(c);
     this.renderer.dispose();
+    // Free the GPU context now, not at garbage collection: each pop-up opens one, and
+    // too many alive make the browser drop the board's.
+    this.renderer.forceContextLoss();
   }
 }

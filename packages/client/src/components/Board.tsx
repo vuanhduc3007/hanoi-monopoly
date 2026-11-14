@@ -9,7 +9,8 @@ import { useStore } from '../store';
 import { CardBack, Flag, Hotel, House, TileIcon } from '../art/icons';
 import { artFor } from '../art/tileArt';
 import { Dice } from './Dice';
-import { Token } from './Token';
+import { Pieces2D } from './Pieces2D';
+import { useViewMode } from '../lib/viewPref';
 import { useCallback, useEffect, useState } from 'react';
 import { Board3D } from '../three/Board3D';
 import { Celebration } from './Celebration';
@@ -43,10 +44,15 @@ export function Board({ state, room, onTile }: Props) {
   const spotted = spotId ? state.players.find((p) => p.id === spotId && !p.bankrupt) : undefined;
   const [threeD, setThreeD] = useState(false);
   const onActive = useCallback((on: boolean) => setThreeD(on), []);
+  // 2D or 3D is the player's choice; 2D also when this device has no working WebGL.
+  const view = useViewMode();
+  const [noWebGL, setNoWebGL] = useState(false);
+  const onFail = useCallback(() => setNoWebGL(true), []);
+  const use3d = view === '3d' && !noWebGL;
   useMoneyChanges(state);
   return (
     <div
-      className={`board board-${D.id}${threeD ? ' board-3d-on' : ''}`}
+      className={`board board-${D.id}${threeD ? ' board-3d-on' : ' board-2d'}`}
       style={{ '--side': sideLength() } as CSSProperties}
       role="grid"
       aria-label={t.appTitle}
@@ -55,7 +61,6 @@ export function Board({ state, room, onTile }: Props) {
         const { row, col, side } = tileCell(tile.position);
         const own = state.ownables[tile.ref];
         const def = D.ownables[tile.ref];
-        const tokens = state.players.filter((p) => !p.bankrupt && p.position === tile.position);
         const hotel = own && own.level === hotelLevel(state);
         return (
           <button
@@ -105,25 +110,11 @@ export function Board({ state, room, onTile }: Props) {
                 )}
               </span>
             )}
-            {tokens.length > 0 && (
-              <span className="tile-tokens">
-                {tokens.map((p) => (
-                  <Token
-                    key={p.id}
-                    character={p.character}
-                    name={nameOf(room, p.id)}
-                    color={colorOf(room, p.id)}
-                    size={p.id === room.you ? 24 : 18}
-                    className={`${p.id === current ? 'token-current' : ''}${p.inJail ? ' token-jail' : ''}${p.id === room.you ? ' token-me' : ''}`}
-                  />
-                ))}
-              </span>
-            )}
           </button>
         );
       })}
       <Center state={state} room={room} />
-      <Board3D state={state} room={room} onActive={onActive} />
+      {use3d ? <Board3D state={state} room={room} onActive={onActive} onFail={onFail} /> : <Pieces2D state={state} room={room} />}
       <Celebration state={state} room={room} />
       <CardDraw state={state} room={room} />
       <ArrestBanner room={room} />

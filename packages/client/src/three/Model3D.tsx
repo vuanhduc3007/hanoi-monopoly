@@ -22,24 +22,34 @@ export function Model3D({
   fallback: ReactNode;
   className?: string;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLSpanElement>(null);
   const stage = useRef<Showcase | null>(null);
   const [ok, setOk] = useState(() => typeof window !== 'undefined' && hasWebGL());
 
   useEffect(() => {
-    if (!ok || !canvas.current) return;
+    if (!ok || !host.current) return;
+    // A fresh canvas per mount: the disposed renderer releases its GPU context for good.
+    const canvas = document.createElement('canvas');
+    canvas.className = `model-3d ${className}`;
+    canvas.style.width = `${size}px`;
+    canvas.style.height = `${size}px`;
+    canvas.setAttribute('aria-hidden', 'true');
+    host.current.appendChild(canvas);
     try {
-      const s = new Showcase(canvas.current);
+      const s = new Showcase(canvas);
       s.setSize(size, size);
       s.start();
       stage.current = s;
       return () => {
         s.dispose();
+        canvas.remove();
         stage.current = null;
       };
     } catch {
+      canvas.remove();
       setOk(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ok, size]);
 
   useEffect(() => {
@@ -49,5 +59,5 @@ export function Model3D({
   }, [id, height, ok]);
 
   if (!ok) return <div className={`model-3d model-fallback ${className}`}>{fallback}</div>;
-  return <canvas ref={canvas} className={`model-3d ${className}`} style={{ width: size, height: size }} aria-hidden />;
+  return <span ref={host} className="model-3d-host" />;
 }

@@ -496,3 +496,15 @@ Mọi nhân vật ở mọi cỡ bàn đều trong ±2,8 điểm % (trước đ�
   - Thợ xây: đội 4 người giảm giá xây 10% (từ 0).
   - Kết quả: Truyền thống / Nhanh trong ±3,6; chế độ Đội lệch xa nhất Tài xế Grab đội 8 người +3,9, Chủ trọ đội 6 người (2×3) −3,8, Ninja Lead và Bác sĩ lạ đội 4–6 người +3,4…+3,5.
 
+### Bàn cờ 2D / 3D do người chơi chọn, sửa lỗi tự rơi về 2D, bố cục điện thoại
+
+- **Lỗi tự chuyển sang 2D giữa ván**: mỗi lần hiện pop-up mua đất / xây nhà (mô hình 3D xoay) và mỗi lần kiểm tra WebGL, game mở thêm một GPU context mà không trả lại; trình duyệt chỉ giữ khoảng 16 context, vượt quá thì cắt cái cũ nhất — chính là bàn cờ. Sau 3 lần dựng lại không được, bàn rơi về 2D. Sửa:
+  - Kiểm tra WebGL một lần duy nhất và trả context thử ngay.
+  - Gỡ một mô hình 3D (bàn cờ, pop-up) là trả GPU context ngay (`forceContextLoss`); mỗi lần dựng tạo canvas mới (canvas đã trả context không dùng lại được — chế độ StrictMode của React dựng hai lần).
+  - Bàn mất context (driver GPU khởi động lại…) thì tự dựng lại 3D sau 0,6 giây, **không chuyển sang 2D**; chỉ khi GPU hỏng liên tục 8 lần (hoặc máy không có WebGL) mới dùng 2D.
+  - Thử tự chơi 2 người đến lượt 17 (14 lần mua đất có pop-up 3D): bàn giữ 3D, không mất context lần nào.
+- **Nút 2D / 3D** ở góc trong của ô giữa bàn cờ (cạnh nút phóng to / thu nhỏ trên điện thoại): người chơi tự chọn, lưu cho các ván sau (`localStorage`). 2D nhẹ hơn cho máy yếu.
+- **Chế độ 2D**: quân là chân dung nhân vật to bằng khoảng 60% bề ngang ô (nhỏ lại khi nhiều người chung ô), đứng trên phần hình của ô (tên ô ở dưới vẫn đọc được), **đi từng ô** như quân 3D (cùng kế hoạch đường đi từ sự kiện server; vào tù, Mở cổng, thẻ dịch chuyển thì nhảy thẳng). Người đang tới lượt có vòng vàng nhấp nháy, quân của mình có nhãn "BẠN". Nhà / khách sạn 2D to theo cỡ ô, xếp ngang đầu ô.
+- **Khách sạn 3D**: mái vàng thay mái đen (nhìn từ góc bàn cờ trông như một ô vuông đen).
+- **Điện thoại nằm ngang** (cao ≤ 600px): bàn cờ bên trái cao bằng màn hình, bảng điều khiển bên phải cuộn riêng; người chơi, nhật ký, chat luôn mở. Trước đây bàn cờ rộng bằng màn hình nên chỉ thấy được một phần ba bàn. **Điện thoại dọc** giữ bàn cờ trên, bảng dưới. Nút công cụ nằm trong ô giữa nên không che ô đất nào ở cỡ thường.
+

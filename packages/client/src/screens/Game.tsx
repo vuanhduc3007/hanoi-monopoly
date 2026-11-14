@@ -18,6 +18,20 @@ import { useStore } from '../store';
 import { GameOver } from './GameOver';
 import { MuteButton } from '../sound/MuteButton';
 import { useGameSounds } from '../sound/useSounds';
+import { setViewMode, useViewMode } from '../lib/viewPref';
+import { sideLength } from '../lib/board';
+import type { CSSProperties } from 'react';
+
+/** 2D / 3D switch: the player's choice, kept for the next games. */
+function ViewToggle() {
+  const view = useViewMode();
+  const next = view === '3d' ? '2d' : '3d';
+  return (
+    <button className="view-toggle" onClick={() => setViewMode(next)} title={t.view.switchTo(next)} aria-label={t.view.switchTo(next)}>
+      {view === '3d' ? '3D' : '2D'}
+    </button>
+  );
+}
 
 /** Room code for coming back later; a click copies the invite link. */
 function RoomCode({ code }: { code: string }) {
@@ -166,17 +180,19 @@ export function Game({ room }: { room: RoomView }) {
   };
   return (
     <main className="game">
-      <div className={`board-wrap${picking ? ' picking' : ''}`} data-coach="board">
+      <div className={`board-wrap${picking ? ' picking' : ''}`} data-coach="board" style={{ '--side': sideLength() } as CSSProperties}>
         <div className="board-scroll">
           <div className="board-scale" style={{ width: `${zoom * 100}%` }}>
             <Board state={state} room={room} onTile={onTile} />
           </div>
         </div>
-        <div className="zoom-controls">
-          <button onClick={() => setZoom(Math.max(1, zoom - 0.5))} disabled={zoom <= 1} aria-label={t.mobile.zoomOut}>
+        {/* Inside the centre square's corner, so it never covers a tile at normal size. */}
+        <div className="board-tools">
+          <ViewToggle />
+          <button className="zoom" onClick={() => setZoom(Math.max(1, zoom - 0.5))} disabled={zoom <= 1} aria-label={t.mobile.zoomOut}>
             −
           </button>
-          <button onClick={() => setZoom(Math.min(2.5, zoom + 0.5))} disabled={zoom >= 2.5} aria-label={t.mobile.zoomIn}>
+          <button className="zoom" onClick={() => setZoom(Math.min(2.5, zoom + 0.5))} disabled={zoom >= 2.5} aria-label={t.mobile.zoomIn}>
             +
           </button>
         </div>

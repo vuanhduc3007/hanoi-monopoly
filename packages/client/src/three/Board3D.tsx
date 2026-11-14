@@ -11,16 +11,31 @@ import { hasWebGL } from './models';
 
 /** Extra canvas space above the board so tall pieces on the top row are not clipped. */
 export const TOP_BLEED = 0.1;
-/** A lost GPU context: show the 2D pieces, then try a new canvas this many times. */
-const RESTORE_TRIES = 3;
-const RESTORE_MS = 1500;
+/**
+ * A lost GPU context (driver reset, memory): the board stays in 3D and a fresh canvas
+ * replaces the dead one shortly — never a switch to 2D mid-game. Only a GPU that keeps
+ * failing this many times in a row gives up (onFail).
+ */
+const RESTORE_TRIES = 8;
+const RESTORE_MS = 600;
 
 /**
- * Transparent WebGL layer over the 2D board. Calls onActive(true) once it
- * runs, so the board can hide its 2D pieces; without WebGL it renders nothing.
+ * Transparent WebGL layer over the 2D board. Calls onActive(true) once it runs, so the
+ * board hides its 2D pieces; onFail() when WebGL does not work here at all.
  */
-export function Board3D({ state, room, onActive }: { state: PublicState; room: RoomView; onActive: (on: boolean) => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+export function Board3D({
+  state,
+  room,
+  onActive,
+  onFail,
+}: {
+  state: PublicState;
+  room: RoomView;
+  onActive: (on: boolean) => void;
+  onFail: () => void;
+}) {
+  /** Marks where the layer goes; the canvas itself is made per mount (see below). */
+  const host = useRef<HTMLSpanElement>(null);
   const scene = useRef<BoardScene | null>(null);
   /** Positions before the latest update (to plan walks). */
   const positions = useRef<Record<string, number> | null>(null);
@@ -29,21 +44,33 @@ export function Board3D({ state, room, onActive }: { state: PublicState; room: R
   const tries = useRef(0);
 
   useEffect(() => {
-    const el = canvas.current;
-    if (!el || !hasWebGL()) return;
+    const board0 = host.current?.parentElement;
+    if (!board0) return;
+    if (!hasWebGL()) return onFail();
+    // A fresh canvas for every mount: a disposed renderer releases its GPU context, and a
+    // canvas whose context was released cannot get a working one again.
+    const el = document.createElement('canvas');
+    el.className = 'board-3d';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.top = `-${TOP_BLEED * 100}%`;
+    el.style.height = `${(1 + TOP_BLEED) * 100}%`;
+    board0.appendChild(el);
     let s: BoardScene;
     try {
       s = new BoardScene(el, t.you.toUpperCase());
     } catch {
-      return;
+      el.remove();
+      return onFail();
     }
     scene.current = s;
     s.onArrest = (player) => store.set({ arrest: { player, at: Date.now() } });
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let healthy: ReturnType<typeof setTimeout> | undefined = setTimeout(() => (tries.current = 0), 30_000);
     s.onContextLost = () => {
-      onActive(false);
-      store.set({ board3d: false });
+      clearTimeout(healthy);
+      healthy = undefined;
       if (tries.current++ < RESTORE_TRIES) retry = setTimeout(() => setGen((g) => g + 1), RESTORE_MS);
+      else onFail();
     };
     const board = el.parentElement!;
     const measure = () => {
@@ -70,15 +97,17 @@ export function Board3D({ state, room, onActive }: { state: PublicState; room: R
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearTimeout(retry);
+      clearTimeout(healthy);
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       s.dispose();
+      el.remove();
       scene.current = null;
       positions.current = null;
       store.set({ board3d: false });
       onActive(false);
     };
-  }, [onActive, gen]);
+  }, [onActive, onFail, gen]);
 
   useEffect(() => {
     const s = scene.current;
@@ -115,7 +144,7 @@ export function Board3D({ state, room, onActive }: { state: PublicState; room: R
     store.set({ animUntil: Date.now() + busy });
   }, [state, room, gen]);
 
-  return <canvas key={gen} ref={canvas} className="board-3d" aria-hidden style={{ top: `-${TOP_BLEED * 100}%`, height: `${(1 + TOP_BLEED) * 100}%` }} />;
+  return <span ref={host} hidden />;
 }
 
 const positionOf = (id: string) => D.ownables[id].position;

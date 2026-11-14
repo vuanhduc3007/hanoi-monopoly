@@ -14,6 +14,8 @@ interface Anchor {
   y: number;
   w: number;
   h: number;
+  /** Top of the tile's name when shown: pieces stand above it. */
+  nameTop?: number;
 }
 
 /** The dice show in the centre for a moment before the pieces set off. */
@@ -32,6 +34,14 @@ function slot(i: number, n: number, wide: boolean): { dx: number; dy: number } {
   }
   const a = (i / n) * Math.PI * 2 - Math.PI / 2;
   return { dx: Math.cos(a) * 0.26, dy: Math.sin(a) * 0.2 };
+}
+
+/** Top edge of a piece of this size on tile `a`: on the picture, never over the name. */
+function pieceTop(a: Anchor, size: number, dy: number): number {
+  const top = a.y - a.h * 0.1 + dy * a.h - size / 2;
+  const limit = (a.nameTop ?? a.y + a.h / 2) - 2 - size;
+  // Not above the tile either (a short side tile with a tall name: then overlap the band).
+  return Math.max(a.y - a.h / 2 + 1, Math.min(top, limit));
 }
 
 function stepDuration(s: Step, walks: number): number {
@@ -62,11 +72,19 @@ export function Pieces2D({ state, room }: { state: PublicState; room: RoomView }
     const board = el?.parentElement;
     if (!el || !board) return;
     const measure = () => {
-      const box = board.getBoundingClientRect();
+      // Relative to this layer (inside the board's border), where the pieces are placed.
+      const box = el.getBoundingClientRect();
       const next: Anchor[] = [];
       board.querySelectorAll<HTMLElement>('.tile[data-pos]').forEach((tile) => {
         const r = tile.getBoundingClientRect();
-        next[Number(tile.dataset.pos)] = { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2, w: r.width, h: r.height };
+        const name = tile.querySelector('.tile-name')?.getBoundingClientRect();
+        next[Number(tile.dataset.pos)] = {
+          x: r.left - box.left + r.width / 2,
+          y: r.top - box.top + r.height / 2,
+          w: r.width,
+          h: r.height,
+          ...(name && name.height > 0 ? { nameTop: name.top - box.top } : {}),
+        };
       });
       setAnchors(next);
     };
@@ -112,6 +130,8 @@ export function Pieces2D({ state, room }: { state: PublicState; room: RoomView }
 
   const current = currentPlayer(state).id;
   const alive = state.players.filter((p) => !p.bankrupt);
+  // One size for every piece, from an ordinary tile (corners are 1.6× bigger).
+  const base = anchors.reduce((m, a) => (a ? Math.min(m, a.w, a.h) : m), Infinity);
   return (
     <div ref={layer} className="pieces-2d" aria-hidden>
       {alive.map((p) => {
@@ -121,14 +141,13 @@ export function Pieces2D({ state, room }: { state: PublicState; room: RoomView }
         const here = alive.filter((q) => (shown[q.id]?.tile ?? q.position) === at.tile).map((q) => q.id).sort();
         const { dx, dy } = slot(here.indexOf(p.id), here.length, a.w >= a.h);
         const me = p.id === room.you;
-        const side = Math.min(a.w, a.h);
-        // Big enough to read the portrait; shrinks a little when several share a tile.
-        const size = Math.max(18, side * (here.length > 2 ? 0.44 : here.length === 2 ? 0.5 : 0.62) * (me ? 1.1 : 1));
+        // Big enough to read the portrait; smaller only when several share a tile.
+        const size = Math.max(18, (Number.isFinite(base) ? base : 30) * (here.length > 2 ? 0.46 : here.length === 2 ? 0.54 : 0.64));
         const style = {
           width: size,
           height: size,
-          // On the tile's picture, above its name (which sits at the bottom).
-          transform: `translate(${a.x + dx * a.w - size / 2}px, ${a.y + dy * a.h - a.h * (a.h > a.w * 1.2 ? 0.13 : 0.1) - size / 2}px)`,
+          // On the tile's picture, its bottom just above the tile's name.
+          transform: `translate(${a.x + dx * a.w - size / 2}px, ${pieceTop(a, size, dy)}px)`,
           transitionDuration: `${at.ms}ms`,
           zIndex: me ? 3 : p.id === current ? 2 : 1,
         } as CSSProperties;

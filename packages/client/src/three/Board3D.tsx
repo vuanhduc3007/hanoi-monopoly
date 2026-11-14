@@ -78,11 +78,13 @@ export function Board3D({
       const anchors: Anchor[] = [];
       board.querySelectorAll<HTMLElement>('.tile[data-pos]').forEach((tile) => {
         const r = tile.getBoundingClientRect();
+        const name = tile.querySelector('.tile-name')?.getBoundingClientRect();
         anchors[Number(tile.dataset.pos)] = {
           x: r.left - box.left + r.width / 2,
           y: r.top - box.top + r.height / 2,
           w: r.width,
           h: r.height,
+          ...(name && name.height > 0 ? { nameTop: name.top - box.top } : {}),
         };
       });
       const b = board.getBoundingClientRect();

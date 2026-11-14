@@ -1191,17 +1191,6 @@ h3,
 .board-3d-on .tile-buildings {
   display: none;
 }
-/* Tile names stay readable over the 3D pieces: drawn above the canvas on a paper chip.
-   (Tiles make no stacking context, so this z-index competes with the canvas'.) */
-.board-3d-on .tile-name {
-  position: relative;
-  z-index: 6;
-  max-width: 100%;
-  padding: 0 2px;
-  border-radius: 3px;
-  background: rgba(247, 238, 216, 0.82);
-  pointer-events: none;
-}
 
 /* ---- purchase / build pop-up ---- */
 .celebration {

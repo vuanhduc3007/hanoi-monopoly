@@ -22,6 +22,8 @@ export interface Anchor {
   y: number;
   w: number;
   h: number;
+  /** Top of the tile's name (canvas px), when the name is shown: pieces stand above it. */
+  nameTop?: number;
 }
 
 export interface PieceView {
@@ -186,8 +188,9 @@ export class BoardScene {
     return out;
   }
 
-  private pieceScale(v: PieceView): number {
-    return this.unit * (v.isMe ? 0.54 : 0.44);
+  /** Every piece the same size (yours is told apart by its BẠN marker, not by size). */
+  private pieceScale(_v: PieceView): number {
+    return this.unit * 0.42;
   }
 
   /** Where a piece stands on a tile, shifted when several share it. */
@@ -198,7 +201,10 @@ export class BoardScene {
     if (!here.includes(id)) here.push(id);
     here.sort();
     const { dx, dy } = slotOffset(here.indexOf(id), here.length);
-    return this.groundAt(a.x + dx * a.w, a.y + a.h * 0.22 + dy * a.h);
+    // Feet just above the tile's name: the figure rises over the picture and the band,
+    // and the name at the bottom of the tile stays readable.
+    const feet = a.nameTop !== undefined ? Math.min(a.nameTop - 3, a.y + a.h * 0.25) : a.y - a.h * 0.04;
+    return this.groundAt(a.x + dx * a.w, Math.min(feet, feet + dy * a.h * 0.6));
   }
 
   /**

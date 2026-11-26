@@ -4,10 +4,11 @@
  * fixed points: onTurnStart, onPassGo, onLand, onPayRent, onRentPaid,
  * onDrawCard, onPurchase, onBankrupt.
  */
-import { activePlayers, emit, fail, hotelLevel, housesForHotel, ownedBy, type Ctx } from './ctx';
+import { activePlayers, emit, fail, hotelLevel, housesForHotel, opponentsOf, ownedBy, type Ctx } from './ctx';
 import { characterFor, type GameData, type TableKind, type TileDef } from './data';
 import { expireEffectsOf, isImmune } from './effects';
 import { repayTasks } from './loans';
+import { recordFlow, snapshotTurn } from './timeRewind';
 import type { DeckName, Effect, PayTask, PlayerState, Task } from './types';
 
 // ---------------------------------------------------------------- queries
@@ -137,7 +138,16 @@ export function cardPayMultiplier(c: Ctx, p: PlayerState): number {
 
 export function taxAmount(c: Ctx, p: PlayerState, taxRef: string): number {
   const t = traitsOf(c, p, 'tax_override').find((x) => x.tax === taxRef);
-  return t ? (t.amount as number) : c.d.economy.taxes[taxRef];
+  const base = t ? (t.amount as number) : c.d.economy.taxes[taxRef];
+  // Cán bộ thuế pays his own taxes in full and then some (an example to the ward).
+  const mult = trait(c, p, 'tax_multiplier');
+  return mult ? Math.ceil(base * (mult.value as number) - 1e-9) : base;
+}
+
+/** Cán bộ thuế's Truy thu: the share of the target's cash, rounded down to tens, up to `maxAmount`. */
+export function auditAmount(sk: Effect, targetCash: number): number {
+  const share = Math.floor((Math.max(0, targetCash) * (sk.rate as number)) / 10) * 10;
+  return Math.min(share, (sk.maxAmount as number | undefined) ?? Infinity);
 }
 
 /** Percent for pay_percent_cash cards (EV10), honouring character overrides. */
@@ -205,6 +215,7 @@ export function onTurnStart(c: Ctx, p: PlayerState): void {
     }
   }
   p.doublesCount = 0;
+  snapshotTurn(c, p);
 }
 
 /** Salary and lap passives. Returns payments due right away (loan repayments), before the tile is handled. */
@@ -216,6 +227,17 @@ export function onPassGo(c: Ctx, p: PlayerState): Task[] {
   const salary = salaryFor(c, p);
   p.cash += salary;
   emit(c, 'salary', { player: p.id, amount: salary, passes: p.goPasses });
+  // Streamer Tộc trưởng: opponents donate a little of their salary to his stream.
+  for (const q of opponentsOf(c, p)) {
+    const t = trait(c, q, 'opponent_go_donation');
+    if (!t) continue;
+    const amount = Math.min(t.amount as number, Math.max(0, p.cash));
+    if (amount <= 0) continue;
+    p.cash -= amount;
+    q.cash += amount;
+    recordFlow(c, p.id, { kind: 'player', id: q.id }, amount);
+    emit(c, 'payment', { from: p.id, to: { kind: 'player', id: q.id }, amount, kind: 'other', reason: 'donate' });
+  }
   // F0 chứng khoán: dividend on the list price of unmortgaged holdings.
   const div = trait(c, p, 'dividend');
   if (div) {

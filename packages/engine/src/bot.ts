@@ -7,11 +7,13 @@
  * - Bids in auctions up to the list price (never more than its cash).
  * - Rejects trades unless they complete one of its colour groups.
  */
+import { rewindBlock } from './timeRewind';
 import { buildBlock, buildError, moveHouseBlock, partialFreeBuild, unmortgageCost } from './assets';
 import {
   adjustRule,
   buildCostFor,
   canOwn,
+  auditAmount,
   flashSalePrice,
   postRollOptions,
   purchasePrice,
@@ -72,6 +74,9 @@ export const BOT_DEFAULTS: BotOptions = {
 };
 
 const clone = (s: GameState): GameState => JSON.parse(JSON.stringify(s));
+
+/** Đại Ái Tiên Tôn turns a turn back when it cost at least this much. */
+const REWIND_LOSS = 100;
 
 /**
  * Who must act next: the player a pending decision belongs to, or the
@@ -224,6 +229,13 @@ function turnStartSkill(c: Ctx, p: PlayerState): Action | null {
     }
     // Mở cổng gives up the roll (and its trip round the board): only for a clearly better tile.
     if (sk.type === 'scholarship') return { type: 'useSkill', player: p.id };
+    // Lên sóng gây quỹ: a round of everyone's taxes and fines — on whenever it is ready.
+    if (sk.type === 'stream_fundraiser' && opponents.length > 0) return { type: 'useSkill', player: p.id };
+    // Truy thu: the richest opponent, when it is worth a turn.
+    if (sk.type === 'tax_audit') {
+      const best = opponents.map((q) => ({ q, amount: auditAmount(sk, q.cash) })).sort((a, b) => b.amount - a.amount)[0];
+      if (best && best.amount >= 40) return { type: 'useSkill', player: p.id, target: best.q.id };
+    }
     if (sk.type === 'buyout') {
       const pick = bestBuyout(c, p, (id) => buyoutPrice(c, sk, id));
       if (pick) return { type: 'useSkill', player: p.id, propertyId: pick };
@@ -417,6 +429,10 @@ function rentAtLevel(c: Ctx, id: string): number {
 }
 
 function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
+  // Nghịch chuyển quang âm: undo a turn that cost a lot (a big rent, a tax) and roll again.
+  if (p.turnStart && rewindBlock(c, p) === null && p.turnStart.cash - p.cash >= REWIND_LOSS) {
+    return { type: 'useSkill', player: p.id };
+  }
   // Mở cổng after the roll: a free second landing, worth it for a clearly good swap.
   if (skillAvailable(c, p, 'portal') && !p.inJail) {
     const pick = bestPortal(c, p);

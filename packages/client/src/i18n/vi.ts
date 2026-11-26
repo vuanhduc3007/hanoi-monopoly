@@ -266,6 +266,12 @@ export const t = {
     waitingFor: (name: string) => `Đang chờ ${name}…`,
     skills: 'Kỹ năng',
     chooseTarget: 'Chọn đối thủ',
+    rewindWhy: {
+      notReady: '',
+      notEnd: 'Chỉ dùng ở cuối lượt của bạn',
+      jail: 'Không dùng khi đang ở Bãi giữ xe',
+      changed: 'Lượt này đã mua, xây, bán, thế chấp, rút thẻ hoặc giao dịch — không quay ngược được',
+    } as Record<string, string>,
     chooseGroup: 'Chọn nhóm màu',
     skillUsed: 'Đã dùng kỹ năng',
     skillCooldown: (name: string, n: number) => `${name}: hồi lại sau ${n} lượt nữa`,
@@ -881,6 +887,23 @@ export function describeTrait(e: Effect): string {
       return `Mua ngay 1 ô đối thủ đang thế chấp, trả họ giá thế chấp + ${pct(e.premium)} (ô vẫn thế chấp)`;
     case 'go_donation':
       return `Mỗi lần qua ${D.board[0].name} góp ${money(e.amount)} vào Quỹ khuyến học`;
+    // ---- C18–C20
+    case 'opponent_go_donation':
+      return `Donate: mỗi lần đối thủ qua ${D.board[0].name}, họ donate cho bạn ${money(e.amount)}`;
+    case 'stream_fundraiser':
+      return 'Đến lượt kế của bạn, mọi khoản đối thủ phải nộp cho ngân hàng hoặc Quỹ (thuế, phí, tiền phạt, tiền thẻ) chuyển vào túi bạn';
+    case 'tax_share':
+      return `Đối thủ nộp ô thuế thì ngân hàng trích cho bạn ${pct(e.rate)} số thuế đó`;
+    case 'tax_multiplier':
+      return `Cán bộ gương mẫu: tự nộp thuế gấp ${String(e.value).replace('.', ',')} lần`;
+    case 'tax_audit':
+      return `Chọn một đối thủ: họ nộp cho bạn ${pct(e.rate)} tiền mặt đang có (làm tròn xuống hàng chục${
+        e.maxAmount !== undefined ? `, tối đa ${money(e.maxAmount)}` : ''
+      })`;
+    case 'rewind':
+      return 'Cuối lượt của bạn: quay ngược cả lượt — về lại ô đầu lượt, tiền trao tay trong lượt đó hoàn lại như cũ, rồi tung lại. Không dùng được nếu trong lượt đã mua, xây, bán, thế chấp, rút thẻ, giao dịch, hoặc đang ở Bãi giữ xe';
+    case 'revive':
+      return 'Xuân Thu Thiền (1 lần mỗi ván): khi bán hết vẫn không trả nổi nợ, thời gian quay ngược — món nợ biến mất, bạn về lại ô đầu lượt gần nhất với số tiền lúc đó';
     case 'collect_contribution':
       return e.totalToSelf !== undefined
         ? `Các đối thủ góp tổng ${money(e.totalToSelf)} cho bạn và ${money(e.totalToFund)} vào Quỹ khuyến học (chia đều, làm tròn lên)${perOpponent(
@@ -997,6 +1020,9 @@ const reasonText = (r: unknown): string => {
   if (s === 'sicbo') return ' (tài xỉu)';
   if (s === 'parkBonus') return ' (thưởng Văn Miếu)';
   if (s === 'loanRepay') return ' (trả nợ tín dụng đen)';
+  if (s === 'donate') return ' (donate)';
+  if (s === 'taxAudit') return ' (truy thu thuế)';
+  if (s === 'taxShare') return ' (trích thuế)';
   if (D.ownables[s]) return ` (thuê ${tileName(s)})`;
   return '';
 };
@@ -1022,7 +1048,9 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
     case 'tripleDoubles':
       return `${p} tung đôi 3 lần liên tiếp!`;
     case 'moved':
-      return null;
+      return e.rewind ? `${p} quay ngược thời gian về ${D.board[e.to as number]?.name ?? ''}` : null;
+    case 'revived':
+      return `Xuân Thu Thiền: ${p} quay ngược thời gian, món nợ ${money(e.amount as number)} biến mất`;
     case 'landed':
       return `${p} dừng ở ${D.board[e.position as number].name}`;
     case 'salary':
@@ -1054,7 +1082,9 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
             ? `${p} vào ${tileName(e.propertyId as string)} của đồng đội — miễn thuê`
             : null;
     case 'payment':
-      return `${name(e.from as string)} trả ${to(e.to, name)} ${money(e.amount as number)}${reasonText(e.reason)}`;
+      // Truy thu already has its own line (skillUsed).
+      if (e.reason === 'taxAudit') return null;
+      return `${name(e.from as string)} trả ${to(e.to, name)} ${money(e.amount as number)}${reasonText(e.reason)}${e.stream ? ' — đang lên sóng gây quỹ' : ''}`;
     case 'paymentSkipped':
       return null;
     case 'gain':
@@ -1144,6 +1174,9 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
       if (e.skill === 'move_house') return `${p} dời 1 nhà từ ${tileName(e.from as string)} sang ${tileName(e.propertyId as string)}`;
       if (e.skill === 'portal') return `${p} mở cổng, đổi chỗ với ${name(e.target as string)}`;
       if (e.skill === 'forced_loan') return null;
+      if (e.skill === 'tax_audit') return `${p} truy thu thuế ${name(e.target as string)} ${money(e.amount as number)}`;
+      if (e.skill === 'stream_fundraiser') return `${p} lên sóng gây quỹ: tiền thuế, phí, phạt của đối thủ chảy vào túi ${p}`;
+      if (e.skill === 'rewind') return `${p} dùng Nghịch chuyển quang âm: quay ngược cả lượt`;
       if (e.skill === 'buyout')
         return `${p} mua đứt ${tileName(e.propertyId as string)} của ${name(e.from as string)} giá ${money(e.amount as number)}`;
       if (e.skill === 'scholarship')
@@ -1172,6 +1205,6 @@ export const ENGINE_EVENT_TYPES_HANDLED = [
   'paymentSkipped', 'gain', 'rentBonus', 'commission', 'fundCollected', 'fundDeposit', 'cardDrawn', 'cardKept',
   'cardEffect', 'cardDrawing', 'deckEmpty', 'effectStarted', 'effectExpired', 'jailed', 'leftJail', 'stayedInJail',
   'goToJailIgnored', 'built', 'buildingSold', 'mortgaged', 'unmortgaged', 'tradeProposed', 'tradeAccepted',
-  'tradeRejected', 'tradeCancelled', 'debt', 'loan', 'cardImmune', 'bailout', 'surrendered', 'teamSurrenderProposed', 'teamSurrenderAgreed', 'teamSurrenderDeclined', 'teamSurrendered', 'bankrupt', 'skillUsed', 'skillTriggered', 'skillReady', 'decisionRequired', 'sicbo', 'sicboOpened', 'betPlaced', 'sicboRolled',
+  'tradeRejected', 'tradeCancelled', 'debt', 'loan', 'cardImmune', 'bailout', 'revived', 'surrendered', 'teamSurrenderProposed', 'teamSurrenderAgreed', 'teamSurrenderDeclined', 'teamSurrendered', 'bankrupt', 'skillUsed', 'skillTriggered', 'skillReady', 'decisionRequired', 'sicbo', 'sicboOpened', 'betPlaced', 'sicboRolled',
   'gameCreated', 'gameOver',
 ];

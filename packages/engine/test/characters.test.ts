@@ -24,6 +24,8 @@ describe('character data', () => {
       // C13–C17: test/characters3.test.ts
       'auction_discount', 'flash_sale', 'rent_bonus_groups', 'raise_rent', 'move_house',
       'loan_shark', 'forced_loan', 'portal',
+      // C18–C20: test/characters4.test.ts
+      'opponent_go_donation', 'stream_fundraiser', 'tax_share', 'tax_multiplier', 'tax_audit', 'rewind', 'revive',
     ]);
     for (const ch of Object.values(D.characters)) {
       for (const t of [...ch.passives, ...ch.drawbacks, ch.skill]) expect(covered).toContain(t.type);

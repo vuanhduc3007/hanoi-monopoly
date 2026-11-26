@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  auditAmount,
   buyoutPriceFor,
   flashSalePrice,
   gambleWorst,
@@ -8,6 +9,7 @@ import {
   whyCantFreeBuild,
   whyCantMoveHouse,
   whyCantBuyout,
+  whyCantRewind,
   type BuildBlock,
   type PublicState,
 } from '@hanoi-monopoly/engine';
@@ -483,8 +485,45 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
       </div>
     );
   }
+  // Nghịch chuyển quang âm: only at the end of his own turn; says why it cannot be used.
+  if (skill.type === 'rewind') {
+    if (!isMyTurn(room, state) || state.turn.phase !== 'end') return null;
+    const why = whyCantRewind(state, self.id, D);
+    return (
+      <div className="skill">
+        <button data-coach="skill" disabled={!!why} onClick={() => act({ type: 'useSkill' })}>
+          {t.act.skills}: {skill.name}
+        </button>
+        {why && why !== 'notReady' && <span className="muted"> {t.act.rewindWhy[why]}</span>}
+      </div>
+    );
+  }
+  // Truy thu: pick an opponent; the amount shows on each button.
+  if (skill.type === 'tax_audit') {
+    const opponents = state.players.filter((p) => p.id !== self.id && !p.bankrupt && !teammates(state, self.id, p.id));
+    return (
+      <div className="skill">
+        <button data-coach="skill" onClick={() => setOpen(!open)}>
+          {t.act.skills}: {skill.name}
+        </button>
+        {open && (
+          <div className="buttons">
+            <span className="muted">{t.act.chooseTarget}</span>
+            {opponents.map((p) => {
+              const amount = auditAmount(skill, p.cash);
+              return (
+                <button key={p.id} disabled={amount <= 0} onClick={() => act({ type: 'useSkill', target: p.id })}>
+                  {nameOf(room, p.id)} · {money(amount)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
   // One-click skills.
-  if (skill.type === 'host_sicbo' || skill.type === 'collect_contribution') {
+  if (skill.type === 'host_sicbo' || skill.type === 'collect_contribution' || skill.type === 'stream_fundraiser') {
     return (
       <div className="skill">
         <button data-coach="skill" onClick={() => act({ type: 'useSkill' })}>

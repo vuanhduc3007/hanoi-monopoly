@@ -14,14 +14,16 @@ export {
   whyCantBuyout,
   buyoutPriceFor,
   netWorth,
+  whyCantRewind,
 } from './engine';
+export type { RewindBlock } from './timeRewind';
 export type { BuildBlock, MoveHouseBlock, LoanOffer } from './engine';
 export type { CreateGameOptions, NewPlayer } from './engine';
 export { BOARDS, autoBoard, buildGameData, characterFor, dataFor, defaultData, extendedData, largeData } from './data';
 export type { GameData, CardDef, CharacterDef, ModeOverride, OwnableDef, TableKind, TableSizeOverride, TileDef } from './data';
 export { gambleWorst, rollSicbo, sicboStake } from './sicbo';
 export { contributionShares } from './engine';
-export { auctionPrice, bailoutMax, flashSalePrice } from './characters';
+export { auditAmount, auctionPrice, bailoutMax, flashSalePrice } from './characters';
 export { EFFECT_TYPES, perPlayer } from './cards';
 export * from './types';
 export { actorOf, botAction, botActionFor, botAcceptsTrade, BOT_DEFAULTS } from './bot';

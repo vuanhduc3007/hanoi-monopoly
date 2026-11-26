@@ -2,6 +2,7 @@
  * Card effects. One handler per `effect.type` in cards.json.
  * Every card payment goes through `cardPay` (Idol ×1.5, bank → Quỹ).
  */
+import { blockRewind } from './timeRewind';
 import { cardPayMultiplier, eventCancelCandidate, eventPercent, onDrawCard, useUpSkill } from './characters';
 import {
   activePlayers,
@@ -37,6 +38,8 @@ function finishCardTasks(c: Ctx, player: PlayerId, cardId: string, exempt: Playe
 }
 
 export function execDrawCard(c: Ctx, p: PlayerState, deck: DeckName): void {
+  // A card can change anything: no turning this turn back afterwards.
+  blockRewind(c, p.id);
   const pile = c.s.decks[deck];
   if (pile.length === 0) {
     emit(c, 'deckEmpty', { deck });

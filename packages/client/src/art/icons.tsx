@@ -568,6 +568,50 @@ const AVATARS: Record<string, { bg: string; draw: () => JSX.Element }> = {
       </>
     ),
   },
+  // Streamer Tộc trưởng: gaming headset with a mic and a red LIVE badge.
+  C18: {
+    bg: '#2F5D50',
+    draw: () => (
+      <>
+        <path d="M13 27 v-4 a11 11 0 0 1 22 0 v4" fill="none" {...s} strokeWidth={2.4} />
+        <rect x={10} y={25} width={6} height={10} rx={2} fill={INK} {...s} />
+        <rect x={32} y={25} width={6} height={10} rx={2} fill={INK} {...s} />
+        <path d="M16 33 q2 5 8 5" fill="none" {...s} strokeWidth={1.6} />
+        <circle cx={25} cy={38} r={1.8} fill={GOLD} {...s} strokeWidth={0.8} />
+        <rect x={17} y={11} width={14} height={7} rx={2} fill={RED} {...s} strokeWidth={1} />
+        <text x={24} y={16.4} fontSize={4.6} fill={PAPER} fontWeight={800} textAnchor="middle">
+          LIVE
+        </text>
+      </>
+    ),
+  },
+  // Cán bộ thuế: a tax notice with a red round seal.
+  C19: {
+    bg: '#5E6B3A',
+    draw: () => (
+      <>
+        <rect x={12} y={10} width={20} height={27} rx={1.5} fill={PAPER} {...s} />
+        <path d="M15 16 h14 M15 20 h14 M15 24 h9" {...s} strokeWidth={1.1} />
+        <circle cx={30} cy={31} r={6.5} fill="none" stroke={RED} strokeWidth={2.2} />
+        <circle cx={30} cy={31} r={3.6} fill="none" stroke={RED} strokeWidth={1} />
+        <path d="M27.5 31 h5" stroke={RED} strokeWidth={1.2} />
+      </>
+    ),
+  },
+  // Đại Ái Tiên Tôn: an hourglass with an arrow turning back (time runs backwards).
+  C20: {
+    bg: '#6E2B3F',
+    draw: () => (
+      <>
+        <path d="M17 11 h14 M17 37 h14" {...s} strokeWidth={2.2} />
+        <path d="M18 12 c0 7 6 8 6 12 c0 4 -6 5 -6 12 h12 c0 -7 -6 -8 -6 -12 c0 -4 6 -5 6 -12 Z" fill={PAPER} {...s} strokeWidth={1.4} />
+        <path d="M20 35 q4 -5 8 0 Z" fill={GOLD} />
+        <path d="M21 15 q3 3 6 0 Z" fill={GOLD} />
+        <path d="M37 18 a13 13 0 1 1 -3 -5" fill="none" stroke={GOLD} strokeWidth={2} />
+        <path d="M35 9 l-0.5 5 4.8 -1" fill="none" stroke={GOLD} strokeWidth={2} strokeLinejoin="round" />
+      </>
+    ),
+  },
 };
 
 export function Avatar({ character, size = 40, label }: { character: string | null; size?: number | string; label?: string }) {

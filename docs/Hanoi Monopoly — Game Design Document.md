@@ -327,7 +327,7 @@ Mỗi người chơi chọn 1 trong 8 nhân vật, gồm nội tại (+), điể
 - Nghện Tarot rút phải thẻ đi đến ô bị cấm: vẫn di chuyển, nếu chưa có chủ thì đấu giá ngay (không được tham gia).
 - Bóc phốt và Tung tin quy hoạch hết hạn khi người dùng bắt đầu lượt kế tiếp, như thẻ ⏳.
 - Các con số là bản nháp; chỉnh theo tỉ lệ thắng từ công cụ mô phỏng (mục 7.4). Mục tiêu: mọi nhân vật có tỉ lệ thắng trong khoảng ±3 điểm phần trăm quanh mức trung bình.
-- Nhân vật thêm sau (C09–C17: Con bạc, Thợ xây, F0 chứng khoán, Tổ trưởng dân phố, Thánh săn sale, Chủ trọ, Thầy phong thủy, Tín dụng đen, Bác sĩ lạ) và các con số hiện hành: `data/characters.json`, lý do thiết kế trong `docs/decisions.md`. Kỹ năng nay hồi lại sau vài lượt thay vì 1 lần/ván.
+- Nhân vật thêm sau (C09–C20: Con bạc, Thợ xây, F0 chứng khoán, Tổ trưởng dân phố, Thánh săn sale, Chủ trọ, Thầy phong thủy, Tín dụng đen, Bác sĩ lạ, Streamer Tộc trưởng, Cán bộ thuế, Đại Ái Tiên Tôn) và các con số hiện hành: `data/characters.json`, lý do thiết kế trong `docs/decisions.md`. Kỹ năng nay hồi lại sau vài lượt thay vì 1 lần/ván.
 - Đã chỉnh sau mô phỏng 10.000 ván (2026-11-09): Tài xế Grab giới hạn 3 lần ±1 mỗi ván (trước: không giới hạn, +11 điểm %); SVBK bắt đầu 1.400 (trước: 1.200, −5 đến −8 điểm %). Chi tiết: `docs/decisions.md`.
 
 ## 7. Online multiplayer & kỹ thuật

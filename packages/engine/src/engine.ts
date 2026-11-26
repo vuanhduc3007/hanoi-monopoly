@@ -13,6 +13,7 @@ import {
   sellBuilding,
   unmortgage,
 } from './assets';
+import { rewindBlock, useRewind, type RewindBlock } from './timeRewind';
 import {
   chooseCard,
   revealCard,
@@ -24,6 +25,7 @@ import {
 } from './cards';
 import {
   adjustRule,
+  auditAmount,
   canOwn,
   flashSalePrice,
   onPurchase,
@@ -453,6 +455,39 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
     case 'cancel_event_for_self': {
       if (pend?.type !== 'eventCancel' || pend.player !== p.id) fail('No event to cancel');
       resolveEventCancel(c, true);
+      return;
+    }
+    case 'rewind':
+      // Nghịch chuyển quang âm: undo this turn and roll again.
+      requireTurn(c, p.id);
+      return useRewind(c, p);
+    case 'stream_fundraiser': {
+      // Lên sóng gây quỹ: until his next turn, opponents' taxes, fees and fines go to him.
+      requireTurn(c, p.id);
+      requireFree(c);
+      useUpSkill(c, p);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type });
+      addActiveEffect(c, {
+        source: { kind: 'skill', character: p.character! },
+        activator: p.id,
+        effect: { type: 'stream_fundraiser' },
+        exempt: [],
+      });
+      return;
+    }
+    case 'tax_audit': {
+      // Truy thu: an opponent hands over a share of his cash.
+      requireTurn(c, p.id);
+      requireFree(c);
+      const target = a.target ? getPlayer(c, a.target) : null;
+      if (!target || target.id === p.id || target.bankrupt || teammates(c, p.id, target.id)) fail('Choose an opponent');
+      const amount = auditAmount(sk, target.cash);
+      if (amount <= 0) fail('Nothing to collect');
+      useUpSkill(c, p);
+      target.cash -= amount;
+      p.cash += amount;
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: target.id, amount });
+      emit(c, 'payment', { from: target.id, to: { kind: 'player', id: p.id }, amount, kind: 'other', reason: 'taxAudit' });
       return;
     }
     case 'block_rent': {
@@ -919,6 +954,16 @@ export function whyCantBuild(
 ): BuildBlock | null {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   return buildBlock(c, getPlayer(c, playerId), propertyId);
+}
+
+/** Why Đại Ái Tiên Tôn cannot turn this turn back now, or null. */
+export function whyCantRewind(
+  state: Pick<GameState, 'players' | 'turn' | 'pending' | 'ownables' | 'config'>,
+  playerId: PlayerId,
+  data?: GameData,
+): RewindBlock | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return rewindBlock(c, getPlayer(c, playerId));
 }
 
 /** Net worth as the quick mode scores it (cash + land at list price, mortgaged at half + buildings). */

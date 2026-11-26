@@ -47,6 +47,10 @@ export interface PlayerState {
   debts?: Debt[];
   /** Thiếu gia Vin's Bố ơi cứu con already saved this player (once a game). */
   bailoutUsed?: boolean;
+  /** Đại Ái Tiên Tôn: where his last turn began (Nghịch chuyển quang âm, Xuân Thu Thiền). */
+  turnStart?: { position: number; cash: number };
+  /** Đại Ái Tiên Tôn's Xuân Thu Thiền already used (once a game). */
+  reviveUsed?: boolean;
   /** Chủ trọ's Tăng giá phòng: raises per property (they count while this player owns it). */
   rentBoosts?: Record<string, number>;
 }
@@ -193,6 +197,12 @@ export interface GameState {
     extraRoll: boolean;
     /** Players the current player already sent a trade offer to this turn (bots offer once each). */
     offeredTo?: PlayerId[];
+    /**
+     * Đại Ái Tiên Tôn's turn, while his rewind is ready: what to undo. `flows` is the net
+     * money he paid each player this turn (negative: received), `holdings` the tiles'
+     * owners / levels / mortgages at the start.
+     */
+    rewind?: { player: PlayerId; holdings: string; flows: Record<PlayerId, number>; fundPaid: number; blocked: boolean };
   };
   ownables: Record<string, OwnableState>;
   decks: Record<DeckName, string[]>;

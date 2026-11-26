@@ -16,7 +16,7 @@ Tạo phòng, gửi mã 6 ký tự hoặc link mời cho bạn bè, chọn nhân
   | Mở rộng 48 ô | 5–6 | tiền khởi đầu ×1,15, lương ×1,2; thêm nhóm Xanh ngọc (Linh Đàm, Văn Quán, Nghĩa Đô), nhóm Tím (Ciputra, Tây Hồ Tây, Làng đào Nhật Tân), Metro Nhổn – Ga Hà Nội |
   | Đại 56 ô | 7–8 | tiền khởi đầu ×1,3, lương ×1,2; thêm nhóm Bạc (Tràng Tiền, Nhà hát Lớn, Phan Đình Phùng), nhóm Mận (Hàng Ngang, Hàng Đào), Bến xe Giáp Bát |
 
-- **17 nhân vật**, mỗi người có nội tại, điểm yếu và một kỹ năng **hồi lại sau vài lượt** (thường là 3):
+- **20 nhân vật**, mỗi người có nội tại, điểm yếu và một kỹ năng **hồi lại sau vài lượt** (thường là 3):
 
   | Nhân vật | Nét chính |
   | --- | --- |
@@ -36,7 +36,10 @@ Tạo phòng, gửi mã 6 ký tự hoặc link mời cho bạn bè, chọn nhân
   | Chủ trọ | thu thuê cao hơn ở các nhóm đất rẻ, **tăng giá phòng** vĩnh viễn cho một ô; nộp thuế nhiều hơn |
   | Thầy phong thủy | miễn các thẻ sửa nhà, **dời nhà** miễn phí từ ô này sang ô khác |
   | Tín dụng đen | ai thiếu tiền cũng được **vay nóng** (trả lãi khi qua Hoàng thành), **giải ngân** ép một đối thủ ngẫu nhiên vay |
-  | Bác sĩ lạ | miễn viện phí, máy lọc không khí; **mở cổng**: thay cho tung xúc xắc, đổi chỗ với một đối thủ ngẫu nhiên |
+  | Bác sĩ lạ | miễn viện phí, máy lọc không khí; **mở cổng**: chọn một đối thủ để đổi chỗ, trước hoặc sau khi tung |
+  | Streamer Tộc trưởng | đối thủ qua Hoàng thành thì **donate** cho mình; **lên sóng gây quỹ**: đến lượt kế, thuế, phí, phạt của đối thủ chảy vào túi mình; lương thấp hơn |
+  | Cán bộ thuế | được trích một phần thuế đối thủ nộp; **truy thu** 10% tiền mặt của một đối thủ (có trần); tự nộp thuế gấp rưỡi |
+  | Đại Ái Tiên Tôn | **nghịch chuyển quang âm**: cuối lượt quay ngược cả lượt rồi tung lại; **Xuân Thu Thiền**: một lần mỗi ván, sắp phá sản thì thời gian quay ngược, món nợ biến mất; trả tiền thẻ nhiều hơn |
 
   Trong ván, nút **Nhân vật** cho xem lại nội tại, điểm yếu, kỹ năng của mọi người (đúng con số của bàn và số người đang chơi) và kỹ năng của ai đang hồi.
 

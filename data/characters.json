@@ -1480,6 +1480,251 @@
           }
         }
       ]
+    },
+    {
+      "id": "C18",
+      "name": "Streamer Tộc trưởng",
+      "passives": [
+        {
+          "type": "opponent_go_donation",
+          "amount": 10
+        }
+      ],
+      "drawbacks": [
+        {
+          "type": "go_salary",
+          "value": 180
+        }
+      ],
+      "skill": {
+        "name": "Lên sóng gây quỹ",
+        "type": "stream_fundraiser",
+        "cooldownRounds": 6
+      },
+      "byTableSize": [
+        {
+          "players": [
+            2
+          ],
+          "passives": [
+            {
+              "type": "opponent_go_donation",
+              "amount": 30
+            }
+          ]
+        },
+        {
+          "players": [
+            3
+          ],
+          "passives": [
+            {
+              "type": "opponent_go_donation",
+              "amount": 20
+            }
+          ]
+        },
+        {
+          "players": [
+            5,
+            6
+          ],
+          "passives": [
+            {
+              "type": "opponent_go_donation",
+              "amount": 6
+            }
+          ],
+          "skill": {
+            "cooldownRounds": 8
+          }
+        },
+        {
+          "players": [
+            7,
+            8
+          ],
+          "passives": [
+            {
+              "type": "opponent_go_donation",
+              "amount": 3
+            }
+          ],
+          "skill": {
+            "cooldownRounds": 9
+          }
+        }
+      ],
+      "byMode": [
+        {
+          "teams": true,
+          "skill": {
+            "cooldownRounds": 5
+          }
+        },
+        {
+          "mode": "quick",
+          "players": [
+            4
+          ],
+          "skill": {
+            "cooldownRounds": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "C19",
+      "name": "Cán bộ thuế",
+      "passives": [
+        {
+          "type": "tax_share",
+          "rate": 0.15
+        }
+      ],
+      "drawbacks": [
+        {
+          "type": "tax_multiplier",
+          "value": 1.5
+        }
+      ],
+      "skill": {
+        "name": "Truy thu",
+        "type": "tax_audit",
+        "rate": 0.1,
+        "maxAmount": 100,
+        "cooldownRounds": 8
+      },
+      "byTableSize": [
+        {
+          "players": [
+            2
+          ],
+          "passives": [
+            {
+              "type": "tax_share",
+              "rate": 0.3
+            }
+          ],
+          "skill": {
+            "maxAmount": 200,
+            "cooldownRounds": 6
+          },
+          "drawbacks": []
+        },
+        {
+          "players": [
+            4
+          ],
+          "passives": [
+            {
+              "type": "tax_share",
+              "rate": 0.1
+            }
+          ],
+          "skill": {
+            "maxAmount": 60
+          }
+        },
+        {
+          "players": [
+            5,
+            6,
+            7,
+            8
+          ],
+          "passives": [
+            {
+              "type": "tax_share",
+              "rate": 0.12
+            }
+          ],
+          "skill": {
+            "maxAmount": 80
+          }
+        }
+      ],
+      "byMode": [
+        {
+          "mode": "quick",
+          "players": [
+            5,
+            6,
+            7,
+            8
+          ],
+          "passives": [
+            {
+              "type": "tax_share",
+              "rate": 0.1
+            }
+          ],
+          "skill": {
+            "maxAmount": 50
+          }
+        }
+      ]
+    },
+    {
+      "id": "C20",
+      "name": "Đại Ái Tiên Tôn",
+      "passives": [
+        {
+          "type": "revive"
+        }
+      ],
+      "drawbacks": [
+        {
+          "type": "card_payment_multiplier",
+          "value": 1.2
+        }
+      ],
+      "skill": {
+        "name": "Nghịch chuyển quang âm",
+        "type": "rewind",
+        "cooldownRounds": 6
+      },
+      "byTableSize": [
+        {
+          "players": [
+            2
+          ],
+          "passives": [
+            {
+              "type": "revive"
+            },
+            {
+              "type": "starting_cash",
+              "value": 1800
+            }
+          ]
+        },
+        {
+          "players": [
+            3
+          ],
+          "passives": [
+            {
+              "type": "revive"
+            },
+            {
+              "type": "starting_cash",
+              "value": 1600
+            }
+          ]
+        }
+      ],
+      "byMode": [
+        {
+          "teams": true,
+          "players": [
+            4
+          ],
+          "skill": {
+            "cooldownRounds": 4
+          }
+        }
+      ]
     }
   ]
 }

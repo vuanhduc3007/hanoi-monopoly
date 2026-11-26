@@ -1,5 +1,6 @@
 import { mortgageProperty, sellOneLevel } from './assets';
-import { canOwn, cardPayMultiplier, onBankrupt, onRentPaid } from './characters';
+import { canOwn, cardPayMultiplier, onBankrupt, onRentPaid, trait } from './characters';
+import { recordFlow, tryRevive } from './timeRewind';
 import {
   activePlayers,
   aliveSides,
@@ -93,15 +94,55 @@ export function execPay(c: Ctx, task: PayTask): void {
       return;
     }
   }
+  const dest = streamRedirect(c, from, task, to);
   if (from.cash >= task.amount) {
     from.cash -= task.amount;
-    credit(c, to, task.amount);
-    emit(c, 'payment', { from: from.id, to, amount: task.amount, kind: task.kind, reason: task.reason });
+    credit(c, dest, task.amount);
+    recordFlow(c, from.id, dest, task.amount);
+    emit(c, 'payment', {
+      from: from.id,
+      to: dest,
+      amount: task.amount,
+      kind: task.kind,
+      reason: task.reason,
+      ...(dest !== to ? { stream: true } : {}),
+    });
     if (task.kind === 'rent' && task.owner) onRentPaid(c, task.owner, task.amount);
+    if (task.kind === 'tax') taxShare(c, from, task.amount);
     return;
   }
-  c.s.pending = { type: 'liquidation', player: from.id, task: { ...task, to } };
-  emit(c, 'debt', { player: from.id, amount: task.amount, cash: from.cash, to, reason: task.reason });
+  c.s.pending = { type: 'liquidation', player: from.id, task: { ...task, to: dest } };
+  emit(c, 'debt', { player: from.id, amount: task.amount, cash: from.cash, to: dest, reason: task.reason });
+}
+
+/** Kinds of payment to the bank / Quỹ a Streamer's fundraiser stream catches. */
+const STREAMED: string[] = ['tax', 'fee', 'card', 'jail'];
+
+/**
+ * Streamer Tộc trưởng's Lên sóng gây quỹ (⏳ until his next turn): what an opponent owes
+ * the bank or the Quỹ as tax, fee, fine or card payment goes to him instead.
+ */
+function streamRedirect(c: Ctx, from: PlayerState, task: PayTask, to: PayTarget): PayTarget {
+  if (to.kind === 'player' || !STREAMED.includes(task.kind)) return to;
+  const e = c.s.activeEffects.find(
+    (x) => x.effect.type === 'stream_fundraiser' && x.activator !== from.id && !teammates(c, x.activator, from.id),
+  );
+  if (!e) return to;
+  const host = c.s.players.find((q) => q.id === e.activator);
+  return host && !host.bankrupt ? { kind: 'player', id: host.id } : to;
+}
+
+/** Cán bộ thuế: a share of every tax an opponent pays, from the bank. */
+function taxShare(c: Ctx, payer: PlayerState, paid: number): void {
+  for (const q of activePlayers(c)) {
+    if (q.id === payer.id || teammates(c, q.id, payer.id)) continue;
+    const t = trait(c, q, 'tax_share');
+    if (!t) continue;
+    const amount = Math.ceil(paid * (t.rate as number) - 1e-9);
+    if (amount <= 0) continue;
+    q.cash += amount;
+    emit(c, 'gain', { player: q.id, amount, reason: 'taxShare', from: payer.id });
+  }
 }
 
 /** Debtor raised enough cash: pay and continue. */
@@ -159,6 +200,11 @@ export function declareBankruptcy(c: Ctx): void {
   const pend = c.s.pending;
   if (!pend || pend.type !== 'liquidation') return;
   const p = getPlayer(c, pend.player);
+  // Đại Ái Tiên Tôn: past saving even after selling everything — time turns back instead.
+  if (liquidationValue(c, p) < pend.task.amount && tryRevive(c, p, pend.task)) {
+    c.s.pending = null;
+    return;
+  }
   autoLiquidate(c, p, pend.task.amount);
   if (p.cash >= pend.task.amount) {
     settleDebt(c);

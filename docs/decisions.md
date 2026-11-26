@@ -509,3 +509,29 @@ Mọi nhân vật ở mọi cỡ bàn đều trong ±2,8 điểm % (trước đ�
 - **Điện thoại nằm ngang** (cao ≤ 600px): bàn cờ bên trái cao bằng màn hình, bảng điều khiển bên phải cuộn riêng; người chơi, nhật ký, chat luôn mở. Trước đây bàn cờ rộng bằng màn hình nên chỉ thấy được một phần ba bàn. **Điện thoại dọc** giữ bàn cờ trên, bảng dưới. Nút công cụ nằm trong ô giữa nên không che ô đất nào ở cỡ thường.
 - **Cỡ quân và tên ô** (sau góp ý): mọi quân cùng một cỡ (2D: theo cạnh ngắn của ô thường, ô góc không làm quân to ra; 3D: quân của mình không to hơn, nhận ra bằng nhãn BẠN). Bỏ kiểu tên ô có nền giấy nổi lên trên quân. Thay vào đó đo vị trí thật của tên từng ô và đặt chân quân ngay trên tên: quân đứng trên phần hình của ô, tên ô ở dưới luôn lộ ra (ô hai bên mép quá thấp thì quân có thể chạm nhẹ dòng tên).
 
+### Ba nhân vật mới: Streamer Tộc trưởng (C18), Cán bộ thuế (C19), Đại Ái Tiên Tôn (C20)
+
+- **Streamer Tộc trưởng** — lấy cảm hứng từ một streamer nổi tiếng nhưng là kiểu nhân vật chung (như "Thiếu gia Vin"), không dùng tên hay hình người thật vì game phát hành công khai.
+  - Nội tại *Donate* (`opponent_go_donation`): mỗi lần đối thủ qua Hoàng thành, họ donate cho anh một khoản nhỏ (lấy từ tiền lương vừa nhận).
+  - Điểm yếu: lương thấp hơn (stream đến khuya).
+  - Kỹ năng *Lên sóng gây quỹ* (`stream_fundraiser`, ⏳ đến lượt kế của anh): mọi khoản đối thủ phải nộp cho ngân hàng hoặc Quỹ — thuế, phí, tiền phạt (kể cả phạt ra Bãi giữ xe), tiền thẻ — chuyển thẳng vào túi anh. Tiền thuê giữa người chơi, tiền mua đất, xây nhà không bị ảnh hưởng. Chế độ đội: không hứng tiền của đồng đội.
+- **Cán bộ thuế**
+  - Nội tại *Trích thuế* (`tax_share`): đối thủ nộp ô thuế (Thuế thu nhập cá nhân, Phí gửi xe Phố cổ) thì ngân hàng trích cho anh một phần số đó (làm tròn lên; 15% cơ bản, xem bảng dưới); thuế vẫn vào Quỹ đủ.
+  - Điểm yếu *Cán bộ gương mẫu* (`tax_multiplier`): tự nộp ô thuế gấp rưỡi.
+  - Kỹ năng *Truy thu* (`tax_audit`): chọn một đối thủ, họ nộp cho anh 10% tiền mặt đang có, làm tròn **xuống** hàng chục (như thẻ Thanh tra thuế), có trần (`maxAmount`, 100 cơ bản).
+- **Đại Ái Tiên Tôn** — cảm hứng từ truyện *Cổ Chân Nhân* (theo ý tác giả game). Lưu ý: tên lấy từ một tác phẩm có bản quyền; nếu phát hành thương mại nên cân nhắc đổi tên.
+  - Kỹ năng *Nghịch chuyển quang âm* (`rewind`): ở cuối lượt của mình (đã tung, đã xử lý ô), quay ngược cả lượt: về lại ô đầu lượt; tiền đã trao tay trong lượt với người chơi khác trả lại (người nhận trả trong phạm vi tiền họ còn), tiền đã nộp vào Quỹ rút lại, tiền của anh về đúng số đầu lượt (lương nhận được trong lượt cũng mất); rồi tung lại như lượt mới. Không dùng được nếu trong lượt đã mua đất, xây / bán nhà, thế chấp / chuộc, rút thẻ, nhận giao dịch, hoặc đang ở Bãi giữ xe — những thay đổi đó không hoàn tác được. Engine ghi lại khi lượt bắt đầu (`turn.rewind`: chủ, cấp nhà, thế chấp của mọi ô; sổ tiền trao tay của anh).
+  - Nội tại *Xuân Thu Thiền* (`revive`, một lần mỗi ván): khi nợ mà bán hết nhà, thế chấp hết đất vẫn không đủ, thời gian quay ngược thay vì phá sản — món nợ biến mất (chủ nợ không nhận được gì), anh về lại ô và số tiền lúc bắt đầu lượt gần nhất của mình; nhà đất không bị bán.
+  - Điểm yếu: trả tiền thẻ gấp 1,2 lần (bản đầu là vốn 1.300 và lương 180 — quá nặng, xem phần cân bằng).
+- Bot: bật Lên sóng gây quỹ ngay khi sẵn; Truy thu người giàu nhất khi được từ 40 tỷ; quay ngược lượt khi lượt đó làm mất từ 100 tỷ trở lên.
+- Chân dung 2D và mô hình 3D: tai nghe có mic và đèn LIVE; mũ kê-pi và tờ thông báo đóng dấu đỏ; mũ miện vàng và đồng hồ cát.
+- **Cân bằng** (seed 505, 15 cấu hình): bản đầu lệch nặng — Cán bộ thuế tới +51 điểm % ở bàn 8 người (Truy thu 10% tiền mặt người giàu nhất mang về ~2.200 tỷ mỗi ván), Đại Ái Tiên Tôn −16 ở bàn 2 người, Streamer −12 ở bàn 2 người / +6 ở bàn 8 người (tiền donate nhân theo số đối thủ). Sau 5 lượt chỉnh:
+
+  | | Cơ bản | Theo bàn / chế độ |
+  | --- | --- | --- |
+  | Streamer Tộc trưởng | donate 10, lương 180, Lên sóng hồi 6 | donate 30 (2 người), 20 (3), 6 (5–6, hồi 8), 3 (7–8, hồi 9); Đội hồi 5; Nhanh 4 người hồi 8 |
+  | Cán bộ thuế | trích 15%, thuế ×1,5, Truy thu 10% tối đa 100, hồi 8 | 2 người: trích 30%, tối đa 200, hồi 6, không có điểm yếu; 4 người: 10%, tối đa 60; 5–8: 12%, tối đa 80; Nhanh 5–8: 10%, tối đa 50 |
+  | Đại Ái Tiên Tôn | tiền thẻ ×1,2, quay ngược hồi 6 | vốn 1.800 (2 người), 1.600 (3); Đội 4 người hồi 4 |
+
+  Kết quả ba nhân vật mới: trong ±3,4 điểm % ở mọi cấu hình (Đại Ái Tiên Tôn đội 4 người −3,4, Streamer đội 6 người −3,2). 17 nhân vật cũ lệch xa nhất ±4,4 (SVBK Nhanh 4 người, Bác sĩ lạ đội 6 người) khi có thêm 3 nhân vật — chưa chỉnh lại.
+

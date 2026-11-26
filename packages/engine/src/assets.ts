@@ -18,6 +18,7 @@ import {
 import { buildFreezeActive, unmortgageInterestRate } from './effects';
 import { execPay, payTask } from './money';
 import type { PlayerState, Trade, TradeBundle } from './types';
+import { blockRewind } from './timeRewind';
 
 // ---------------------------------------------------------------- stock
 
@@ -362,6 +363,8 @@ export function respondTrade(c: Ctx, p: PlayerState, tradeId: string, accept: bo
   }
   const t: Trade = { ...offered, to: p.id };
   validateTrade(c, t, toUnmortgage);
+  blockRewind(c, t.from);
+  blockRewind(c, t.to);
   const from = getPlayer(c, t.from);
   moveBundle(c, from, p, t.offer, toUnmortgage);
   moveBundle(c, p, from, t.request, t.unmortgage);

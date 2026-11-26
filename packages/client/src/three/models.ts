@@ -158,6 +158,31 @@ const ACCESSORIES: Record<string, Accessory> = {
     at(inked(new THREE.TorusGeometry(0.17, 0.02, 6, 20), COLORS.gold), h.x, h.y - 0.1, h.z - 0.18),
     at(inked(new THREE.CylinderGeometry(0.2, 0.16, 0.08, 14), COLORS.red), 0, h.y - 0.17, 0),
   ],
+  // Streamer Tộc trưởng: headset over the head, mic in front, red LIVE light.
+  C18: (h) => {
+    const band = inked(new THREE.TorusGeometry(0.19, 0.025, 6, 16, Math.PI), COLORS.ink);
+    return [
+      at(band, h.x, h.y + 0.02, h.z),
+      at(inked(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 10), COLORS.ink), h.x - 0.19, h.y, h.z).rotateZ(Math.PI / 2),
+      at(inked(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 10), COLORS.ink), h.x + 0.19, h.y, h.z).rotateZ(Math.PI / 2),
+      at(inked(new THREE.SphereGeometry(0.03, 8, 6), COLORS.gold), h.x - 0.08, h.y - 0.12, h.z + 0.16),
+      at(inked(new THREE.SphereGeometry(0.035, 8, 6), COLORS.red), h.x, h.y + 0.24, h.z),
+    ];
+  },
+  // Cán bộ thuế: a peaked cap and a red-sealed notice in hand.
+  C19: (h) => [
+    at(inked(new THREE.CylinderGeometry(0.19, 0.17, 0.09, 14), COLORS.green), h.x, h.y + 0.15, h.z),
+    at(inked(new THREE.BoxGeometry(0.2, 0.02, 0.12), COLORS.ink), h.x, h.y + 0.11, h.z + 0.14),
+    at(inked(new THREE.BoxGeometry(0.13, 0.17, 0.02), COLORS.paper), h.x + 0.25, h.y - 0.28, h.z + 0.08),
+    at(inked(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 10), COLORS.red), h.x + 0.27, h.y - 0.32, h.z + 0.1).rotateX(Math.PI / 2),
+  ],
+  // Đại Ái Tiên Tôn: a gold immortal's crown and a hovering hourglass.
+  C20: (h) => [
+    at(inked(new THREE.CylinderGeometry(0.06, 0.1, 0.1, 8), COLORS.gold), h.x, h.y + 0.2, h.z),
+    at(inked(new THREE.ConeGeometry(0.05, 0.1, 4), COLORS.gold), h.x, h.y + 0.3, h.z),
+    at(inked(new THREE.ConeGeometry(0.06, 0.08, 10), COLORS.paper), h.x + 0.26, h.y - 0.02, h.z + 0.05).rotateX(Math.PI),
+    at(inked(new THREE.ConeGeometry(0.06, 0.08, 10), COLORS.paper), h.x + 0.26, h.y - 0.1, h.z + 0.05),
+  ],
 };
 
 const BODY_COLORS: Record<string, number> = {
@@ -178,6 +203,9 @@ const BODY_COLORS: Record<string, number> = {
   C15: 0x3e7c7b,
   C16: 0x3a3a3a,
   C17: 0x2e2a4f,
+  C18: 0x2f5d50,
+  C19: 0x5e6b3a,
+  C20: 0x6e2b3f,
 };
 
 export const CHARACTER_MODEL_IDS = Object.keys(ACCESSORIES);

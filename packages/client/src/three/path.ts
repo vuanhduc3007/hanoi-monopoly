@@ -84,7 +84,8 @@ export function planFromEvents(
         const to = e.to as number;
         const back = (e.steps as number) < 0;
         // Mở cổng is a jump, never a walk.
-        const { tiles, direct } = back ? walkPath(from, to) : walkPath(from, to, e.portal === true);
+        // Mở cổng and a rewind (time turning back) jump; they never walk.
+        const { tiles, direct } = back ? walkPath(from, to) : walkPath(from, to, e.portal === true || e.rewind === true);
         if (direct) push(id, { tile: to, mode: 'hop' });
         else push(id, ...tiles.map((tile) => ({ tile, mode: 'walk' as const })));
         pos[id] = to;

@@ -415,6 +415,65 @@ describe('screens', () => {
     fireEvent.click(toggle);
   });
 
+  it('Giao dịch: Trả giá fills the form the other way round and sends it as a counter-offer', () => {
+    playing((st) => {
+      st.ownables.P01.owner = 'u2';
+      st.trades = [
+        { id: 'TR1', from: 'u2', to: 'u1', offer: { cash: 0, properties: ['P01'], jailCards: [] }, request: { cash: 100, properties: [], jailCards: [] }, unmortgage: [] },
+      ];
+    });
+    render(<App />);
+    fireEvent.click(screen.getByText(t.board.trade));
+    fireEvent.click(screen.getByText(t.trade.counter));
+    fireEvent.click(screen.getByText(t.trade.sendCounter));
+    const msg = sent.find((m) => (m.payload as { action?: { type: string } }).action?.type === 'proposeTrade');
+    expect((msg!.payload as { action: unknown }).action).toMatchObject({
+      to: 'u2',
+      offer: { cash: 100 },
+      request: { properties: ['P01'] },
+      replaces: 'TR1',
+    });
+  });
+
+  it('Hỏi mua ô này: from an opponent tile to Giao dịch, asking for it', () => {
+    playing((st) => {
+      st.ownables.P01.owner = 'u2';
+    });
+    render(<App />);
+    fireEvent.click(screen.getByTitle(D.board[D.ownables.P01.position].name));
+    fireEvent.click(screen.getByText(t.trade.askBuy));
+    expect(screen.getByRole('dialog', { name: t.trade.title })).toBeTruthy();
+    fireEvent.click(screen.getByText(t.trade.send));
+    const msg = sent.find((m) => (m.payload as { action?: { type: string } }).action?.type === 'proposeTrade');
+    expect((msg!.payload as { action: unknown }).action).toMatchObject({ to: 'u2', request: { properties: ['P01'] } });
+  });
+
+  it('Gợi ý: a swap that completes a group for both fills the form', () => {
+    playing((st) => {
+      for (const id of ['P02', 'P04']) st.ownables[id].owner = 'u1';
+      for (const id of ['P01', 'P03', 'P05']) st.ownables[id].owner = 'u2';
+    });
+    render(<App />);
+    fireEvent.click(screen.getByText(t.board.trade));
+    fireEvent.click(screen.getByText(t.trade.suggest));
+    fireEvent.click(document.querySelector('.trade-suggestion') as HTMLButtonElement);
+    fireEvent.click(screen.getByText(t.trade.send));
+    const msg = sent.find((m) => (m.payload as { action?: { type: string } }).action?.type === 'proposeTrade');
+    expect((msg!.payload as { action: unknown }).action).toMatchObject({ to: 'u2', offer: { properties: ['P04'] }, request: { properties: ['P01'] } });
+  });
+
+  it('Giao dịch: one waiting offer per partner — Send is off and says why', () => {
+    playing((st) => {
+      st.trades = [
+        { id: 'TR1', from: 'u1', to: 'u2', offer: { cash: 10, properties: [], jailCards: [] }, request: { cash: 0, properties: [], jailCards: [] }, unmortgage: [] },
+      ];
+    });
+    render(<App />);
+    fireEvent.click(screen.getByText(t.board.trade));
+    expect((screen.getByText(t.trade.send) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(t.trade.limit.open('Người 2', 0))).toBeTruthy();
+  });
+
   it('S7 trade and S8 assets open from the side panel', () => {
     playing((st) => {
       st.ownables.P01.owner = 'u1';

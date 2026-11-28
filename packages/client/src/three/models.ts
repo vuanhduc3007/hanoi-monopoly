@@ -5,6 +5,9 @@
  */
 import * as THREE from 'three';
 
+/** Định Tiên Du (Đại Ái Tiên Tôn's butterfly). */
+const BUTTERFLY = { light: 0x2e9e4f, deep: 0x1f7a3a };
+
 export const COLORS = {
   ink: 0x2b2522,
   paper: 0xf3e9d2,
@@ -176,13 +179,36 @@ const ACCESSORIES: Record<string, Accessory> = {
     at(inked(new THREE.BoxGeometry(0.13, 0.17, 0.02), COLORS.paper), h.x + 0.25, h.y - 0.28, h.z + 0.08),
     at(inked(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 10), COLORS.red), h.x + 0.27, h.y - 0.32, h.z + 0.1).rotateX(Math.PI / 2),
   ],
-  // Đại Ái Tiên Tôn: a gold immortal's crown and a hovering hourglass.
-  C20: (h) => [
-    at(inked(new THREE.CylinderGeometry(0.06, 0.1, 0.1, 8), COLORS.gold), h.x, h.y + 0.2, h.z),
-    at(inked(new THREE.ConeGeometry(0.05, 0.1, 4), COLORS.gold), h.x, h.y + 0.3, h.z),
-    at(inked(new THREE.ConeGeometry(0.06, 0.08, 10), COLORS.paper), h.x + 0.26, h.y - 0.02, h.z + 0.05).rotateX(Math.PI),
-    at(inked(new THREE.ConeGeometry(0.06, 0.08, 10), COLORS.paper), h.x + 0.26, h.y - 0.1, h.z + 0.05),
-  ],
+  // Đại Ái Tiên Tôn: a small gold crown and Định Tiên Du, a green butterfly hovering by his head.
+  C20: (h) => {
+    const butterfly = new THREE.Group();
+    const wing = (r: number, color: number, x: number, y: number, tilt: number) => {
+      // A flat wing, blue from both sides, with a thin ink ring round its edge.
+      const w = new THREE.Group();
+      const face = toon(color);
+      face.side = THREE.DoubleSide;
+      const rim = new THREE.MeshBasicMaterial({ color: COLORS.ink, side: THREE.DoubleSide });
+      w.add(new THREE.Mesh(new THREE.CircleGeometry(r, 14), face), new THREE.Mesh(new THREE.RingGeometry(r, r * 1.14, 14), rim));
+      w.scale.set(1, 0.72, 1);
+      w.position.set(x, y, 0);
+      w.rotation.set(0, x < 0 ? tilt : -tilt, x < 0 ? 0.35 : -0.35);
+      return w;
+    };
+    butterfly.add(
+      wing(0.085, BUTTERFLY.light, -0.075, 0.035, 0.5),
+      wing(0.085, BUTTERFLY.light, 0.075, 0.035, 0.5),
+      wing(0.055, BUTTERFLY.deep, -0.055, -0.055, 0.5),
+      wing(0.055, BUTTERFLY.deep, 0.055, -0.055, 0.5),
+      at(inked(new THREE.CylinderGeometry(0.013, 0.013, 0.16, 6), COLORS.ink), 0, 0, 0.005),
+    );
+    butterfly.rotation.set(-0.3, -0.5, 0.15);
+    // Big enough to read from the board's camera, not only in the close-up preview.
+    butterfly.scale.setScalar(1.6);
+    return [
+      at(inked(new THREE.CylinderGeometry(0.06, 0.09, 0.08, 8), COLORS.gold), h.x, h.y + 0.19, h.z),
+      at(butterfly, h.x + 0.34, h.y + 0.16, h.z + 0.1),
+    ];
+  },
 };
 
 const BODY_COLORS: Record<string, number> = {
@@ -205,7 +231,7 @@ const BODY_COLORS: Record<string, number> = {
   C17: 0x2e2a4f,
   C18: 0x2f5d50,
   C19: 0x5e6b3a,
-  C20: 0x6e2b3f,
+  C20: 0x2e5a3c,
 };
 
 export const CHARACTER_MODEL_IDS = Object.keys(ACCESSORIES);

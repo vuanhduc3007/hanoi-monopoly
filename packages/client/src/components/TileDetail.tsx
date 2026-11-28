@@ -8,7 +8,20 @@ import { Modal } from './Modal';
 import { TeamTag } from './TeamTag';
 
 /** S5 — price, rent table, owner, buildings, mortgage. */
-export function TileDetail({ pos, state, room, onClose }: { pos: number; state: PublicState; room: RoomView; onClose: () => void }) {
+export function TileDetail({
+  pos,
+  state,
+  room,
+  onClose,
+  onAskBuy,
+}: {
+  pos: number;
+  state: PublicState;
+  room: RoomView;
+  onClose: () => void;
+  /** An opponent's tile: open Giao dịch asking for it. */
+  onAskBuy?: () => void;
+}) {
   const tile = D.board[pos];
   const def = D.ownables[tile.ref];
   const own = state.ownables[tile.ref];
@@ -82,6 +95,13 @@ export function TileDetail({ pos, state, room, onClose }: { pos: number; state: 
             </tr>
           </tbody>
         </table>
+      )}
+      {onAskBuy && (
+        <div className="buttons">
+          <button className="primary" onClick={onAskBuy}>
+            {t.trade.askBuy}
+          </button>
+        </div>
       )}
     </Modal>
   );

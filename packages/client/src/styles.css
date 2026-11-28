@@ -23,6 +23,8 @@ body {
   margin: 0;
   background: var(--paper);
   min-height: 100vh;
+  /* A long name without spaces (up to 20 letters) breaks instead of running out of its box. */
+  overflow-wrap: break-word;
 }
 
 h1,
@@ -2167,3 +2169,188 @@ button.small {
 .model-3d-host {
   display: contents;
 }
+
+/* A player's name in the lobby and the player list: one line, "…" when too long (full name on hover). */
+.pname {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* ---- Giao dịch: suggestions, counter-offer note, preview ---- */
+.trade-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.trade-countering {
+  font-weight: 600;
+  color: var(--indigo);
+}
+.trade-suggestions {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.trade-suggestion {
+  text-align: left;
+  border-left-width: 6px;
+}
+.trade-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0;
+  font-size: 14px;
+}
+.trade-good {
+  color: var(--green);
+  font-weight: 600;
+}
+.trade-warn {
+  color: var(--red);
+  font-weight: 600;
+}
+
+/* ================================================================ phone fixes: small board centre, narrow header */
+
+/* "Lượt N · Lượt của <tên>": one line, "…" for a long name (never broken letter by letter). */
+.center-turn {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+/* Small boards (phones): the centre keeps what matters, sized to the board, and never scrolls. */
+@container (max-width: 600px) {
+  .board-center {
+    padding: 6px 8px;
+    gap: 3px;
+    overflow: hidden;
+  }
+  .board-center .center-title {
+    font-size: 4.4cqw;
+  }
+  .board-center .label {
+    font-size: 2.3cqw;
+  }
+  .board-center .fund-amount {
+    font-size: 4cqw;
+  }
+  .board-center .dice {
+    font-size: 7cqw;
+    min-height: 0;
+  }
+  .board-center .center-turn {
+    font-size: 3.2cqw;
+  }
+  .board-center .effects,
+  .board-center .decks,
+  .board-center .card-flip .card-text,
+  .board-center .card-flip .card-who {
+    display: none;
+  }
+  .board-center .card-flip {
+    padding: 3px 6px;
+    font-size: 3cqw;
+    box-shadow: none;
+  }
+  .board-center .card-flip svg {
+    width: 5cqw;
+    height: auto;
+  }
+  .board-center .quick-countdown {
+    font-size: 2.8cqw;
+  }
+}
+/* The tools sit outside the board's container: size them by the screen. */
+@media (max-width: 900px), (max-height: 600px) {
+  .board-tools button {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .board-tools .zoom {
+    font-size: 16px;
+  }
+}
+
+/* A narrow side panel: tighter header so the row never runs past the panel. */
+@container (max-width: 370px) {
+  .side-status {
+    gap: 4px;
+  }
+  .side-status .mute,
+  .side-status .tutorial-toggle {
+    padding: 2px 4px;
+    font-size: 15px;
+  }
+  .side-status .link {
+    font-size: 13px;
+  }
+  .room-code {
+    padding: 3px 6px;
+  }
+}
+
+/* Pop-ups over a small board (phones): smaller, and the dice line moves to the top so it
+   does not sit under the purchase pop-up. (`scale` stacks on their own transforms.) */
+@media (max-width: 900px), (max-height: 600px) {
+  .celebration {
+    scale: 0.62;
+  }
+  .card-draw,
+  .arrest,
+  .sicbo-result {
+    scale: 0.75;
+  }
+  .dice-result {
+    scale: 0.8;
+    top: 14%;
+  }
+  .money-float {
+    scale: 0.75;
+  }
+  .money-float span {
+    display: none;
+  }
+}
+
+/* Portrait screens: the whole board fits at normal zoom (a wide tablet or pane used to
+   show only its top two thirds); the panels follow below. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .board-wrap {
+    width: min(100%, 62dvh);
+  }
+  .board-scroll {
+    max-height: 62dvh;
+  }
+}
+
+/* A very narrow side panel (small phone held sideways): the header row wraps, the
+   three buttons get smaller text. */
+@container (max-width: 300px) {
+  .side-status {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .side-status .side-clock {
+    min-width: 4.5ch;
+    flex: 1;
+  }
+  .side-actions {
+    gap: 4px;
+  }
+  .side-actions button {
+    font-size: 13px;
+    padding: 4px 2px;
+  }
+}
+

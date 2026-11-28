@@ -68,7 +68,9 @@ export function PlayerList({ state, room }: { state: PublicState; room: RoomView
             <Token character={p.character} name={nameOf(room, p.id)} color={colorOf(room, p.id)} size={34} />
             <div className="player-main">
               <div className="player-name">
-                {nameOf(room, p.id)}
+                <span className="pname" title={nameOf(room, p.id)}>
+                  {nameOf(room, p.id)}
+                </span>
                 <TeamTag team={p.team} short />
                 {p.id === room.you && <span className="tag">{t.you}</span>}
                 {seat?.control === 'bot' && (

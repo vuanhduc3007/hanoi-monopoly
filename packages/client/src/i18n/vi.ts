@@ -324,6 +324,24 @@ export const t = {
     title: 'Giao dịch',
     with: 'Với',
     withTeam: 'Với đội',
+    counter: 'Trả giá',
+    sendCounter: 'Gửi trả giá',
+    countering: (who: string) => `Đang trả giá đề nghị của ${who}:`,
+    cancelCounter: 'Thôi trả giá',
+    worth: (gives: string, gets: string) => `Bạn đưa ~${gives} · nhận ~${gets} (theo giá niêm yết)`,
+    youComplete: (group: string) => `Bạn đủ nhóm ${group}`,
+    youBreak: (group: string) => `Bạn mất đủ nhóm ${group}`,
+    theyComplete: (group: string) => `Bên kia đủ nhóm ${group}`,
+    suggest: '💡 Gợi ý',
+    noSuggestions: 'Chưa có vụ đổi nào giúp bạn đủ nhóm màu.',
+    suggestSwap: (give: string, get: string, who: string, group: string) =>
+      `Đổi ${give} lấy ${get} với ${who} — bạn đủ nhóm ${group}, bên kia cũng đủ một nhóm`,
+    suggestBuy: (get: string, price: string, who: string, group: string) => `Mua ${get} của ${who} giá ${price} — bạn đủ nhóm ${group}`,
+    askBuy: 'Hỏi mua ô này',
+    limit: {
+      open: (who: string) => `Bạn đang có một đề nghị chờ ${who} trả lời — đợi họ trả lời hoặc hủy đề nghị đó rồi gửi tiếp.`,
+      tooMany: (who: string, n: number) => `Lượt này bạn đã gửi ${who} ${n} đề nghị — chờ sang lượt sau rồi gửi tiếp.`,
+    } as Record<string, (who: string, n: number) => string>,
     youGive: 'Bạn đưa',
     youGet: 'Bạn nhận',
     teamGives: 'Đội bạn đưa',
@@ -564,7 +582,7 @@ export const t = {
       nearGroup: (p: P) => ({
         title: `Chỉ thiếu 1 ô để đủ nhóm ${groupName(String(p.group))}`,
         body: [
-          `${tileName(String(p.tile))} đang thuộc ${p.owner}. Thử bấm Giao dịch: đưa tiền hoặc đổi một ô khác để lấy nó.`,
+          `${tileName(String(p.tile))} đang thuộc ${p.owner}. Thử bấm Giao dịch: đưa tiền hoặc đổi một ô khác để lấy nó — nút 💡 Gợi ý tìm sẵn vụ đổi có lợi cho cả hai, còn bấm vào ô đó trên bàn cờ có nút Hỏi mua ô này.`,
           'Phải đủ cả nhóm màu mới xây được nhà.',
         ],
       }),
@@ -1143,6 +1161,8 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
       return `${name((e.trade as { from: string }).from)} đề nghị giao dịch với ${name((e.trade as { to: string }).to)}`;
     case 'tradeAccepted':
       return 'Giao dịch thành công';
+    case 'tradeCountered':
+      return `${p} trả giá đề nghị của ${name(e.to as string)}`;
     case 'tradeRejected':
       return 'Giao dịch bị từ chối';
     case 'tradeCancelled':
@@ -1204,7 +1224,7 @@ export const ENGINE_EVENT_TYPES_HANDLED = [
   'purchaseDeclined', 'auctionStarted', 'bid', 'auctionEnded', 'dealt', 'rentDue', 'rentWaived', 'payment',
   'paymentSkipped', 'gain', 'rentBonus', 'commission', 'fundCollected', 'fundDeposit', 'cardDrawn', 'cardKept',
   'cardEffect', 'cardDrawing', 'deckEmpty', 'effectStarted', 'effectExpired', 'jailed', 'leftJail', 'stayedInJail',
-  'goToJailIgnored', 'built', 'buildingSold', 'mortgaged', 'unmortgaged', 'tradeProposed', 'tradeAccepted',
+  'goToJailIgnored', 'built', 'buildingSold', 'mortgaged', 'unmortgaged', 'tradeProposed', 'tradeCountered', 'tradeAccepted',
   'tradeRejected', 'tradeCancelled', 'debt', 'loan', 'cardImmune', 'bailout', 'revived', 'surrendered', 'teamSurrenderProposed', 'teamSurrenderAgreed', 'teamSurrenderDeclined', 'teamSurrendered', 'bankrupt', 'skillUsed', 'skillTriggered', 'skillReady', 'decisionRequired', 'sicbo', 'sicboOpened', 'betPlaced', 'sicboRolled',
   'gameCreated', 'gameOver',
 ];

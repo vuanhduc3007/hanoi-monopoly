@@ -227,6 +227,8 @@ export interface GameState {
    * agreed. The team leaves once every living member has agreed.
    */
   surrenderVotes?: Record<string, PlayerId[]>;
+  /** Offers sent this turn, per "fromSide>toSide" (anti-spam, see config `tradeLimits`). */
+  tradeCounts?: { turn: number; counts: Record<string, number> };
   ranking: { player: PlayerId; score: number }[] | null;
   /** Forced dice values (tests / replay). Consumed before the RNG. */
   riggedDice: number[];
@@ -251,6 +253,8 @@ export type Action =
       offer: Partial<TradeBundle>;
       request: Partial<TradeBundle>;
       unmortgage?: string[];
+      /** A counter-offer: this offer replaces one sent to the player's side (it goes back to that sender). */
+      replaces?: string;
     }
   | { type: 'respondTrade'; player: PlayerId; tradeId: string; accept: boolean; unmortgage?: string[] }
   | { type: 'cancelTrade'; player?: PlayerId; tradeId: string }

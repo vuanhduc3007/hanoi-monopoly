@@ -7,6 +7,7 @@
  * - Bids in auctions up to the list price (never more than its cash).
  * - Rejects trades unless they complete one of its colour groups.
  */
+import { proposeBlock } from './assets';
 import { rewindBlock } from './timeRewind';
 import { buildBlock, buildError, moveHouseBlock, partialFreeBuild, unmortgageCost } from './assets';
 import {
@@ -454,7 +455,7 @@ function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
   // One offer at a time, and at most one per partner each turn: an unanswered or refused
   // offer must not be sent again and again (the server asks bots in seat order).
   const swap = c.s.trades.some((t) => t.from === p.id) ? null : findSwap(c, p);
-  if (swap && swap.type === 'proposeTrade' && !(c.s.turn.offeredTo ?? []).includes(swap.to)) return swap;
+  if (swap && swap.type === 'proposeTrade' && !(c.s.turn.offeredTo ?? []).includes(swap.to) && !proposeBlock(c, p.id, swap.to)) return swap;
   // Build evenly, most valuable group first, up to maxHouses.
   const candidates = ownedBy(c, p.id)
     .filter((id) => c.d.ownables[id].kind === 'property')
@@ -613,29 +614,82 @@ function tradable(c: Ctx, group: string): boolean {
   return groupProperties(c, group).every((id) => c.s.ownables[id].level === 0);
 }
 
-/**
- * Propose a swap that completes a group for both sides — the only kind of
- * offer another bot accepts (GDD 7.4), so bot games still form monopolies.
- */
-function findSwap(c: Ctx, p: PlayerState): Action | null {
+/** A trade worth proposing: a swap that completes a group for both sides, or buying the last tiles of one. */
+export interface TradeSuggestion {
+  kind: 'swap' | 'buy';
+  /** Who to send it to (in team games: the member holding the tiles). */
+  to: string;
+  offer: { properties: string[]; cash: number };
+  request: { properties: string[] };
+  /** The group it completes for the player (and, for a swap, the one it completes for the partner). */
+  group: string;
+  partnerGroup?: string;
+}
+
+/** The other side holds every tile `p` lacks in group `g`, all tradable: who (else null). */
+function holderOfMissing(c: Ctx, p: PlayerState, g: string): { need: string[]; q: PlayerState } | null {
+  const need = missing(c, p.id, g);
+  if (need.length === 0 || need.length === groupProperties(c, g).length || !tradable(c, g)) return null;
+  // One other side holds them all (in team games: any of its members).
+  const qId = c.s.ownables[need[0]].owner;
+  if (!qId || need.some((id) => !ownedBySide(c, id, qId) || c.s.ownables[id].mortgaged || !canOwn(c, p, id))) return null;
+  return { need, q: getPlayer(c, qId) };
+}
+
+/** Every swap that completes a colour group for both sides (GDD 7.4). */
+function swapCandidates(c: Ctx, p: PlayerState): TradeSuggestion[] {
+  const out: TradeSuggestion[] = [];
   const groups = Object.keys(c.d.groups);
   for (const g of groups) {
-    const need = missing(c, p.id, g);
-    if (need.length === 0 || need.length === groupProperties(c, g).length || !tradable(c, g)) continue;
-    // One other side holds them all (in team games: any of its members).
-    const qId = c.s.ownables[need[0]].owner;
-    if (!qId || need.some((id) => !ownedBySide(c, id, qId) || c.s.ownables[id].mortgaged || !canOwn(c, p, id))) continue;
-    const q = getPlayer(c, qId);
+    const hold = holderOfMissing(c, p, g);
+    if (!hold) continue;
+    const { need, q } = hold;
     for (const h of groups) {
       if (h === g || !tradable(c, h)) continue;
       const give = missing(c, q.id, h);
       if (give.length === 0 || give.length === groupProperties(c, h).length) continue;
       if (!give.every((id) => ownedBySide(c, id, p.id) && !c.s.ownables[id].mortgaged && canOwn(c, q, id))) continue;
-      return { type: 'proposeTrade', player: p.id, to: q.id, offer: { properties: give }, request: { properties: need } };
+      out.push({ kind: 'swap', to: q.id, offer: { properties: give, cash: 0 }, request: { properties: need }, group: g, partnerGroup: h });
     }
   }
-  return null;
+  return out;
 }
+
+/**
+ * Propose a swap that completes a group for both sides — the only kind of
+ * offer another bot accepts (GDD 7.4), so bot games still form monopolies.
+ */
+function findSwap(c: Ctx, p: PlayerState): Action | null {
+  const s = swapCandidates(c, p)[0];
+  return s ? { type: 'proposeTrade', player: p.id, to: s.to, offer: { properties: s.offer.properties }, request: { properties: s.request.properties } } : null;
+}
+
+/** What a buy suggestion offers for tiles: 1.5× their list price, rounded up to tens. */
+export const SUGGEST_BUY_RATE = 1.5;
+
+/**
+ * Trades worth proposing for `playerId` (the Gợi ý button): swaps that complete a group
+ * for both sides first, then offers to buy the last tiles of a group for cash he has.
+ */
+export function tradeSuggestions(s: GameState | PublicLikeTrade, playerId: string, data?: GameData, limit = 5): TradeSuggestion[] {
+  const d = data ?? dataFor(s.config.board);
+  const c: Ctx = { s: s as GameState, ev: [], d };
+  const p = getPlayer(c, playerId);
+  if (p.bankrupt || s.status !== 'playing') return [];
+  const swaps = swapCandidates(c, p);
+  const buys: TradeSuggestion[] = [];
+  for (const g of Object.keys(d.groups)) {
+    const hold = holderOfMissing(c, p, g);
+    if (!hold) continue;
+    const list = hold.need.reduce((a, id) => a + d.ownables[id].price, 0);
+    const cash = Math.ceil((list * SUGGEST_BUY_RATE) / 10 - 1e-9) * 10;
+    if (cash > p.cash) continue;
+    buys.push({ kind: 'buy', to: hold.q.id, offer: { properties: [], cash }, request: { properties: hold.need }, group: g });
+  }
+  return [...swaps, ...buys].slice(0, limit);
+}
+
+type PublicLikeTrade = Pick<GameState, 'players' | 'ownables' | 'config' | 'status'>;
 
 /**
  * GDD 7.4: accept only if the trade completes one of the bot's colour groups (in team

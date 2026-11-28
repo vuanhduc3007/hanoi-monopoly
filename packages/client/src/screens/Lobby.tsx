@@ -33,7 +33,9 @@ export function Lobby({ room }: { room: RoomView }) {
     <div key={seat.id} className="player">
       <Token character={null} name={nameOf(room, seat.id)} color={colorOf(room, seat.id)} size={30} />
       <span className="player-main">
-        {nameOf(room, seat.id)}
+        <span className="pname" title={nameOf(room, seat.id)}>
+          {nameOf(room, seat.id)}
+        </span>
         {seat.id === room.you && <span className="tag">{t.you}</span>}
         {seat.host && <span className="tag">{t.host}</span>}
         {!seat.connected && <span className="tag">{t.board.disconnected}</span>}

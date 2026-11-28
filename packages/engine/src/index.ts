@@ -15,7 +15,9 @@ export {
   buyoutPriceFor,
   netWorth,
   whyCantRewind,
+  whyCantPropose,
 } from './engine';
+export type { ProposeBlock } from './assets';
 export type { RewindBlock } from './timeRewind';
 export type { BuildBlock, MoveHouseBlock, LoanOffer } from './engine';
 export type { CreateGameOptions, NewPlayer } from './engine';
@@ -26,7 +28,8 @@ export { contributionShares } from './engine';
 export { auditAmount, auctionPrice, bailoutMax, flashSalePrice } from './characters';
 export { EFFECT_TYPES, perPlayer } from './cards';
 export * from './types';
-export { actorOf, botAction, botActionFor, botAcceptsTrade, BOT_DEFAULTS } from './bot';
+export { actorOf, botAction, botActionFor, botAcceptsTrade, BOT_DEFAULTS, SUGGEST_BUY_RATE, tradeSuggestions } from './bot';
+export type { TradeSuggestion } from './bot';
 export { publicView } from './view';
 export type { PublicState } from './view';
 export type { BotOptions } from './bot';

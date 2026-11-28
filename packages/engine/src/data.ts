@@ -177,6 +177,11 @@ export interface RoomConfigData {
     teamCounts: number[];
   };
   timers: Record<string, number>;
+  /**
+   * Against offer spam: open offers one side may have waiting with another, and offers
+   * it may send that side in one turn (a counter-offer does not count).
+   */
+  tradeLimits?: { openPerPartner: number; perPartnerPerTurn: number };
   quickMode: {
     dealPropertiesPerPlayer: number;
     housesForHotel: number;

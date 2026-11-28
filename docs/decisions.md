@@ -524,7 +524,8 @@ Mọi nhân vật ở mọi cỡ bàn đều trong ±2,8 điểm % (trước đ�
   - Nội tại *Xuân Thu Thiền* (`revive`, một lần mỗi ván): khi nợ mà bán hết nhà, thế chấp hết đất vẫn không đủ, thời gian quay ngược thay vì phá sản — món nợ biến mất (chủ nợ không nhận được gì), anh về lại ô và số tiền lúc bắt đầu lượt gần nhất của mình; nhà đất không bị bán.
   - Điểm yếu: trả tiền thẻ gấp 1,2 lần (bản đầu là vốn 1.300 và lương 180 — quá nặng, xem phần cân bằng).
 - Bot: bật Lên sóng gây quỹ ngay khi sẵn; Truy thu người giàu nhất khi được từ 40 tỷ; quay ngược lượt khi lượt đó làm mất từ 100 tỷ trở lên.
-- Chân dung 2D và mô hình 3D: tai nghe có mic và đèn LIVE; mũ kê-pi và tờ thông báo đóng dấu đỏ; mũ miện vàng và đồng hồ cát.
+- Chân dung 2D và mô hình 3D: tai nghe có mic và đèn LIVE; mũ kê-pi và tờ thông báo đóng dấu đỏ; Đại Ái Tiên Tôn: con bướm xanh lá Định Tiên Du (chân dung nền chàm đêm; mô hình 3D có bướm xanh lá bay cạnh đầu, áo xanh rêu, mũ miện vàng nhỏ).
+- Tên người chơi dài (tối đa 20 ký tự, có thể không có dấu cách): ở phòng chờ và bảng người chơi hiện một dòng, quá dài thì "…" (rê chuột xem đủ); mọi câu chữ khác có tên tự ngắt dòng thay vì tràn ra ngoài (`overflow-wrap: break-word` cho cả trang).
 - **Cân bằng** (seed 505, 15 cấu hình): bản đầu lệch nặng — Cán bộ thuế tới +51 điểm % ở bàn 8 người (Truy thu 10% tiền mặt người giàu nhất mang về ~2.200 tỷ mỗi ván), Đại Ái Tiên Tôn −16 ở bàn 2 người, Streamer −12 ở bàn 2 người / +6 ở bàn 8 người (tiền donate nhân theo số đối thủ). Sau 5 lượt chỉnh:
 
   | | Cơ bản | Theo bàn / chế độ |
@@ -534,4 +535,20 @@ Mọi nhân vật ở mọi cỡ bàn đều trong ±2,8 điểm % (trước đ�
   | Đại Ái Tiên Tôn | tiền thẻ ×1,2, quay ngược hồi 6 | vốn 1.800 (2 người), 1.600 (3); Đội 4 người hồi 4 |
 
   Kết quả ba nhân vật mới: trong ±3,4 điểm % ở mọi cấu hình (Đại Ái Tiên Tôn đội 4 người −3,4, Streamer đội 6 người −3,2). 17 nhân vật cũ lệch xa nhất ±4,4 (SVBK Nhanh 4 người, Bác sĩ lạ đội 6 người) khi có thêm 3 nhân vật — chưa chỉnh lại.
+
+### Giao dịch: trả giá, xem trước, hỏi mua, gợi ý đổi đất
+
+- **Trả giá** (GDD S7): đề nghị gửi đến có nút *Trả giá* — form soạn đề nghị được điền sẵn theo chiều ngược lại (họ đưa → mình nhận, họ đòi → mình đưa), sửa rồi *Gửi trả giá*. Engine: `proposeTrade` có `replaces`; đề nghị cũ phải đang gửi tới bên mình (mình hoặc đồng đội), đề nghị mới phải gửi ngược về bên người gửi, và chỉ khi đề nghị mới hợp lệ thì đề nghị cũ mới bị gỡ (sự kiện `tradeCountered`). Bot không trả giá.
+- **Xem trước**: dưới form và trong mỗi đề nghị đến: "Bạn đưa ~X · nhận ~Y (theo giá niêm yết)" (đất thế chấp tính nửa giá, thẻ CH11 tính bằng tiền phạt ra Bãi giữ xe) và nhóm màu bạn / bên kia đủ hoặc mất đủ sau giao dịch (đất cả đội tính chung). Chỉ để tham khảo, engine không dùng.
+- **Hỏi mua ô này**: chi tiết một ô của đối thủ (không phải đồng đội) có nút mở Giao dịch với đúng chủ ô và ô đó ở cột Bạn nhận.
+- **💡 Gợi ý**: `tradeSuggestions` (engine) — trước hết các vụ đổi đất giúp *cả hai bên* cùng đủ một nhóm (đúng thuật toán bot vẫn dùng, nay tách thành `swapCandidates`; bot vẫn lấy ứng viên đầu tiên nên hành vi và cân bằng không đổi), sau đó gợi ý mua bằng tiền những ô cuối còn thiếu của một nhóm với giá 1,5 lần giá niêm yết (làm tròn lên hàng chục, chỉ khi đủ tiền). Không gợi ý đất thế chấp hay nhóm đã có nhà. Tối đa 5 gợi ý; bấm vào là điền sẵn form. Mẹo hướng dẫn "Chỉ thiếu 1 ô" nhắc nút Gợi ý và Hỏi mua.
+- **Chống spam đề nghị** (`config.json` → `tradeLimits`): mỗi bên (cả đội tính là một bên) chỉ có **1 đề nghị đang chờ** với cùng một đối tác — muốn gửi tiếp phải đợi trả lời hoặc tự hủy; và tối đa **2 đề nghị** gửi cùng một đối tác trong một lượt (kể cả đề nghị đã bị từ chối / hủy / hết hạn), sang lượt sau đếm lại. Trả giá không tính vào số lượt nhưng vẫn theo luật 1 đề nghị đang chờ. Nút Gửi bị tắt kèm lý do; engine cũng từ chối (`proposeBlock`, `state.tradeCounts`). Bot đã chỉ đề nghị 1 lần mỗi đối tác mỗi lượt; nay còn kiểm luật này để đồng đội bot không gửi trùng.
+
+### Rà lại giao diện điện thoại
+
+- Giữa bàn cờ nhỏ (bàn < 600px): chữ co theo cỡ bàn, ẩn "Đang hiệu lực" và số thẻ còn lại, thẻ vừa rút chỉ hiện tên; không còn thanh cuộn và không đè lên nút 2D/3D. Dòng "Lượt của …" một dòng, tên dài thành "…" (trước đây bị ngắt từng chữ).
+- Pop-up trên bàn nhỏ (mua đất có mô hình 3D, rút thẻ, CSGT, tài xỉu, tiền +/−) thu nhỏ; dòng kết quả xúc xắc lên đầu bàn để không nằm dưới pop-up mua đất; nhãn tiền chỉ còn số tiền.
+- Hàng nút trên cùng của khung bên phải không còn rộng hơn khung (trước tràn 4px, sinh thanh cuộn ngang); khung rất hẹp (< 300px, máy nhỏ nằm ngang) thì hàng nút xuống dòng và ba nút Tài sản / Giao dịch / Nhân vật chữ nhỏ lại.
+- Màn hình dọc rộng (máy tính bảng, khung trình duyệt hẹp): bàn cờ tối đa 62% chiều cao màn hình để thấy trọn bàn, không phải cuộn.
+- Đã đo ở 375×812, 809×871, 740×360, 568×320: không có phần nào tràn ngang, giữa bàn không cuộn.
 

@@ -6,12 +6,12 @@ import { Board } from '../components/Board';
 import { Decision, type PickMode } from '../components/Decision';
 import { Chat, Clock, Log, PlayerList } from '../components/Side';
 import { TileDetail } from '../components/TileDetail';
-import { Trade } from '../components/Trade';
+import { Trade, type TradeDraft } from '../components/Trade';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n/vi';
 import { D } from '../lib/gameData';
 import { whyCantFlashSale, type PublicState } from '@hanoi-monopoly/engine';
-import { isMyTurn, me, nameOf, offersFor } from '../lib/selectors';
+import { isMyTurn, me, nameOf, offersFor, teammates } from '../lib/selectors';
 import { act, copyText, inviteLink, leaveRoom, send } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { useStore } from '../store';
@@ -149,6 +149,8 @@ export function Game({ room }: { room: RoomView }) {
   const [tile, setTile] = useState<number | null>(null);
   const [pick, setPick] = useState<PickMode>(null);
   const [panel, setPanel] = useState<'assets' | 'trade' | null>(null);
+  /** Giao dịch opened to ask for a tile (Hỏi mua ô này). */
+  const [tradeDraft, setTradeDraft] = useState<TradeDraft | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [chars, setChars] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -166,6 +168,17 @@ export function Game({ room }: { room: RoomView }) {
   // Flash sale (an unowned tile, any time in the turn).
   const picking =
     pick !== null && !!self && isMyTurn(room, state) && !state.pending && (pick === 'flash' || state.turn.phase === 'roll');
+  // An opponent's tile (not a teammate's): Hỏi mua opens Giao dịch asking for it.
+  const askBuyFor = (pos: number) => {
+    const ref = D.board[pos].ref;
+    const owner = state.ownables[ref]?.owner;
+    if (!playing || state.status !== 'playing' || !owner || owner === self!.id || teammates(state, self!.id, owner)) return undefined;
+    return () => {
+      setTile(null);
+      setTradeDraft({ to: owner, get: { properties: [ref] } });
+      setPanel('trade');
+    };
+  };
   const onTile = (pos: number) => {
     if (!picking) return setTile(pos);
     if (pick === 'travel') {
@@ -244,10 +257,28 @@ export function Game({ room }: { room: RoomView }) {
           <Chat room={room} />
         </div>
       </aside>
-      {tile !== null && <TileDetail pos={tile} state={state} room={room} onClose={() => setTile(null)} />}
+      {tile !== null && (
+        <TileDetail
+          pos={tile}
+          state={state}
+          room={room}
+          onClose={() => setTile(null)}
+          onAskBuy={askBuyFor(tile)}
+        />
+      )}
       {chars && <Characters state={state} room={room} onClose={() => setChars(false)} />}
       {panel === 'assets' && <Assets state={state} room={room} onClose={() => setPanel(null)} />}
-      {panel === 'trade' && <Trade state={state} room={room} onClose={() => setPanel(null)} />}
+      {panel === 'trade' && (
+        <Trade
+          state={state}
+          room={room}
+          draft={tradeDraft}
+          onClose={() => {
+            setPanel(null);
+            setTradeDraft(null);
+          }}
+        />
+      )}
       {(state.status === 'over' || over) && <GameOver room={room} />}
     </main>
   );

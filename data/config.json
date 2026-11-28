@@ -51,6 +51,10 @@
     "gambleSec": 15,
     "drawRevealSec": 1.2
   },
+  "tradeLimits": {
+    "openPerPartner": 1,
+    "perPartnerPerTurn": 2
+  },
   "quickMode": {
     "dealPropertiesPerPlayer": 2,
     "housesForHotel": 3,

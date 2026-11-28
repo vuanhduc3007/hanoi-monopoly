@@ -598,17 +598,27 @@ const AVATARS: Record<string, { bg: string; draw: () => JSX.Element }> = {
       </>
     ),
   },
-  // Đại Ái Tiên Tôn: an hourglass with an arrow turning back (time runs backwards).
+  // Đại Ái Tiên Tôn: Định Tiên Du, a green butterfly in flight.
   C20: {
-    bg: '#6E2B3F',
+    bg: '#1F2340',
     draw: () => (
       <>
-        <path d="M17 11 h14 M17 37 h14" {...s} strokeWidth={2.2} />
-        <path d="M18 12 c0 7 6 8 6 12 c0 4 -6 5 -6 12 h12 c0 -7 -6 -8 -6 -12 c0 -4 6 -5 6 -12 Z" fill={PAPER} {...s} strokeWidth={1.4} />
-        <path d="M20 35 q4 -5 8 0 Z" fill={GOLD} />
-        <path d="M21 15 q3 3 6 0 Z" fill={GOLD} />
-        <path d="M37 18 a13 13 0 1 1 -3 -5" fill="none" stroke={GOLD} strokeWidth={2} />
-        <path d="M35 9 l-0.5 5 4.8 -1" fill="none" stroke={GOLD} strokeWidth={2} strokeLinejoin="round" />
+        <path d="M24 22 C19 12 9 9 8 15 C7 21 14 25 23 25 Z" fill="#2E9E4F" {...s} strokeWidth={1.4} />
+        <path d="M24 22 C29 12 39 9 40 15 C41 21 34 25 25 25 Z" fill="#2E9E4F" {...s} strokeWidth={1.4} />
+        <path d="M23 26 C16 26 11 30 13 35 C15 39 21 35 23.5 29 Z" fill="#1F7A3A" {...s} strokeWidth={1.3} />
+        <path d="M25 26 C32 26 37 30 35 35 C33 39 27 35 24.5 29 Z" fill="#1F7A3A" {...s} strokeWidth={1.3} />
+        <circle cx={14} cy={16} r={2.4} fill="#B8F0B0" />
+        <circle cx={34} cy={16} r={2.4} fill="#B8F0B0" />
+        <circle cx={17} cy={32} r={1.6} fill="#B8F0B0" />
+        <circle cx={31} cy={32} r={1.6} fill="#B8F0B0" />
+        {/* Light body and antennae: ink would vanish on the night background. */}
+        <path d="M24 19 v15" stroke={PAPER} strokeWidth={2.4} strokeLinecap="round" />
+        <path d="M23.4 19 q-2 -5 -5 -6 M24.6 19 q2 -5 5 -6" fill="none" stroke={PAPER} strokeWidth={1} />
+        <circle cx={18.4} cy={13} r={0.9} fill={PAPER} />
+        <circle cx={29.6} cy={13} r={0.9} fill={PAPER} />
+        <circle cx={10} cy={38} r={0.9} fill="#B8F0B0" />
+        <circle cx={7} cy={34} r={0.6} fill="#B8F0B0" />
+        <circle cx={39} cy={39} r={0.7} fill="#B8F0B0" />
       </>
     ),
   },

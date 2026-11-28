@@ -269,8 +269,16 @@ export function proposeTrade(
   offer: Partial<TradeBundle>,
   request: Partial<TradeBundle>,
   unmortgageIds: string[] = [],
+  replaces?: string,
 ): Trade {
   const to = getPlayer(c, toId);
+  // Trả giá: the offer being answered must have come to this side, and the new one goes back.
+  const old = replaces !== undefined ? c.s.trades.find((x) => x.id === replaces) : undefined;
+  if (replaces !== undefined) {
+    if (!old) fail('Unknown trade');
+    if (old.to !== from.id && !teammates(c, old.to, from.id)) fail('Not your trade to answer');
+    if (old.from !== to.id && !teammates(c, old.from, to.id)) fail('A counter-offer goes back to the proposer');
+  }
   if (to.id === from.id || to.bankrupt || from.bankrupt) fail('Invalid trade partner');
   // Teammates already share the wallet, the tiles and the jail cards.
   if (teammates(c, from.id, to.id)) fail('Cannot trade with a teammate');
@@ -283,6 +291,19 @@ export function proposeTrade(
     unmortgage: [...unmortgageIds],
   };
   validateTrade(c, trade, []);
+  const block = proposeBlock(c, from.id, to.id, !!old);
+  if (block) fail(PROPOSE_TEXT[block]);
+  if (!old) {
+    const key = `${sideKey(c, from.id)}>${sideKey(c, to.id)}`;
+    const tc = c.s.tradeCounts?.turn === c.s.turn.number ? c.s.tradeCounts : { turn: c.s.turn.number, counts: {} };
+    tc.counts[key] = (tc.counts[key] ?? 0) + 1;
+    c.s.tradeCounts = tc;
+  }
+  // Only a valid counter-offer takes the old offer's place.
+  if (old) {
+    c.s.trades = c.s.trades.filter((x) => x.id !== old.id);
+    emit(c, 'tradeCountered', { tradeId: old.id, player: from.id, to: old.from });
+  }
   c.s.trades.push(trade);
   if (c.s.players[c.s.turn.current].id === from.id) {
     c.s.turn.offeredTo = [...new Set([...(c.s.turn.offeredTo ?? []), to.id])];
@@ -290,6 +311,32 @@ export function proposeTrade(
   emit(c, 'tradeProposed', { trade });
   return trade;
 }
+
+export type ProposeBlock = 'open' | 'tooMany';
+
+/** A player's side: his team in team games, himself otherwise. */
+function sideKey(c: Ctx, id: string): string {
+  const team = c.s.players.find((p) => p.id === id)?.team;
+  return team !== undefined ? `t${team}` : id;
+}
+
+/** Anti-spam: may `fromId`'s side send `toId`'s side another offer now? */
+export function proposeBlock(c: Ctx, fromId: string, toId: string, counter = false): ProposeBlock | null {
+  const lim = c.d.config.tradeLimits;
+  if (!lim) return null;
+  const [fk, tk] = [sideKey(c, fromId), sideKey(c, toId)];
+  const open = c.s.trades.filter((x) => sideKey(c, x.from) === fk && sideKey(c, x.to) === tk).length;
+  if (open >= lim.openPerPartner) return 'open';
+  if (counter) return null;
+  const tc = c.s.tradeCounts;
+  const sent = tc && tc.turn === c.s.turn.number ? (tc.counts[`${fk}>${tk}`] ?? 0) : 0;
+  return sent >= lim.perPartnerPerTurn ? 'tooMany' : null;
+}
+
+const PROPOSE_TEXT: Record<ProposeBlock, string> = {
+  open: 'Wait for the answer to your last offer to them',
+  tooMany: 'Too many offers to them this turn',
+};
 
 function transferCost(c: Ctx, receiver: PlayerState, ids: string[], unmortgageNow: string[]): number {
   let cost = 0;

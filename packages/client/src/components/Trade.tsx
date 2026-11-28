@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { type PlayerState, type PublicState, type Trade as TradeT, type TradeBundle } from '@hanoi-monopoly/engine';
-import { money, t, teamName, tileName } from '../i18n/vi';
+import { tradeSuggestions, whyCantPropose, type PlayerState, type PublicState, type Trade as TradeT, type TradeBundle } from '@hanoi-monopoly/engine';
+import { groupName, money, t, teamName, tileName } from '../i18n/vi';
+import { D } from '../lib/gameData';
+import { tradePreview } from '../lib/tradePreview';
 import { groupColor, groupedOwnables } from '../lib/board';
 import { me, nameOf, offersFor, sideMembers, sideTiles, teammates, unmortgageCost } from '../lib/selectors';
 import { act } from '../net/connection';
@@ -38,15 +40,57 @@ function sideLabel(state: PublicState, room: RoomView, id: string): string {
   return team !== undefined && team !== null ? `${teamName(team)} (${nameOf(room, id)})` : nameOf(room, id);
 }
 
-/** S7 — two columns (land + cash + CH11), send / accept / reject / cancel. */
-export function Trade({ state, room, onClose }: { state: PublicState; room: RoomView; onClose: () => void }) {
+/** An offer to start from: asking for a tile (Hỏi mua), a suggestion (Gợi ý) or a counter-offer (Trả giá). */
+export interface TradeDraft {
+  /** Who it goes to (any member of that side). */
+  to: string;
+  give?: Partial<TradeBundle>;
+  get?: Partial<TradeBundle>;
+  /** Trả giá: the offer this one answers and replaces. */
+  replaces?: string;
+}
+
+const fill = (b?: Partial<TradeBundle>): TradeBundle => ({
+  cash: b?.cash ?? 0,
+  properties: [...(b?.properties ?? [])],
+  jailCards: [...(b?.jailCards ?? [])],
+});
+
+/** S7 — two columns (land + cash + CH11), send / accept / reject / counter / cancel, a preview and suggestions. */
+export function Trade({
+  state,
+  room,
+  onClose,
+  draft,
+}: {
+  state: PublicState;
+  room: RoomView;
+  onClose: () => void;
+  draft?: TradeDraft | null;
+}) {
   const self = me(room, state);
   const partners = self ? partnersOf(state, room, self) : [];
-  const [partnerKey, setPartnerKey] = useState(partners[0]?.key ?? '');
-  const [give, setGive] = useState<TradeBundle>({ cash: 0, properties: [], jailCards: [] });
-  const [get, setGet] = useState<TradeBundle>({ cash: 0, properties: [], jailCards: [] });
+  /** The partner list's key for a player (his team in team games). */
+  const keyFor = (id: string) => {
+    const team = state.players.find((p) => p.id === id)?.team;
+    return team !== undefined && team !== null ? `t${team}` : id;
+  };
+  const [partnerKey, setPartnerKey] = useState(draft ? keyFor(draft.to) : (partners[0]?.key ?? ''));
+  const [give, setGive] = useState<TradeBundle>(fill(draft?.give));
+  const [get, setGet] = useState<TradeBundle>(fill(draft?.get));
   const [unmortgage, setUnmortgage] = useState<string[]>([]);
+  const [replaces, setReplaces] = useState<string | undefined>(draft?.replaces);
+  const [tips, setTips] = useState(false);
   if (!self) return null;
+  const load = (d: TradeDraft) => {
+    setPartnerKey(keyFor(d.to));
+    setGive(fill(d.give));
+    setGet(fill(d.get));
+    setUnmortgage([]);
+    setReplaces(d.replaces);
+    setTips(false);
+  };
+  const countering = replaces ? state.trades.find((x) => x.id === replaces) : undefined;
   const partner = partners.find((x) => x.key === partnerKey) ?? partners[0];
   const other = partner && state.players.find((p) => p.id === partner.to);
   const team = self.team !== undefined && self.team !== null;
@@ -55,18 +99,35 @@ export function Trade({ state, room, onClose }: { state: PublicState; room: Room
 
   const send = () => {
     if (!partner) return;
-    act({ type: 'proposeTrade', to: partner.to, offer: give, request: get, unmortgage: unmortgage.filter((id) => get.properties.includes(id)) });
-    setGive({ cash: 0, properties: [], jailCards: [] });
-    setGet({ cash: 0, properties: [], jailCards: [] });
+    act({
+      type: 'proposeTrade',
+      to: partner.to,
+      offer: give,
+      request: get,
+      unmortgage: unmortgage.filter((id) => get.properties.includes(id)),
+      ...(countering ? { replaces: countering.id } : {}),
+    });
+    setGive(fill());
+    setGet(fill());
     setUnmortgage([]);
+    setReplaces(undefined);
   };
+  const suggestions = tips ? tradeSuggestions(state, self.id, D) : [];
+  // Against offer spam: one waiting offer per partner, a few per turn.
+  const block = partner ? whyCantPropose(state, self.id, partner.to, D, !!countering) : null;
 
   return (
     <Modal title={t.trade.title} onClose={onClose} wide>
       <Coach state={state} room={room} scope="trade" />
       {team && <p className="muted">{t.trade.teamHint}</p>}
       {incoming.map((x) => (
-        <Incoming key={x.id} trade={x} state={state} room={room} />
+        <Incoming
+          key={x.id}
+          trade={x}
+          state={state}
+          room={room}
+          onCounter={() => load({ to: x.from, give: x.request, get: x.offer, replaces: x.id })}
+        />
       ))}
       {outgoing.map((x) => (
         <div key={x.id} className="trade-offer">
@@ -76,6 +137,40 @@ export function Trade({ state, room, onClose }: { state: PublicState; room: Room
       ))}
       {partners.length > 0 && (
         <>
+          <div className="trade-tools">
+            <button onClick={() => setTips(!tips)} aria-expanded={tips}>
+              {t.trade.suggest}
+            </button>
+            {countering && (
+              <span className="trade-countering">
+                {t.trade.countering(sideLabel(state, room, countering.from))}{' '}
+                <button className="link" onClick={() => setReplaces(undefined)}>
+                  {t.trade.cancelCounter}
+                </button>
+              </span>
+            )}
+          </div>
+          {tips && (
+            <div className="trade-suggestions">
+              {suggestions.length === 0 && <p className="muted">{t.trade.noSuggestions}</p>}
+              {suggestions.map((sg, i) => {
+                const who = sideLabel(state, room, sg.to);
+                const tiles = (ids: string[]) => ids.map(tileName).join(', ');
+                return (
+                  <button
+                    key={i}
+                    className="trade-suggestion"
+                    style={{ borderLeftColor: groupColor(sg.group) ?? 'var(--ink)' }}
+                    onClick={() => load({ to: sg.to, give: sg.offer, get: sg.request })}
+                  >
+                    {sg.kind === 'swap'
+                      ? t.trade.suggestSwap(tiles(sg.offer.properties), tiles(sg.request.properties), who, groupName(sg.group))
+                      : t.trade.suggestBuy(tiles(sg.request.properties), money(sg.offer.cash), who, groupName(sg.group))}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <label className="row">
             {team ? t.trade.withTeam : t.trade.with}{' '}
             <select
@@ -113,9 +208,11 @@ export function Trade({ state, room, onClose }: { state: PublicState; room: Room
               />
             )}
           </div>
+          {other && <PreviewLine state={state} meId={self.id} otherId={other.id} give={give} get={get} />}
           <p className="muted">{t.trade.expires}</p>
-          <button className="primary" disabled={!partner} onClick={send}>
-            {t.trade.send}
+          {block && <p className="trade-warn">{t.trade.limit[block](partner ? partner.label : '', D.config.tradeLimits?.perPartnerPerTurn ?? 0)}</p>}
+          <button className="primary" disabled={!partner || !!block} onClick={send}>
+            {countering ? t.trade.sendCounter : t.trade.send}
           </button>
         </>
       )}
@@ -223,7 +320,34 @@ function Summary({ trade }: { trade: TradeT }) {
   );
 }
 
-function Incoming({ trade, state, room }: { trade: TradeT; state: PublicState; room: RoomView }) {
+/** What a trade does for me and for them: rough worth, colour groups completed or broken. */
+function PreviewLine(props: { state: PublicState; meId: string; otherId: string; give: TradeBundle; get: TradeBundle }) {
+  const { give, get } = props;
+  if (!give.properties.length && !get.properties.length && !give.cash && !get.cash && !give.jailCards.length && !get.jailCards.length) return null;
+  const p = tradePreview(props.state, props.meId, props.otherId, give, get);
+  return (
+    <div className="trade-preview">
+      <span>{t.trade.worth(money(p.gives), money(p.gets))}</span>
+      {p.mine.completes.map((g) => (
+        <span key={`mc${g}`} className="trade-good">
+          ✅ {t.trade.youComplete(groupName(g))}
+        </span>
+      ))}
+      {p.mine.breaks.map((g) => (
+        <span key={`mb${g}`} className="trade-warn">
+          ⚠️ {t.trade.youBreak(groupName(g))}
+        </span>
+      ))}
+      {p.theirs.completes.map((g) => (
+        <span key={`tc${g}`} className="trade-warn">
+          ⚠️ {t.trade.theyComplete(groupName(g))}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Incoming({ trade, state, room, onCounter }: { trade: TradeT; state: PublicState; room: RoomView; onCounter: () => void }) {
   const self = me(room, state)!;
   const mortgaged = trade.offer.properties.filter((id) => state.ownables[id].mortgaged);
   const [unmortgage, setUnmortgage] = useState<string[]>([]);
@@ -233,6 +357,7 @@ function Incoming({ trade, state, room }: { trade: TradeT; state: PublicState; r
         <strong>{t.trade.from(sideLabel(state, room, trade.from))}</strong>: {t.trade.youGet} {bundleText(trade.offer)} ·{' '}
         {t.trade.youGive} {bundleText(trade.request)}
       </div>
+      <PreviewLine state={state} meId={self.id} otherId={trade.from} give={trade.request} get={trade.offer} />
       {mortgaged.map((id) => (
         <label key={id} className="row">
           <input
@@ -247,6 +372,7 @@ function Incoming({ trade, state, room }: { trade: TradeT; state: PublicState; r
         <button className="primary" onClick={() => act({ type: 'respondTrade', tradeId: trade.id, accept: true, unmortgage })}>
           {t.trade.accept}
         </button>
+        <button onClick={onCounter}>{t.trade.counter}</button>
         <button onClick={() => act({ type: 'respondTrade', tradeId: trade.id, accept: false })}>{t.trade.reject}</button>
       </div>
     </div>

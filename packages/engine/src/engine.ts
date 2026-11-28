@@ -3,7 +3,9 @@ import {
   buildBlock,
   moveHouseBlock,
   partialFreeBuild,
+  proposeBlock,
   type BuildBlock,
+  type ProposeBlock,
   type MoveHouseBlock,
   cancelTrade,
   mortgage,
@@ -828,7 +830,7 @@ function dispatch(c: Ctx, a: Action): void {
     case 'unmortgage':
       return unmortgage(c, getPlayer(c, a.player), a.propertyId);
     case 'proposeTrade':
-      proposeTrade(c, getPlayer(c, a.player), a.to, a.offer, a.request, a.unmortgage);
+      proposeTrade(c, getPlayer(c, a.player), a.to, a.offer, a.request, a.unmortgage, a.replaces);
       return;
     case 'respondTrade':
       return respondTrade(c, getPlayer(c, a.player), a.tradeId, a.accept, a.unmortgage);
@@ -954,6 +956,18 @@ export function whyCantBuild(
 ): BuildBlock | null {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   return buildBlock(c, getPlayer(c, playerId), propertyId);
+}
+
+/** Anti-spam: why `fromId` cannot send `toId` another offer now ('open' / 'tooMany'), or null. */
+export function whyCantPropose(
+  state: Pick<GameState, 'players' | 'trades' | 'turn' | 'config'> & { tradeCounts?: GameState['tradeCounts'] },
+  fromId: PlayerId,
+  toId: PlayerId,
+  data?: GameData,
+  counter = false,
+): ProposeBlock | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return proposeBlock(c, fromId, toId, counter);
 }
 
 /** Why Đại Ái Tiên Tôn cannot turn this turn back now, or null. */

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { netWorth, type PublicState } from '@hanoi-monopoly/engine';
 import { charName, formatEvent, money, t } from '../i18n/vi';
 import { colorOf, currentPlayer, nameOf, who } from '../lib/selectors';
@@ -125,12 +125,16 @@ export function Log({ state, room }: { state: PublicState; room: RoomView }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => stickToBottom(box.current), [log.length]);
   const w = who(room, state);
+  // A line never changes once logged: format each one once (until names change), not
+  // all 300 on every game update.
+  const lines = useMemo(() => new Map<number, string | null>(), [room]);
   return (
     <section className="panel log">
       <h3>{t.board.log}</h3>
       <div className="scroll" ref={box}>
         {log.map((l) => {
-          const text = formatEvent(l.event, w);
+          if (!lines.has(l.id)) lines.set(l.id, formatEvent(l.event, w));
+          const text = lines.get(l.id);
           return text ? (
             <div key={l.id} className={`log-line log-${l.event.type}`}>
               {text}

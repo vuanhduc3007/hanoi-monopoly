@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { botActionFor, createGame, dataFor } from '../src';
+import { auctionStartBid, botActionFor, createGame, dataFor } from '../src';
 import { baseCharacters, D, G, has } from './helpers';
 
 function teams(chars: (string | null)[], team: number[]): G {
@@ -47,7 +47,7 @@ describe('surrender (Đầu hàng)', () => {
     expect(g.s.pending).toMatchObject({ type: 'buy', player: 'p1' });
     expect(() => g.do({ type: 'surrender', player: 'p1' })).toThrow(/decision/);
     g.do({ type: 'declineBuy', player: 'p1' });
-    g.do({ type: 'bid', player: 'p2', amount: D.economy.auction.startBid });
+    g.do({ type: 'bid', player: 'p2', amount: auctionStartBid(D, 'P01') });
     g.do({ type: 'surrender', player: 'p2' });
     expect(g.s.pending).toMatchObject({ type: 'auction', highBidder: null });
     expect((g.s.pending as { eligible: string[] }).eligible).not.toContain('p2');

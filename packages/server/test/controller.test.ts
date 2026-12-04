@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultData as D } from '@hanoi-monopoly/engine';
+import { auctionStartBid, defaultData as D } from '@hanoi-monopoly/engine';
 import { RoomError, replay } from '../src';
 import { currentSession, harness, lobby, started } from './harness';
 
@@ -201,7 +201,7 @@ describe('playing', () => {
     h.clock.advance(sec(T.buyDecisionSec));
     expect(h.ctl.state!.pending?.type).toBe('auction');
     h.clock.advance(sec(D.economy.auction.timerSec) - 100);
-    h.ctl.message('s2', 'action', { action: { type: 'bid', amount: 10 } });
+    h.ctl.message('s2', 'action', { action: { type: 'bid', amount: auctionStartBid(D, 'P02') } });
     h.clock.advance(sec(D.economy.auction.resetSec) - 100);
     expect(h.ctl.state!.pending?.type).toBe('auction');
     h.clock.advance(200);

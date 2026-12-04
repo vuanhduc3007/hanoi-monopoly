@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, rollTurnOrder } from '../src';
+import { applyAction, auctionStartBid, createGame, rollTurnOrder } from '../src';
 import { D, G, has, withCharacter } from './helpers';
 
 /** Tiles that, at 4 houses each, take every house the bank has (P03 onwards). */
@@ -158,19 +158,30 @@ describe('buying and auctions', () => {
     expect(g.cash('p1')).toBe(1440);
   });
 
-  it('declining starts an auction for everyone; min bid 10, step 10, ≤ cash', () => {
-    const g = two().setCash('p2', 25);
+  it('declining starts an auction for everyone; the first bid is half the list price (rounded up to tens), step 10, ≤ cash', () => {
+    const start = auctionStartBid(D, 'P02');
+    expect(start).toBe(Math.ceil((D.ownables.P02.price * D.economy.auction.floorRate!) / 10) * 10);
+    const g = two().setCash('p2', start + 5);
     g.roll('p1', 1, 2);
     g.do({ type: 'declineBuy', player: 'p1' });
     expect(g.s.pending).toMatchObject({ type: 'auction', propertyId: 'P02', eligible: ['p1', 'p2'] });
-    expect(() => g.do({ type: 'bid', player: 'p2', amount: 5 })).toThrow(/at least 10/);
-    g.do({ type: 'bid', player: 'p2', amount: 10 });
-    expect(() => g.do({ type: 'bid', player: 'p1', amount: 15 })).toThrow(/at least 20/);
-    expect(() => g.do({ type: 'bid', player: 'p2', amount: 30 })).toThrow(/cash/);
-    g.do({ type: 'bid', player: 'p1', amount: 20 });
+    expect(() => g.do({ type: 'bid', player: 'p2', amount: 10 })).toThrow(new RegExp(`at least ${start}`));
+    g.do({ type: 'bid', player: 'p2', amount: start });
+    expect(() => g.do({ type: 'bid', player: 'p1', amount: start + 5 })).toThrow(new RegExp(`at least ${start + 10}`));
+    expect(() => g.do({ type: 'bid', player: 'p2', amount: start + 20 })).toThrow(/cash/);
+    g.do({ type: 'bid', player: 'p1', amount: start + 10 });
     g.do({ type: 'closeAuction' });
     expect(g.owner('P02')).toBe('p1');
-    expect(g.cash('p1')).toBe(1480);
+    expect(g.cash('p1')).toBe(1500 - start - 10);
+  });
+
+  it('a broke table cannot take land for a token sum: below the floor nobody can bid', () => {
+    const g = two().setCash('p2', auctionStartBid(D, 'P02') - 10);
+    g.roll('p1', 1, 2);
+    g.do({ type: 'declineBuy', player: 'p1' });
+    expect(() => g.do({ type: 'bid', player: 'p2', amount: auctionStartBid(D, 'P02') })).toThrow(/cash/);
+    g.do({ type: 'closeAuction' });
+    expect(g.owner('P02')).toBeNull();
   });
 
   it('no bids: stays with the bank', () => {
@@ -371,7 +382,7 @@ describe('bankruptcy', () => {
     g.do({ type: 'declareBankruptcy', player: 'p1' });
     expect(g.s.pending).toMatchObject({ type: 'auction', propertyId: 'P01', eligible: ['p2', 'p3'] });
     expect(g.s.ownables.P01.mortgaged).toBe(false);
-    g.do({ type: 'bid', player: 'p3', amount: 10 });
+    g.do({ type: 'bid', player: 'p3', amount: auctionStartBid(D, 'P01') });
     g.do({ type: 'closeAuction' });
     expect(g.owner('P01')).toBe('p3');
   });

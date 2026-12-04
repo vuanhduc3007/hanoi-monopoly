@@ -33,3 +33,4 @@ export type { TradeSuggestion } from './bot';
 export { publicView } from './view';
 export type { PublicState } from './view';
 export type { BotOptions } from './bot';
+export { auctionStartBid } from './movement';

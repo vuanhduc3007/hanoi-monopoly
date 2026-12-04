@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TutorialSetting } from '../components/Coach';
 import { D } from '../lib/gameData';
 import { Chat } from '../components/Side';
@@ -7,6 +7,8 @@ import { TeamTag } from '../components/TeamTag';
 import { TEAM_COLORS } from '../lib/board';
 import { Modal } from '../components/Modal';
 import { useStore } from '../store';
+import { useViewMode } from '../lib/viewPref';
+import { hasWebGL } from '../three/webgl';
 import { GameOver } from './GameOver';
 import { MuteButton } from '../sound/MuteButton';
 import { charName, t } from '../i18n/vi';
@@ -21,6 +23,11 @@ export function Lobby({ room }: { room: RoomView }) {
   const [copied, setCopied] = useState(false);
   const [kicking, setKicking] = useState<string | null>(null);
   const lastResult = useStore((s) => s.lastResult);
+  const view = useViewMode();
+  // Fetch the 3D board while people wait here, so the game opens with it ready.
+  useEffect(() => {
+    if (view === '3d' && hasWebGL()) void import('../three/Board3D');
+  }, [view]);
   const kickSeat = room.seats.find((x) => x.id === kicking && !x.host);
   const link = inviteLink(room.code);
   const s = room.settings;

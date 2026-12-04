@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, bailoutMax, botAction, dataFor, perPlayer } from '../src';
+import { applyAction, auctionStartBid, bailoutMax, botAction, dataFor, perPlayer } from '../src';
 import { D, G, has, withCharacter } from './helpers';
 
 // Character numbers come from characters.json so balancing never breaks the tests.
@@ -299,7 +299,7 @@ describe('C05 Cò đất', () => {
 
     g.setCurrent('p3').at('p3', 3).roll('p3', 1, 2); // → P03
     g.do({ type: 'declineBuy', player: 'p3' });
-    g.do({ type: 'bid', player: 'p3', amount: 10 });
+    g.do({ type: 'bid', player: 'p3', amount: auctionStartBid(D, 'P03') });
     g.do({ type: 'closeAuction' });
     expect(g.owner('P03')).toBe('p3');
     expect(g.cash('p1')).toBe(1520);

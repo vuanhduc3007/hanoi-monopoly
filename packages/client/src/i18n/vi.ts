@@ -236,6 +236,7 @@ export const t = {
     auction: (tile: string) => `Đấu giá ${tile}`,
     highBid: (amount: string, who: string) => `Giá cao nhất: ${amount} — ${who}`,
     noBid: 'Chưa ai trả giá',
+    noBidFrom: (start: string) => `Chưa ai trả giá · giá khởi điểm ${start} (nửa giá đất)`,
     bid: 'Trả giá',
     payFine: (fine: string) => `Nộp phạt ${fine}`,
     useJailCard: 'Dùng Giấy tờ xe',
@@ -512,7 +513,8 @@ export const t = {
       auction: (p: P) => ({
         title: `Đấu giá ${tileName(String(p.tile))}`,
         body: [
-          'Ai trả cao nhất khi đồng hồ hết thì được ô này, kể cả khi rẻ hơn giá gốc. Nhập số tiền rồi bấm Trả giá.',
+          'Ai trả cao nhất khi đồng hồ hết thì được ô này. Giá khởi điểm là nửa giá đất, nên có thể mua rẻ hơn giá gốc đến một nửa. Nhập số tiền rồi bấm Trả giá.',
+          'Không ai trả nổi giá khởi điểm thì ô vẫn của ngân hàng.',
           'Mỗi lần có người trả giá, đồng hồ đếm lại vài giây. Không muốn mua thì cứ để yên.',
         ],
       }),
@@ -1078,7 +1080,7 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
     case 'purchaseDeclined':
       return `${p} không mua ${tileName(e.propertyId as string)}`;
     case 'auctionStarted':
-      return `Đấu giá ${tileName(e.propertyId as string)}`;
+      return `Đấu giá ${tileName(e.propertyId as string)}${e.startBid ? `, khởi điểm ${money(e.startBid as number)}` : ''}`;
     case 'bid':
       return `${p} trả ${money(e.amount as number)}`;
     case 'auctionEnded':

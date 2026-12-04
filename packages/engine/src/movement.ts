@@ -1,4 +1,5 @@
 import { auctionPrice, canOwn, onLand, onPassGo, onPurchase, purchasePrice, taxAmount } from './characters';
+import type { GameData } from './data';
 import { deckOfTile } from './cards';
 import { activePlayers, emit, fail, getPlayer, pushFront, type Ctx } from './ctx';
 import { effectsFor } from './effects';
@@ -120,6 +121,13 @@ export function declineBuy(c: Ctx, p: PlayerState): void {
   pushFront(c, { t: 'auction', propertyId: pend.propertyId });
 }
 
+/** The lowest first bid for a tile: `floorRate` of its list price (rounded up to tens), at least `startBid`. */
+export function auctionStartBid(d: GameData, propertyId: string): number {
+  const { startBid, floorRate } = d.economy.auction;
+  const floor = Math.ceil(((d.ownables[propertyId]?.price ?? 0) * (floorRate ?? 0)) / 10 - 1e-9) * 10;
+  return Math.max(startBid, floor);
+}
+
 export function execAuction(c: Ctx, id: string): void {
   if (c.s.ownables[id].owner) return;
   const eligible = activePlayers(c)
@@ -130,15 +138,15 @@ export function execAuction(c: Ctx, id: string): void {
     return;
   }
   c.s.pending = { type: 'auction', propertyId: id, highBid: 0, highBidder: null, eligible };
-  emit(c, 'auctionStarted', { propertyId: id, eligible, startBid: c.d.economy.auction.startBid });
+  emit(c, 'auctionStarted', { propertyId: id, eligible, startBid: auctionStartBid(c.d, id) });
 }
 
 export function bid(c: Ctx, p: PlayerState, amount: number): void {
   const pend = c.s.pending;
   if (pend?.type !== 'auction') fail('No auction running');
   if (!pend.eligible.includes(p.id) || p.bankrupt) fail('Not eligible to bid');
-  const { startBid, minIncrement } = c.d.economy.auction;
-  const min = pend.highBidder ? pend.highBid + minIncrement : startBid;
+  const { minIncrement } = c.d.economy.auction;
+  const min = pend.highBidder ? pend.highBid + minIncrement : auctionStartBid(c.d, pend.propertyId);
   if (!Number.isInteger(amount) || amount < min) fail(`Bid must be at least ${min}`);
   if (amount > p.cash) fail('Cannot bid more than your cash');
   pend.highBid = amount;

@@ -11,8 +11,12 @@ import { artFor } from '../art/tileArt';
 import { Dice } from './Dice';
 import { Pieces2D } from './Pieces2D';
 import { useViewMode } from '../lib/viewPref';
+import { hasWebGL } from '../three/webgl';
 import { useCallback, useEffect, useState } from 'react';
-import { Board3D } from '../three/Board3D';
+import { lazy, Suspense } from 'react';
+
+/** three.js comes with the 3D layer only: the 2D board never downloads it. */
+const Board3D = lazy(() => import('../three/Board3D').then((m) => ({ default: m.Board3D })));
 import { Celebration } from './Celebration';
 import { ArrestBanner, CardDraw, DiceResult, MoneyFloaters, SicboResult, useMoneyChanges } from './BoardFx';
 
@@ -48,7 +52,8 @@ export function Board({ state, room, onTile }: Props) {
   const view = useViewMode();
   const [noWebGL, setNoWebGL] = useState(false);
   const onFail = useCallback(() => setNoWebGL(true), []);
-  const use3d = view === '3d' && !noWebGL;
+  // No WebGL at all: 2D straight away, without downloading the 3D layer.
+  const use3d = view === '3d' && !noWebGL && hasWebGL();
   useMoneyChanges(state);
   return (
     <div
@@ -114,7 +119,13 @@ export function Board({ state, room, onTile }: Props) {
         );
       })}
       <Center state={state} room={room} />
-      {use3d ? <Board3D state={state} room={room} onActive={onActive} onFail={onFail} /> : <Pieces2D state={state} room={room} />}
+      {use3d ? (
+        <Suspense fallback={null}>
+          <Board3D state={state} room={room} onActive={onActive} onFail={onFail} />
+        </Suspense>
+      ) : (
+        <Pieces2D state={state} room={room} />
+      )}
       <Celebration state={state} room={room} />
       <CardDraw state={state} room={room} />
       <ArrestBanner room={room} />

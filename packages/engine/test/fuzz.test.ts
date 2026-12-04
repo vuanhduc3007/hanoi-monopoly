@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, RuleError, type GameState } from '../src';
+import { applyAction, auctionStartBid, createGame, dataFor, RuleError, type GameState } from '../src';
 import { D } from './helpers';
 
 /** Very small bot: buys when it keeps ≥ 200, builds when it can, otherwise lets timers expire. */
@@ -20,7 +20,7 @@ function step(s: GameState, k: number): GameState {
   }
   if (pend?.type === 'auction' && !pend.highBidder && k % 2 === 0) {
     const bidder = s.players.find((x) => pend.eligible.includes(x.id) && x.cash > 300);
-    if (bidder) return applyAction(s, { type: 'bid', player: bidder.id, amount: 10 }).state;
+    if (bidder) return applyAction(s, { type: 'bid', player: bidder.id, amount: auctionStartBid(dataFor(s.config.board), pend.propertyId) }).state;
   }
   if (!pend && k % 3 === 0) {
     for (const id of Object.keys(D.ownables)) {

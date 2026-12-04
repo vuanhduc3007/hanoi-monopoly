@@ -35,6 +35,7 @@
   },
   "auction": {
     "startBid": 10,
+    "floorRate": 0.5,
     "minIncrement": 10,
     "timerSec": 10,
     "resetSec": 5

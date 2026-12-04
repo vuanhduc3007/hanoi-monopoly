@@ -140,7 +140,11 @@ export interface Economy {
   transportRent: number[];
   utilityMultiplier: Record<string, number>;
   housesForHotel: Record<'classic' | 'quick', number>;
-  auction: { startBid: number; minIncrement: number; timerSec: number; resetSec: number };
+  /**
+   * `floorRate`: the first bid is at least this share of the list price (rounded up to tens),
+   * so a tile never goes for a token sum just because the other players are broke.
+   */
+  auction: { startBid: number; floorRate?: number; minIncrement: number; timerSec: number; resetSec: number };
 }
 
 export interface CardRules {

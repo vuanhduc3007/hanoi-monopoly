@@ -98,6 +98,8 @@ const MAX_RATIO = 1.5;
  * of memory (a lost context leaves a blank board).
  */
 const MAX_PIXELS = 3_000_000;
+const TOUCH_MAX_RATIO = 1.25;
+const TOUCH_MAX_PIXELS = 1_500_000;
 
 export class BoardScene {
   private renderer: THREE.WebGLRenderer;
@@ -122,6 +124,7 @@ export class BoardScene {
   private lastStep = 0;
   private youLabel: string;
   private maxRatio: number;
+  private touch = false;
   private lost = false;
   private canvas: HTMLCanvasElement;
   /** Called when a piece starts its arrest pause (for the 2D banner + whistle). */
@@ -133,7 +136,9 @@ export class BoardScene {
     this.youLabel = youLabel;
     this.canvas = canvas;
     const dpr = window.devicePixelRatio || 1;
-    this.maxRatio = Math.min(dpr, MAX_RATIO);
+    // Phones and tablets: fewer pixels to fill (sharp enough on a small screen, kinder to battery and GPU memory).
+    this.touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.maxRatio = Math.min(dpr, this.touch ? TOUCH_MAX_RATIO : MAX_RATIO);
     // Multisampling only where pixels are big; on dense screens it mostly costs.
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: dpr < 1.5, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(this.maxRatio);
@@ -151,7 +156,8 @@ export class BoardScene {
     this.height = Math.max(1, height);
     this.anchors = anchors;
     this.center = center;
-    this.renderer.setPixelRatio(Math.min(this.maxRatio, Math.sqrt(MAX_PIXELS / (this.width * this.height))));
+    const budget = this.touch ? TOUCH_MAX_PIXELS : MAX_PIXELS;
+    this.renderer.setPixelRatio(Math.min(this.maxRatio, Math.sqrt(budget / (this.width * this.height))));
     this.renderer.setSize(this.width, this.height, false);
     const c = this.camera;
     c.left = -this.width / 2;

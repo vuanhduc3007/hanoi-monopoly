@@ -3,7 +3,7 @@
  * colours, hatching. Placeholder-quality but consistent; a painter can later
  * replace any icon by key without touching game code.
  */
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
 const INK = '#2B2522';
 const PAPER = '#F3E9D2';
@@ -336,7 +336,8 @@ export function Drum({ color = INDIGO }: { color?: string }) {
   );
 }
 
-export function TileIcon({ kind, size = '100%' }: { kind: string; size?: number | string }) {
+/** Memoised (see the export below): 40 of these redraw on every game update otherwise. */
+function TileIconImpl({ kind, size = '100%' }: { kind: string; size?: number | string }) {
   const Icon = TILE_ICONS[kind];
   if (!Icon) return null;
   return (
@@ -624,7 +625,7 @@ const AVATARS: Record<string, { bg: string; draw: () => JSX.Element }> = {
   },
 };
 
-export function Avatar({ character, size = 40, label }: { character: string | null; size?: number | string; label?: string }) {
+function AvatarImpl({ character, size = 40, label }: { character: string | null; size?: number | string; label?: string }) {
   const a = character ? AVATARS[character] : undefined;
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} className="avatar" role="img" aria-label={label}>
@@ -709,3 +710,7 @@ export function CardBack({ deck, size = 48 }: { deck: 'chance' | 'community' | '
     </svg>
   );
 }
+
+/** Pure on their props: skip re-rendering the SVG when nothing about it changed. */
+export const TileIcon = memo(TileIconImpl);
+export const Avatar = memo(AvatarImpl);

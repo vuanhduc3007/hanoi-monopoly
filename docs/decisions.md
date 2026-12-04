@@ -552,3 +552,62 @@ Mọi nhân vật ở mọi cỡ bàn đều trong ±2,8 điểm % (trước đ�
 - Màn hình dọc rộng (máy tính bảng, khung trình duyệt hẹp): bàn cờ tối đa 62% chiều cao màn hình để thấy trọn bàn, không phải cuộn.
 - Đã đo ở 375×812, 809×871, 740×360, 568×320: không có phần nào tràn ngang, giữa bàn không cuộn.
 
+### Làm game nhẹ hơn
+
+- **Tải lười three.js**: trước đây trang chủ đã tải three.js (512 kB, 131 kB nén) dù người chơi chưa vào ván hoặc dùng bàn 2D. Giờ lớp 3D của bàn cờ (`Board3D`) và mô hình xem trước (`Model3D`, màn chọn nhân vật và pop-up mua đất) chỉ tải three.js khi sắp vẽ. Người chơi bàn 3D được tải sẵn trong lúc chờ ở phòng chờ; người chơi 2D (hoặc máy không có WebGL) không bao giờ tải. Bàn 2D thì pop-up dùng hình 2D. Gói tải đầu: 286 kB → 155 kB (nén).
+- **Máy yếu mặc định 2D**: lần đầu vào game trên máy bật tiết kiệm dữ liệu, RAM ≤ 2 GB hoặc ≤ 2 nhân CPU thì bàn cờ mặc định 2D. Chỉ là mặc định; người chơi đã chọn thì giữ nguyên lựa chọn, không bao giờ tự đổi giữa ván.
+- **3D trên điện thoại / máy tính bảng** (màn hình cảm ứng): độ nét tối đa 1,25× và 1,5 triệu điểm ảnh (máy tính: 1,5× và 3 triệu) — đủ nét trên màn hình nhỏ, đỡ tốn pin và bộ nhớ GPU.
+- **Bớt vẽ lại**: mỗi lần ván cập nhật, nhật ký từng định dạng lại 300 dòng và 40 ô cờ vẽ lại hình minh họa SVG; giờ mỗi dòng nhật ký định dạng một lần, hình minh họa ô và chân dung chỉ vẽ lại khi đổi.
+
+### Cân bằng lại cả 20 nhân vật
+
+Mô phỏng seed 505, 15 cấu hình, nhiều ván hơn ở bàn ít người (16.000 ván bàn 2 người, 14.000 bàn 3 người, 10.000–12.000 bàn 4 người; khoảng tin cậy ±1,3…±2,5). Trước khi chỉnh: lệch xa nhất 4,4 điểm %, 21 ô vượt ±3. Sau 4 lượt chỉnh: lệch xa nhất 3,0, chỉ 2 ô chạm đúng ±3,0.
+
+Các chỉnh (chỉ ở cấu hình bị lệch, giữ nguyên số cơ bản):
+- Thiếu gia Vin: bàn 4 người Mua đứt hồi 8.
+- Ninja Lead: chế độ Đội Ăn vạ hồi 6 (đội 5–6 người: 7).
+- Tài xế Grab: bàn 2 người lương 180, bàn 4 người lương 140; đội 6–8 người kỹ năng hồi 13; Đội + Nhanh 7–8 người hồi 15, lương 120.
+- Cò đất: Đội + Nhanh 6–8 người hoa hồng 5, kỹ năng hồi 4.
+- SVBK: Nhanh 4 người (không đội) học bổng dự phòng 25.
+- Thợ xây: bàn 3 người vốn 1.350; Nhanh 5–8 người giảm giá xây 20%, vốn 1.550.
+- F0 chứng khoán: bàn 4 người cổ tức 3%; Đội + Nhanh 7–8 người cổ tức 15%.
+- Tổ trưởng dân phố: bàn 2 người họp tổ thu 30; đội 5–8 người thu 55, hồi 4.
+- Thánh săn sale: bàn 4 người Flash sale giảm 10% (vẫn được mua ô đủ nhóm); Nhanh 7–8 người (không đội) giảm 12%, hồi 8; đội 5–6 người vốn 1.750.
+- Bác sĩ lạ: chế độ Đội Mở cổng hồi 18; đội 5–6 người Truyền thống vốn 1.250 (hồi lâu hơn không đổi được tỉ lệ thắng ở đây — chỉ bớt vốn mới có tác dụng).
+- Streamer Tộc trưởng: bàn 7–8 người donate 2, hồi 10; chế độ Đội hồi 4, đội 5–6 người donate 10.
+- Cán bộ thuế: đội 4 người trích thuế 15%, Truy thu tối đa 90.
+- Đại Ái Tiên Tôn: Nhanh không có điểm yếu tiền thẻ; đội 4 người Truyền thống vốn 1.700, quay ngược hồi 3.
+
+Kết quả (điểm % lệch so với tỉ lệ thắng trung bình; C = Truyền thống, Q = Nhanh, T = Đội, TQ = Đội + Nhanh, số là số người, ×N là số đội):
+
+| Nhân vật | C2 | C3 | C4 | C6 | C8 | Q4 | Q6 | Q8 | T4 | T6x2 | T6x3 | T8x4 | TQ4 | TQ6 | TQ8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Thiếu gia Vin | +0,3 | +2,7 | +2,8 | -0,4 | -0,9 | -1,7 | +0,1 | +0,4 | -1,4 | -1,5 | +0,3 | -0,7 | +1,4 | -1,0 | -1,2 |
+| Ninja Lead | -0,3 | -1,3 | +1,0 | +0,8 | -0,8 | -0,6 | -1,4 | -1,4 | +1,3 | +2,3 | +2,2 | +0,9 | +1,6 | +0,7 | +0,8 |
+| Tài xế Grab | -1,5 | +0,8 | +1,9 | +2,6 | +1,2 | +0,5 | -1,1 | +0,2 | +1,0 | +1,9 | +1,3 | +2,6 | +1,8 | +2,0 | +2,7 |
+| Idol TikTok | -1,1 | -1,5 | -1,2 | -0,2 | -1,0 | -0,3 | -0,1 | +1,2 | +2,2 | -0,4 | +0,6 | +2,2 | -2,8 | +1,0 | -0,0 |
+| Cò đất | +1,8 | -2,1 | -0,5 | -1,5 | -0,7 | -1,9 | -1,7 | -1,1 | +1,8 | -1,0 | -2,1 | -1,8 | +0,3 | -0,9 | -1,5 |
+| Nghiện Tarot | +0,3 | +0,1 | -3,0 | -0,8 | -1,0 | -2,2 | +0,4 | +1,0 | -1,5 | +1,6 | +1,3 | -0,2 | +1,1 | +2,1 | +2,2 |
+| SVBK | +2,3 | +2,0 | +0,8 | +2,3 | +0,8 | +0,3 | +2,6 | +1,4 | +0,4 | +0,3 | +0,4 | -2,2 | +0,4 | -0,3 | -1,4 |
+| Nô lệ tư bản | +1,7 | -1,4 | +0,3 | +1,3 | +2,4 | -0,8 | -1,3 | -1,1 | +1,4 | +1,4 | -2,0 | +1,2 | +2,0 | -1,9 | +1,3 |
+| Con bạc | +1,9 | +0,3 | +0,3 | -1,9 | -2,1 | -0,0 | +0,7 | +1,4 | +0,3 | +0,6 | +1,6 | +1,1 | -0,1 | +0,3 | +1,4 |
+| Thợ xây | +1,5 | +0,1 | +2,2 | -1,5 | +1,5 | +0,8 | -1,7 | -0,9 | -0,7 | +1,5 | -1,3 | +0,6 | -1,3 | +2,8 | +1,6 |
+| F0 chứng khoán | +1,7 | -1,2 | -2,6 | -1,5 | -2,0 | +1,8 | +1,6 | +1,2 | -0,7 | -2,0 | -1,0 | -1,8 | -1,9 | -1,3 | -2,3 |
+| Tổ trưởng dân phố | +1,7 | +1,4 | +0,4 | -0,5 | -0,0 | +0,0 | +1,0 | +0,3 | -0,6 | -0,2 | +1,1 | -1,3 | +1,0 | +1,2 | +0,9 |
+| Thánh săn sale | -1,4 | -1,8 | +2,9 | +1,7 | +2,1 | +2,5 | +1,0 | +2,7 | -0,4 | +0,5 | +1,8 | +0,3 | +0,8 | +0,4 | -1,7 |
+| Chủ trọ | -3,1 | +0,8 | -1,7 | -0,4 | +0,2 | +0,9 | +0,1 | -0,3 | -2,0 | -0,6 | -1,2 | -0,2 | -0,0 | -0,8 | -1,3 |
+| Thầy phong thủy | -0,9 | -0,3 | -1,5 | -1,4 | -1,5 | +0,6 | +0,3 | -1,3 | -1,1 | -1,2 | -0,3 | -0,1 | -0,6 | -1,1 | +0,7 |
+| Tín dụng đen | -2,4 | -1,6 | -1,0 | +0,8 | -0,7 | +2,4 | +0,5 | -0,1 | -2,0 | -0,6 | -1,7 | +0,8 | +0,3 | -0,2 | -2,7 |
+| Bác sĩ lạ | +0,4 | +1,2 | -0,3 | -0,8 | +0,1 | -1,2 | -2,7 | -2,4 | +1,6 | +0,2 | -2,1 | -0,5 | +2,8 | +0,6 | +1,3 |
+| Streamer Tộc trưởng | +1,3 | +2,9 | -0,0 | +0,1 | +1,9 | +1,5 | +0,6 | -0,2 | -0,4 | -2,6 | +0,8 | -0,2 | -2,3 | -1,6 | +0,3 |
+| Cán bộ thuế | -1,1 | +1,3 | +0,8 | +2,6 | +2,0 | -1,1 | +2,5 | +1,3 | -0,9 | +0,7 | -0,2 | +0,1 | -2,5 | -0,6 | -1,0 |
+| Đại Ái Tiên Tôn | -2,8 | -2,4 | -1,2 | -0,9 | -1,3 | -1,4 | -1,3 | -2,2 | +1,6 | -0,8 | +0,6 | -0,8 | -2,0 | -1,2 | +0,1 |
+
+### Đấu giá có giá sàn
+
+- Trước đây đấu giá bắt đầu từ 10 tỷ bất kể ô nào: ở bàn 2 người, khi đối thủ hết tiền, người dừng ở ô chỉ cần từ chối mua rồi trả 10 tỷ là lấy được đất (kể cả ô 400 tỷ).
+- Giờ giá khởi điểm = **nửa giá in** của ô, làm tròn lên hàng chục (`economy.auction.floorRate` = 0,5; vẫn không thấp hơn `startBid`); bước giá 10 như cũ. Không ai trả nổi giá khởi điểm thì ô vẫn của ngân hàng. Người từ chối vẫn được đấu (GDD), nhưng cùng lắm chỉ mua rẻ được một nửa.
+- Áp dụng cho mọi cuộc đấu giá (từ chối mua, phá sản về ngân hàng, ô bị cấm của Nghiện Tarot…). Thánh săn sale vẫn được giảm khi thắng đấu giá, tính trên giá đã đặt.
+- Bảng đấu giá ghi "giá khởi điểm X (nửa giá đất)", nhật ký ghi giá khởi điểm; mẹo hướng dẫn người mới đã sửa theo.
+- Cân bằng sau giá sàn (đủ 15 cấu hình): chỉ bàn ít người đổi rõ (đấu giá rẻ chủ yếu xảy ra khi bàn có người hết tiền). Chỉnh thêm: Con bạc bàn 2 người vốn 1.350; Thợ xây bàn 3 người vốn 1.300; Bác sĩ lạ Đội + Nhanh 4 người Mở cổng hồi 20. Kết quả: lệch xa nhất 3.1 điểm % (Chủ trọ bàn 2 người −3,1, trong khoảng tin cậy ±2,5). Bảng ở mục "Cân bằng lại cả 20 nhân vật" đã cập nhật theo số mới.
+

@@ -7,6 +7,7 @@
  * - Bids in auctions up to the list price (never more than its cash).
  * - Rejects trades unless they complete one of its colour groups.
  */
+import { auctionStartBid } from './movement';
 import { proposeBlock } from './assets';
 import { rewindBlock } from './timeRewind';
 import { buildBlock, buildError, moveHouseBlock, partialFreeBuild, unmortgageCost } from './assets';
@@ -129,8 +130,8 @@ export function botActionFor(
   const pend = s.pending;
   if (pend?.type === 'auction') {
     if (!pend.eligible.includes(playerId) || pend.highBidder === playerId) return null;
-    const { startBid, minIncrement } = d.economy.auction;
-    const minBid = pend.highBidder ? pend.highBid + minIncrement : startBid;
+    const { minIncrement } = d.economy.auction;
+    const minBid = pend.highBidder ? pend.highBid + minIncrement : auctionStartBid(d, pend.propertyId);
     const value = Math.min(d.ownables[pend.propertyId].price, me.cash);
     return value >= minBid ? { type: 'bid', player: playerId, amount: minBid } : null;
   }
@@ -493,7 +494,8 @@ function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
 function auctionAction(c: Ctx): Action {
   const pend = c.s.pending;
   if (pend?.type !== 'auction') return { type: 'closeAuction' };
-  const { startBid, minIncrement } = c.d.economy.auction;
+  const { minIncrement } = c.d.economy.auction;
+  const startBid = auctionStartBid(c.d, pend.propertyId);
   const price = c.d.ownables[pend.propertyId].price;
   const value = (p: PlayerState) => Math.min(price, p.cash);
   const bidders = c.s.players.filter((p) => pend.eligible.includes(p.id) && !p.bankrupt);

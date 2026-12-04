@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  auctionStartBid,
   auditAmount,
   buyoutPriceFor,
   flashSalePrice,
@@ -677,8 +678,9 @@ function SicboBet({ state, room }: { state: PublicState; room: RoomView }) {
 function Auction({ state, room }: { state: PublicState; room: RoomView }) {
   const pend = state.pending as Extract<PublicState['pending'], { type: 'auction' }>;
   const self = me(room, state);
-  const { startBid, minIncrement } = D.economy.auction;
-  const min = pend.highBidder ? pend.highBid + minIncrement : startBid;
+  const { minIncrement } = D.economy.auction;
+  const start = auctionStartBid(D, pend.propertyId);
+  const min = pend.highBidder ? pend.highBid + minIncrement : start;
   const [amount, setAmount] = useState(min);
   const eligible = !!self && pend.eligible.includes(self.id) && !self.bankrupt;
   const value = Math.max(amount, min);
@@ -687,7 +689,7 @@ function Auction({ state, room }: { state: PublicState; room: RoomView }) {
       <p>
         <strong>{t.act.auction(tileName(pend.propertyId))}</strong> · {money(D.ownables[pend.propertyId].price)}
       </p>
-      <p>{pend.highBidder ? t.act.highBid(money(pend.highBid), nameOf(room, pend.highBidder)) : t.act.noBid}</p>
+      <p>{pend.highBidder ? t.act.highBid(money(pend.highBid), nameOf(room, pend.highBidder)) : t.act.noBidFrom(money(start))}</p>
       {eligible && (
         <div className="buttons">
           {[0, 40, 90].map((extra) => (

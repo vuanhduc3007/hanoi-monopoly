@@ -153,7 +153,7 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 ### 4.3 Mua đất và đấu giá
 
 - Dừng ở ô chưa có chủ: mua theo giá in, hoặc từ chối để đấu giá ngay.
-- Đấu giá: mọi người còn trong ván (kể cả người từ chối) được trả giá, giá khởi điểm 10, bước tối thiểu 10. Đồng hồ 10 giây, mỗi lần có giá mới đặt lại 5 giây. Không ai trả: ô vẫn thuộc ngân hàng.
+- Đấu giá: mọi người còn trong ván (kể cả người từ chối) được trả giá, giá khởi điểm bằng nửa giá in (làm tròn lên hàng chục, `economy.auction.floorRate`), bước tối thiểu 10. Đồng hồ 10 giây, mỗi lần có giá mới đặt lại 5 giây. Không ai trả: ô vẫn thuộc ngân hàng.
 - Không được trả giá vượt quá tiền mặt đang có.
 
 ### 4.4 Tiền thuê

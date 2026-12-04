@@ -7,7 +7,7 @@ import type { RoomView } from '../net/protocol';
 import { store } from '../store';
 import { BoardScene, type Anchor, type BuildingView, type PieceView } from './boardScene';
 import { planFromEvents } from './path';
-import { hasWebGL } from './models';
+import { hasWebGL } from './webgl';
 
 /** Extra canvas space above the board so tall pieces on the top row are not clipped. */
 export const TOP_BLEED = 0.1;

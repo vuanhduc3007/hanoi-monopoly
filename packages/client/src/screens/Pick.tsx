@@ -6,7 +6,6 @@ import { Clock } from '../components/Side';
 import { TeamTag } from '../components/TeamTag';
 import { describeCharacter, t } from '../i18n/vi';
 import { colorOf, nameOf } from '../lib/selectors';
-import { makeCharacter } from '../three/models';
 import { Model3D } from '../three/Model3D';
 import { send } from '../net/connection';
 import type { RoomView } from '../net/protocol';
@@ -72,7 +71,7 @@ export function Pick({ room }: { room: RoomView }) {
       <section className="pick-preview panel" aria-label={t.pick3d}>
         <Model3D
           id={preview}
-          make={() => makeCharacter(preview, myColor)}
+          make={(m) => m.makeCharacter(preview, myColor)}
           size={190}
           fallback={<Avatar character={preview} size={120} label={describeCharacter(preview, players).name} />}
         />

@@ -6,7 +6,6 @@ import { money, t, tileName } from '../i18n/vi';
 import { nameOf, ownerColorOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { store, useAnimSettled } from '../store';
-import { makeDeed, makeHotel, makeHouse } from '../three/models';
 import { Model3D } from '../three/Model3D';
 
 export interface Moment {
@@ -79,7 +78,7 @@ export function Celebration({ state, room }: { state: PublicState; room: RoomVie
       {group && <div className="celebration-band" style={{ background: D.groups[group].color }} />}
       <Model3D
         id={`${current.key}`}
-        make={() => (current.kind === 'buy' ? makeDeed(color) : current.kind === 'hotel' ? makeHotel(color) : makeHouse(color))}
+        make={(m) => (current.kind === 'buy' ? m.makeDeed(color) : current.kind === 'hotel' ? m.makeHotel(color) : m.makeHouse(color))}
         height={current.kind === 'hotel' ? 1.3 : current.kind === 'house' ? 0.75 : 1.05}
         size={170}
         fallback={

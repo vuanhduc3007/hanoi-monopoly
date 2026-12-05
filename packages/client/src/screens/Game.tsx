@@ -158,6 +158,8 @@ export function Game({ room }: { room: RoomView }) {
   // Tài sản → +2 minutes on your clock; Giao dịch → your clock waits (server side).
   useEffect(() => {
     send('thinking', { mode: panel });
+    // A Hỏi mua draft is for that one opening of Giao dịch only.
+    if (panel !== 'trade') setTradeDraft(null);
   }, [panel]);
   if (!game) return null;
   const state = game.state;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { tradeSuggestions, whyCantPropose, type PlayerState, type PublicState, type Trade as TradeT, type TradeBundle } from '@hanoi-monopoly/engine';
 import { groupName, money, t, teamName, tileName } from '../i18n/vi';
 import { D } from '../lib/gameData';
@@ -56,6 +56,20 @@ const fill = (b?: Partial<TradeBundle>): TradeBundle => ({
   jailCards: [...(b?.jailCards ?? [])],
 });
 
+/**
+ * Only what `owner`'s side still holds: a tile picked earlier (a draft, a counter-offer, a
+ * suggestion) that has since changed hands is no longer listed, so it must not ride along unseen.
+ */
+export function visibleBundle(state: PublicState, owner: string, b: TradeBundle): TradeBundle {
+  const tiles = new Set(sideTiles(state, owner));
+  const cards = new Set(sideMembers(state, owner).flatMap((m) => m.jailCards));
+  return {
+    cash: b.cash,
+    properties: [...new Set(b.properties)].filter((id) => tiles.has(id)),
+    jailCards: [...new Set(b.jailCards)].filter((c) => cards.has(c)),
+  };
+}
+
 /** S7 — two columns (land + cash + CH11), send / accept / reject / counter / cancel, a preview and suggestions. */
 export function Trade({
   state,
@@ -81,7 +95,6 @@ export function Trade({
   const [unmortgage, setUnmortgage] = useState<string[]>([]);
   const [replaces, setReplaces] = useState<string | undefined>(draft?.replaces);
   const [tips, setTips] = useState(false);
-  if (!self) return null;
   const load = (d: TradeDraft) => {
     setPartnerKey(keyFor(d.to));
     setGive(fill(d.give));
@@ -90,21 +103,31 @@ export function Trade({
     setReplaces(d.replaces);
     setTips(false);
   };
+  // A new draft while the panel is open (Hỏi mua ô này) replaces the form, never adds to it.
+  useEffect(() => {
+    if (draft) load(draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+  if (!self) return null;
   const countering = replaces ? state.trades.find((x) => x.id === replaces) : undefined;
   const partner = partners.find((x) => x.key === partnerKey) ?? partners[0];
   const other = partner && state.players.find((p) => p.id === partner.to);
   const team = self.team !== undefined && self.team !== null;
   const incoming = offersFor(state, self.id);
   const outgoing = state.trades.filter((x) => x.from === self.id || teammates(state, x.from, self.id));
+  // What is sent is exactly what is ticked on screen.
+  const offer = visibleBundle(state, self.id, give);
+  const request = other ? visibleBundle(state, other.id, get) : fill();
+  const empty = (b: TradeBundle) => !b.cash && !b.properties.length && !b.jailCards.length;
 
   const send = () => {
-    if (!partner) return;
+    if (!partner || !other) return;
     act({
       type: 'proposeTrade',
       to: partner.to,
-      offer: give,
-      request: get,
-      unmortgage: unmortgage.filter((id) => get.properties.includes(id)),
+      offer,
+      request,
+      unmortgage: unmortgage.filter((id) => request.properties.includes(id)),
       ...(countering ? { replaces: countering.id } : {}),
     });
     setGive(fill());
@@ -175,7 +198,16 @@ export function Trade({
             {team ? t.trade.withTeam : t.trade.with}{' '}
             <select
               value={partner?.key ?? ''}
-              onChange={(e) => (setPartnerKey(e.target.value), setGet({ cash: 0, properties: [], jailCards: [] }), setUnmortgage([]))}
+              onChange={(e) => {
+                setPartnerKey(e.target.value);
+                setGet(fill());
+                setUnmortgage([]);
+                // A counter-offer's pre-filled side belongs to that offer only.
+                if (replaces) {
+                  setGive(fill());
+                  setReplaces(undefined);
+                }
+              }}
             >
               {partners.map((x) => (
                 <option key={x.key} value={x.key}>
@@ -208,10 +240,13 @@ export function Trade({
               />
             )}
           </div>
-          {other && <PreviewLine state={state} meId={self.id} otherId={other.id} give={give} get={get} />}
+          {other && <PreviewLine state={state} meId={self.id} otherId={other.id} give={offer} get={request} />}
+          {other && !(empty(offer) && empty(request)) && (
+            <p className="trade-sending">{t.trade.sending(bundleText(offer), bundleText(request))}</p>
+          )}
           <p className="muted">{t.trade.expires}</p>
           {block && <p className="trade-warn">{t.trade.limit[block](partner ? partner.label : '', D.config.tradeLimits?.perPartnerPerTurn ?? 0)}</p>}
-          <button className="primary" disabled={!partner || !!block} onClick={send}>
+          <button className="primary" disabled={!partner || !other || !!block || (empty(offer) && empty(request))} onClick={send}>
             {countering ? t.trade.sendCounter : t.trade.send}
           </button>
         </>

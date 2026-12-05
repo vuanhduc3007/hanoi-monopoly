@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { applyAction, createGame, defaultData, publicView, type GameState } from '@hanoi-monopoly/engine';
 import { App } from '../src/App';
 import { money, t } from '../src/i18n/vi';
@@ -362,6 +362,7 @@ describe('screens', () => {
     // My teammate's tile is mine to offer; theirs (any member's) to ask for.
     expect(screen.getByText(new RegExp('· Người 3'))).toBeTruthy();
     expect(screen.getByText(new RegExp('· Người 4'))).toBeTruthy();
+    fireEvent.click(screen.getByText(new RegExp('· Người 4')).closest('label')!.querySelector('input')!);
     fireEvent.click(screen.getByText(t.trade.send));
     // Sent to the team's human member, not the bot.
     expect(sent).toContainEqual(expect.objectContaining({ payload: { action: expect.objectContaining({ type: 'proposeTrade', to: 'u4' }) } }));
@@ -446,6 +447,47 @@ describe('screens', () => {
     fireEvent.click(screen.getByText(t.trade.send));
     const msg = sent.find((m) => (m.payload as { action?: { type: string } }).action?.type === 'proposeTrade');
     expect((msg!.payload as { action: unknown }).action).toMatchObject({ to: 'u2', request: { properties: ['P01'] } });
+  });
+
+  it('Giao dịch sends only what is ticked on screen: a ticked tile that changed hands drops out', () => {
+    const st = playing((g) => {
+      g.ownables.P01.owner = 'u1';
+      g.ownables.P02.owner = 'u1';
+      g.ownables.P03.owner = 'u2';
+    });
+    render(<App />);
+    fireEvent.click(screen.getByText(t.board.trade));
+    const tick = (id: string) =>
+      fireEvent.click(
+        [...document.querySelectorAll('.trade-item')].find((l) => l.textContent?.startsWith(D.board[D.ownables[id].position].name))!.querySelector('input')!,
+      );
+    expect((screen.getByText(t.trade.send) as HTMLButtonElement).disabled).toBe(true);
+    tick('P01');
+    tick('P02');
+    tick('P03');
+    // P02 goes to u2 while the form is open: it is no longer listed, so it is not sent either.
+    st.ownables.P02.owner = 'u2';
+    act(() => receiveGame({ state: publicView(st), events: [], clock: null }));
+    expect(document.querySelector('.trade-sending')!.textContent).not.toContain(D.board[D.ownables.P02.position].name);
+    fireEvent.click(screen.getByText(t.trade.send));
+    const msg = sent.find((m) => (m.payload as { action?: { type: string } }).action?.type === 'proposeTrade');
+    expect((msg!.payload as { action: unknown }).action).toMatchObject({
+      to: 'u2',
+      offer: { cash: 0, properties: ['P01'], jailCards: [] },
+      request: { cash: 0, properties: ['P03'], jailCards: [] },
+    });
+  });
+
+  it('Hỏi mua fills Giao dịch once: opened again later, the form starts empty', () => {
+    playing((st) => {
+      st.ownables.P01.owner = 'u2';
+    });
+    render(<App />);
+    fireEvent.click(screen.getByTitle(D.board[D.ownables.P01.position].name));
+    fireEvent.click(screen.getByText(t.trade.askBuy));
+    fireEvent.click(screen.getByLabelText(t.tile.close));
+    fireEvent.click(screen.getByText(t.board.trade));
+    expect(document.querySelectorAll('.trade-item input:checked')).toHaveLength(0);
   });
 
   it('Gợi ý: a swap that completes a group for both fills the form', () => {

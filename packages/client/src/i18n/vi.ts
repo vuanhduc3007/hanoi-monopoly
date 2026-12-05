@@ -361,6 +361,7 @@ export const t = {
     none: 'Không có',
     from: (name: string) => `${name} đề nghị`,
     expires: 'Tự hủy sau 30 giây',
+    sending: (give: string, get: string) => `Sẽ gửi: bạn đưa ${give} · nhận ${get}`,
     close: 'Đóng',
   },
 

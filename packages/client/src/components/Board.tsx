@@ -2,8 +2,8 @@ import type { CSSProperties } from 'react';
 import { type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { cardName, describeCard, describeEffect, groupName, money, t } from '../i18n/vi';
-import { groupColor, sideLength, tileCell } from '../lib/board';
-import { colorOf, currentPlayer, hotelLevel, nameOf, ownerColorOf } from '../lib/selectors';
+import { groupColor, hasLongWord, sideLength, tileCell } from '../lib/board';
+import { colorOf, currentPlayer, forSale, hotelLevel, nameOf, ownerColorOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { useStore } from '../store';
 import { CardBack, Flag, Hotel, House, TileIcon } from '../art/icons';
@@ -91,7 +91,7 @@ export function Board({ state, room, onTile }: Props) {
                 <TileIcon kind={artFor(tile.ref)!} />
               </span>
             )}
-            <span className="tile-name">{tile.name}</span>
+            <span className={`tile-name${hasLongWord(tile.name) ? ' long' : ''}`}>{tile.name}</span>
             {spotted?.position === tile.position && (
               <span className="tile-spot-label" key={spotted.id}>
                 {t.board.here(nameOf(room, spotted.id))}
@@ -101,11 +101,18 @@ export function Board({ state, room, onTile }: Props) {
             {own?.owner && (
               <span
                 className={`tile-owner${own.mortgaged ? ' mortgaged' : ''}`}
-                title={own.mortgaged ? t.tile.ownerMortgaged(nameOf(room, own.owner)) : nameOf(room, own.owner)}
+                title={
+                  !own.mortgaged
+                    ? nameOf(room, own.owner)
+                    : forSale(state, tile.ref)
+                      ? t.tile.ownerForSale(nameOf(room, own.owner))
+                      : t.tile.ownerMortgaged(nameOf(room, own.owner))
+                }
               >
                 <Flag color={ownerColorOf(room, state, own.owner)} mortgaged={own.mortgaged} />
               </span>
             )}
+            {forSale(state, tile.ref) && <span className="tile-sale">{t.tile.saleSign}</span>}
             {own && own.level > 0 && (
               <span className="tile-buildings" aria-label={hotel ? t.tile.hotel : t.tile.house(own.level)}>
                 {hotel ? (

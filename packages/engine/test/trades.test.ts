@@ -67,10 +67,10 @@ describe('Gợi ý giao dịch (tradeSuggestions)', () => {
     expect(tradeSuggestions(g.s, 'p1', g.d).some((x) => x.kind === 'buy')).toBe(false);
   });
 
-  it('never suggests mortgaged land or a group with houses', () => {
+  it("never suggests mortgaged land or a group where its owner has houses", () => {
     const g = G.create([null, null]).give('p1', ['P02']).give('p2', ['P01'], { mortgaged: true });
     expect(tradeSuggestions(g.s, 'p1', g.d)).toEqual([]);
-    const h = G.create([null, null]).give('p1', ['P02'], { level: 1 }).give('p2', ['P01']);
+    const h = G.create([null, null]).give('p1', ['P02']).give('p2', ['P01'], { level: 1 });
     expect(tradeSuggestions(h.s, 'p1', h.d)).toEqual([]);
   });
 });

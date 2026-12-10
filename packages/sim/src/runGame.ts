@@ -53,6 +53,8 @@ export interface GameRecord {
   landings: number[];
   rent: Record<string, number>;
   invested: Record<string, number>;
+  /** Round of the first house anyone paid for; null when nobody ever built. */
+  firstHouse: number | null;
 }
 
 /** Small seeded RNG for line-ups (independent of the game's own RNG). */
@@ -106,6 +108,7 @@ export function runGame(o: SimGameOptions, d: GameData = defaultData): GameRecor
     landings: new Array(d.board.length).fill(0),
     rent: {},
     invested: {},
+    firstHouse: null,
   };
   const bankruptAt = new Map<string, number>();
   const add = (bucket: Record<string, number>, key: string, v: number) => {
@@ -127,7 +130,11 @@ export function runGame(o: SimGameOptions, d: GameData = defaultData): GameRecor
         case 'auctionEnded':
           if (e.winner) add(rec.invested, groupKey(d, e.propertyId as string), e.price as number);
           break;
+        case 'mortgageBought':
+          add(rec.invested, groupKey(d, e.propertyId as string), e.price as number);
+          break;
         case 'built':
+          if (!e.free) rec.firstHouse ??= Math.ceil(s.turn.number / o.players);
           add(rec.invested, groupKey(d, e.propertyId as string), e.cost as number);
           break;
         case 'bankrupt':

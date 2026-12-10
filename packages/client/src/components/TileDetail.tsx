@@ -2,9 +2,10 @@ import { type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { money, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
-import { hotelLevel, nameOf } from '../lib/selectors';
+import { forSale, hotelLevel, me, nameOf, unmortgageCost } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { Modal } from './Modal';
+import { MortgageBuy } from './MortgageBuy';
 import { TeamTag } from './TeamTag';
 
 /** S5 — price, rent table, owner, buildings, mortgage. */
@@ -26,6 +27,8 @@ export function TileDetail({
   const def = D.ownables[tile.ref];
   const own = state.ownables[tile.ref];
   const H = hotelLevel(state) - 1;
+  const self = me(room, state);
+  const playing = !!self && !self.bankrupt && state.status === 'playing';
   return (
     <Modal title={tile.name} onClose={onClose}>
       {def?.group && <div className="detail-band" style={{ background: groupColor(def.group) }}>{D.groups[def.group].name}</div>}
@@ -90,12 +93,19 @@ export function TileDetail({
               <th>{t.tile.mortgage}</th>
               <td>
                 {money(def.mortgage)}
-                {own.mortgaged && <strong> · {t.tile.mortgaged}</strong>}
+                {own.mortgaged && <strong> · {forSale(state, tile.ref) ? t.tile.forSale : t.tile.mortgaged}</strong>}
               </td>
             </tr>
+            {own.mortgaged && own.owner && (
+              <tr>
+                <th>{t.assets.unmortgage}</th>
+                <td>{money(unmortgageCost(state, own.owner, tile.ref))}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       )}
+      {def && playing && <MortgageBuy id={tile.ref} state={state} playerId={self.id} onDone={onClose} />}
       {onAskBuy && (
         <div className="buttons">
           <button className="primary" onClick={onAskBuy}>

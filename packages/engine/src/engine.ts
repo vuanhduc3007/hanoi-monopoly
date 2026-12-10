@@ -1,6 +1,10 @@
 import {
   build,
   buildBlock,
+  buyMortgaged,
+  mortgageBuyBlock,
+  mortgageSplit,
+  type MortgageBuyBlock,
   moveHouseBlock,
   partialFreeBuild,
   proposeBlock,
@@ -54,6 +58,7 @@ import {
   opponentsOf,
   pushFront,
   openTeamWallets,
+  syncRedeem,
   syncTeamCash,
   teammates,
 } from './ctx';
@@ -268,6 +273,7 @@ export function applyActionInPlace(s: GameState, action: Action, data?: GameData
     syncTeamCash(c);
     run(c);
   }
+  syncRedeem(c);
   return { state: s, events: c.ev };
 }
 
@@ -340,6 +346,13 @@ function startTurn(c: Ctx): void {
 }
 
 function advanceTurn(c: Ctx): void {
+  // His mortgaged land: one more of his own turns went by without redeeming it. (A tile
+  // mortgaged or received during this very turn does not count it.)
+  syncRedeem(c);
+  const ending = currentPlayer(c).id;
+  for (const own of Object.values(c.s.ownables)) {
+    if (own.redeem?.owner === ending && own.redeem.since < c.s.turn.number) own.redeem.turns += 1;
+  }
   const n = c.s.players.length;
   let idx = c.s.turn.current;
   for (let i = 0; i < n; i++) {
@@ -349,6 +362,7 @@ function advanceTurn(c: Ctx): void {
   c.s.turn.current = idx;
   c.s.turn.number += 1;
   delete c.s.turn.offeredTo;
+  delete c.s.turn.mortgageBuys;
   startTurn(c);
 }
 
@@ -542,19 +556,15 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       requireTurn(c, p.id);
       requireFree(c);
       const id = a.propertyId;
+      const rate = sk.priceRate as number;
       const own = id ? c.s.ownables[id] : undefined;
-      if (!id || !own || !own.owner || own.owner === p.id || !own.mortgaged) fail("Choose an opponent's mortgaged property");
-      const def = c.d.ownables[id];
-      if (!canOwn(c, p, id)) fail('This character may not own that property');
-      if (sideHasBuildings(c, def.group, own.owner)) fail('Its group has buildings');
-      const cost = Math.ceil(def.mortgage * (1 + (sk.premium as number)) - 1e-9);
-      if (p.cash < cost) fail('Not enough cash');
-      const seller = getPlayer(c, own.owner);
+      if (!id || !own) fail("Choose an opponent's mortgaged property");
+      const from = own.owner;
+      const why = mortgageBuyBlock(c, p, id, { priceRate: rate });
+      if (why) fail(`Cannot buy this mortgaged property: ${why}`);
       useUpSkill(c, p);
-      p.cash -= cost;
-      seller.cash += cost;
-      own.owner = p.id;
-      emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, from: seller.id, amount: cost });
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, from, amount: mortgageSplit(c, id, rate).price });
+      buyMortgaged(c, p, id, { priceRate: rate });
       return;
     }
     case 'collect_contribution': {
@@ -829,6 +839,8 @@ function dispatch(c: Ctx, a: Action): void {
       return mortgage(c, getPlayer(c, a.player), a.propertyId);
     case 'unmortgage':
       return unmortgage(c, getPlayer(c, a.player), a.propertyId);
+    case 'buyMortgaged':
+      return buyMortgaged(c, requireTurn(c, a.player), a.propertyId);
     case 'proposeTrade':
       proposeTrade(c, getPlayer(c, a.player), a.to, a.offer, a.request, a.unmortgage, a.replaces);
       return;
@@ -958,6 +970,26 @@ export function whyCantBuild(
   return buildBlock(c, getPlayer(c, playerId), propertyId);
 }
 
+/**
+ * An opponent's mortgaged tile for `playerId`: why he cannot buy it now (null = he can), what
+ * it costs and who gets the money. `viaSkill`: at the terms of F0's Bắt đáy.
+ */
+export function mortgageOffer(
+  state: Pick<GameState, 'players' | 'turn' | 'pending' | 'ownables' | 'config' | 'activeEffects'>,
+  playerId: PlayerId,
+  propertyId: string,
+  viaSkill = false,
+  data?: GameData,
+): { block: MortgageBuyBlock | null; price: number; toBank: number; toOwner: number } {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const p = getPlayer(c, playerId);
+  const rate = viaSkill ? (skillOf(c, p)?.priceRate as number) : undefined;
+  return {
+    block: mortgageBuyBlock(c, p, propertyId, rate === undefined ? undefined : { priceRate: rate }),
+    ...mortgageSplit(c, propertyId, rate ?? c.d.economy.mortgageSale?.priceRate ?? 1),
+  };
+}
+
 /** Anti-spam: why `fromId` cannot send `toId` another offer now ('open' / 'tooMany'), or null. */
 export function whyCantPropose(
   state: Pick<GameState, 'players' | 'trades' | 'turn' | 'config'> & { tradeCounts?: GameState['tradeCounts'] },
@@ -1045,4 +1077,4 @@ export function portalTargetsFor(state: StateLike, playerId: PlayerId, data?: Ga
   return portalTargets(c, getPlayer(c, playerId)).map((q) => q.id);
 }
 
-export type { BuildBlock, MoveHouseBlock, LoanOffer };
+export type { BuildBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer };

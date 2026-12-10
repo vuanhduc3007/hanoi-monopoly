@@ -3,14 +3,16 @@
  * disconnect / AFK replacement. Pure: reads a state, returns one action.
  *
  * - Buys when it keeps ≥ `buyReserve` after paying.
- * - Builds up to `maxHouses` per tile once it owns a full group, and on to a hotel when rich.
+ * - Builds a first house one tile short of a group, up to `maxHouses` per tile once it owns
+ *   a full group, and on to a hotel when rich.
+ * - Buys opponents' mortgaged tiles of groups it has started.
  * - Bids in auctions up to the list price (never more than its cash).
  * - Rejects trades unless they complete one of its colour groups.
  */
 import { auctionStartBid } from './movement';
 import { proposeBlock } from './assets';
 import { rewindBlock } from './timeRewind';
-import { buildBlock, buildError, moveHouseBlock, partialFreeBuild, unmortgageCost } from './assets';
+import { buildBlock, buildError, mortgageBuyBlock, mortgageSplit, moveHouseBlock, partialFreeBuild, unmortgageCost } from './assets';
 import {
   adjustRule,
   buildCostFor,
@@ -56,6 +58,10 @@ export interface BotOptions {
   richReserve: number;
   /** Cash to keep after unmortgaging. */
   unmortgageReserve: number;
+  /** Same, for a tile opponents may buy once this turn ends. */
+  redeemReserve: number;
+  /** Cash to keep after buying an opponent's mortgaged tile. */
+  mortgageBuyReserve: number;
   /** Ăn vạ is worth it from this rent upward (or when the rent exceeds cash). */
   rentDiscountFrom: number;
   /** Giải hạn is worth it when it saves at least this much. */
@@ -70,6 +76,8 @@ export const BOT_DEFAULTS: BotOptions = {
   maxHouses: 3,
   richReserve: 1000,
   unmortgageReserve: 500,
+  redeemReserve: 200,
+  mortgageBuyReserve: 300,
   rentDiscountFrom: 100,
   eventCancelFrom: 60,
   adjustMinGain: 25,
@@ -211,7 +219,7 @@ function turnStartSkill(c: Ctx, p: PlayerState): Action | null {
       return { type: 'useSkill', player: p.id };
     }
     if (sk.type === 'buy_mortgaged') {
-      const pick = bestMortgagedBuy(c, p, sk.premium as number);
+      const pick = bestMortgagedBuy(c, p, 300, { priceRate: sk.priceRate as number });
       if (pick) return { type: 'useSkill', player: p.id, propertyId: pick };
     }
     if (sk.type === 'travel') {
@@ -399,23 +407,22 @@ function rollWorth(c: Ctx, p: PlayerState): number {
   return total / 36;
 }
 
-/** F0 chứng khoán: the opponent's mortgaged tile most worth buying (group completion first). */
-function bestMortgagedBuy(c: Ctx, p: PlayerState, premium: number): string | null {
+/**
+ * The opponents' mortgaged tile most worth buying, group completion first: at F0's price
+ * (`skill`) any tile, at the list price only one of a group the side has started.
+ */
+function bestMortgagedBuy(c: Ctx, p: PlayerState, reserve: number, skill?: { priceRate: number }): string | null {
   let best: { id: string; score: number } | null = null;
+  const rate = skill?.priceRate ?? c.d.economy.mortgageSale?.priceRate ?? 1;
   for (const [id, own] of Object.entries(c.s.ownables)) {
-    if (!own.owner || own.owner === p.id || !own.mortgaged || !canOwn(c, p, id)) continue;
+    if (!own.mortgaged || mortgageBuyBlock(c, p, id, skill) !== null) continue;
     const def = c.d.ownables[id];
-    // Same rule as the engine: no buildings on the owner's side of the group (teammates' too).
-    if (sideHasBuildings(c, def.group, own.owner)) continue;
-    const cost = Math.ceil(def.mortgage * (1 + premium) - 1e-9);
-    // Needs the unmortgage money later too.
-    if (p.cash - cost - def.mortgage < 300) continue;
+    if (p.cash - mortgageSplit(c, id, rate).price < reserve) continue;
+    const group = def.group ? groupProperties(c, def.group) : [];
+    const mine = group.filter((g) => ownedBySide(c, g, p.id)).length;
+    if (!skill && mine === 0) continue;
     let score = def.price;
-    if (def.group) {
-      const group = groupProperties(c, def.group);
-      const mine = group.filter((g) => c.s.ownables[g].owner === p.id).length;
-      score += mine * 400 + (mine === group.length - 1 ? 1000 : 0);
-    }
+    if (def.group) score += mine * 400 + (mine === group.length - 1 ? 1000 : 0);
     if (!best || score > best.score) best = { id, score };
   }
   return best?.id ?? null;
@@ -440,10 +447,15 @@ function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
     const pick = bestPortal(c, p);
     if (pick && pick.value >= 120) return { type: 'useSkill', player: p.id, target: pick.target };
   }
-  // Unmortgage what completes a group first, then the cheapest.
+  // Unmortgage what opponents could buy after this turn first, then what completes a group,
+  // then the cheapest.
+  const grace = c.d.economy.mortgageSale?.graceTurns ?? Infinity;
+  const expiring = (id: string) => (c.s.ownables[id].redeem?.turns ?? 0) + 1 >= grace;
   const mortgaged = ownedBy(c, p.id)
     .filter((id) => c.s.ownables[id].mortgaged)
     .sort((a, b) => {
+      const e = Number(expiring(b)) - Number(expiring(a));
+      if (e) return e;
       const ga = c.d.ownables[a].group;
       const gb = c.d.ownables[b].group;
       const fa = ga && ownsFullGroup(c, p.id, ga) ? 0 : 1;
@@ -451,8 +463,11 @@ function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
       return fa - fb || c.d.ownables[a].price - c.d.ownables[b].price;
     });
   for (const id of mortgaged) {
-    if (p.cash - unmortgageCost(c, p, id) >= o.unmortgageReserve) return { type: 'unmortgage', player: p.id, propertyId: id };
+    const keep = expiring(id) ? o.redeemReserve : o.unmortgageReserve;
+    if (p.cash - unmortgageCost(c, p, id) >= keep) return { type: 'unmortgage', player: p.id, propertyId: id };
   }
+  const bargain = bestMortgagedBuy(c, p, o.mortgageBuyReserve);
+  if (bargain) return { type: 'buyMortgaged', player: p.id, propertyId: bargain };
   // One offer at a time, and at most one per partner each turn: an unanswered or refused
   // offer must not be sent again and again (the server asks bots in seat order).
   const swap = c.s.trades.some((t) => t.from === p.id) ? null : findSwap(c, p);
@@ -612,8 +627,8 @@ function missing(c: Ctx, playerId: string, group: string): string[] {
   return groupProperties(c, group).filter((id) => !ownedBySide(c, id, playerId));
 }
 
-function tradable(c: Ctx, group: string): boolean {
-  return groupProperties(c, group).every((id) => c.s.ownables[id].level === 0);
+function tradable(c: Ctx, group: string, giver: string): boolean {
+  return !sideHasBuildings(c, group, giver);
 }
 
 /** A trade worth proposing: a swap that completes a group for both sides, or buying the last tiles of one. */
@@ -631,10 +646,10 @@ export interface TradeSuggestion {
 /** The other side holds every tile `p` lacks in group `g`, all tradable: who (else null). */
 function holderOfMissing(c: Ctx, p: PlayerState, g: string): { need: string[]; q: PlayerState } | null {
   const need = missing(c, p.id, g);
-  if (need.length === 0 || need.length === groupProperties(c, g).length || !tradable(c, g)) return null;
+  if (need.length === 0 || need.length === groupProperties(c, g).length) return null;
   // One other side holds them all (in team games: any of its members).
   const qId = c.s.ownables[need[0]].owner;
-  if (!qId || need.some((id) => !ownedBySide(c, id, qId) || c.s.ownables[id].mortgaged || !canOwn(c, p, id))) return null;
+  if (!qId || !tradable(c, g, qId) || need.some((id) => !ownedBySide(c, id, qId) || c.s.ownables[id].mortgaged || !canOwn(c, p, id))) return null;
   return { need, q: getPlayer(c, qId) };
 }
 
@@ -647,7 +662,7 @@ function swapCandidates(c: Ctx, p: PlayerState): TradeSuggestion[] {
     if (!hold) continue;
     const { need, q } = hold;
     for (const h of groups) {
-      if (h === g || !tradable(c, h)) continue;
+      if (h === g || !tradable(c, h, p.id)) continue;
       const give = missing(c, q.id, h);
       if (give.length === 0 || give.length === groupProperties(c, h).length) continue;
       if (!give.every((id) => ownedBySide(c, id, p.id) && !c.s.ownables[id].mortgaged && canOwn(c, q, id))) continue;

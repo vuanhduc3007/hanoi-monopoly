@@ -29,6 +29,17 @@ function step(s: GameState, k: number): GameState {
       if (next) return next;
     }
   }
+  // Mortgage now and then, and buy what others mortgaged.
+  if (!pend && k % 7 === 0) {
+    const all = Object.keys(dataFor(s.config.board).ownables);
+    for (const id of all) {
+      const next = tryDo({ type: 'buyMortgaged', player: cur.id, propertyId: id });
+      if (next) return next;
+    }
+    const mine = all.find((id) => s.ownables[id].owner === cur.id && !s.ownables[id].mortgaged);
+    const next = mine && k % 2 ? tryDo({ type: 'mortgage', player: cur.id, propertyId: mine }) : null;
+    if (next) return next;
+  }
   return applyAction(s, { type: 'timeout' }).state;
 }
 
@@ -51,6 +62,9 @@ describe('random self-play', () => {
         for (const [id, own] of Object.entries(s.ownables)) {
           if (own.owner) expect(s.players.find((p) => p.id === own.owner)!.bankrupt, id).toBe(false);
           expect(own.level).toBeGreaterThanOrEqual(0);
+          // A mortgaged tile always has its redeem clock, anything else never.
+          expect(!!own.redeem, id).toBe(own.mortgaged && !!own.owner);
+          if (own.mortgaged) expect(own.level, id).toBe(0);
         }
         const cards = s.decks.chance.length + s.decks.community.length + s.decks.event.length;
         const kept = s.players.reduce((a, p) => a + p.jailCards.length, 0);

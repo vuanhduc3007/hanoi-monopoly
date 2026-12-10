@@ -158,7 +158,7 @@ Mỗi phương án chạy 10.000 ván × 3 cấu hình (Truyền thống 4 ngư�
   - Điểm yếu: bắt đầu 1.400 tỷ.
 - **C10 Thợ xây** — xây rẻ hơn 25%; *Tự tay xây* (`free_build`): xây 1 nhà miễn phí, được xây **"nhà chui"** (1 nhà) lên ô chưa đủ nhóm màu, tối đa 1 căn cùng lúc; bắt đầu 1.450 tỷ. Không giới hạn số nhà chui thì quá mạnh (+20 đ% ở bàn 6–8 người, vì cuối ván ô nào cũng có nhà).
   - Vì nhà chui, một nhóm màu có thể chia nhiều chủ mà có nhà: luật *"bán hết nhà trong nhóm trước khi thế chấp / giao dịch"* giờ chỉ xét **nhà của chính người đó** trong nhóm.
-- **C11 F0 chứng khoán** — *cổ tức* 2% giá đất đang giữ (trừ đất thế chấp) mỗi lần qua Hoàng thành; *Bắt đáy* (`buy_mortgaged`): mua ngay 1 ô đối thủ đang thế chấp, trả họ giá thế chấp +10%, ô vẫn thế chấp; điểm yếu: tiền thẻ ×1,3.
+- **C11 F0 chứng khoán** — *cổ tức* 2% giá đất đang giữ (trừ đất thế chấp) mỗi lần qua Hoàng thành; *Bắt đáy* (`buy_mortgaged`): mua ngay 1 ô đối thủ đang thế chấp, trả họ giá thế chấp +10%, ô vẫn thế chấp (bản này đã thay: xem "Xây nhà dễ hơn, mua đất thế chấp"); điểm yếu: tiền thẻ ×1,3.
 - **C12 Tổ trưởng dân phố** — miễn Phí gửi xe Phố cổ; *Họp tổ dân phố* (`collect_contribution`): các đối thủ góp tổng 20 tỷ cho tổ trưởng và 20 tỷ vào Quỹ (chia đều); điểm yếu: mỗi lần qua Hoàng thành góp 20 tỷ vào Quỹ.
 
 ### Bàn đại 56 ô (7–8 người)
@@ -611,3 +611,65 @@ Kết quả (điểm % lệch so với tỉ lệ thắng trung bình; C = Truy�
 - Bảng đấu giá ghi "giá khởi điểm X (nửa giá đất)", nhật ký ghi giá khởi điểm; mẹo hướng dẫn người mới đã sửa theo.
 - Cân bằng sau giá sàn (đủ 15 cấu hình): chỉ bàn ít người đổi rõ (đấu giá rẻ chủ yếu xảy ra khi bàn có người hết tiền). Chỉnh thêm: Con bạc bàn 2 người vốn 1.350; Thợ xây bàn 3 người vốn 1.300; Bác sĩ lạ Đội + Nhanh 4 người Mở cổng hồi 20. Kết quả: lệch xa nhất 3.1 điểm % (Chủ trọ bàn 2 người −3,1, trong khoảng tin cậy ±2,5). Bảng ở mục "Cân bằng lại cả 20 nhân vật" đã cập nhật theo số mới.
 
+## Xây nhà dễ hơn, mua đất thế chấp, F0 "Bắt đáy" nâng cấp
+
+Người chơi thấy xây nhà quá khó. Đo bằng bot: bàn 4 người 6% số ván không ai xây được căn nhà nào, bàn 6 người 36%, bàn 8 người 46%.
+
+- **Xây sớm** (`economy.earlyBuild`): nhóm 3 ô, bên mình giữ 2 ô thì xây được 1 nhà trên mỗi ô đang giữ, trả giá thường. Nhà thứ 2 và nhóm 2 ô vẫn cần đủ nhóm. Chơi đội tính đất cả đội. Ô mình đang giữ trong nhóm mà thế chấp thì không xây được. Nhà xây sớm không chiếm suất "nhà chui" của Thợ xây.
+- **Mua đất thế chấp của đối thủ** (`economy.mortgageSale`, action `buyMortgaged`): chủ có trọn 1 lượt kế tiếp để chuộc (`OwnableState.redeem`); quá hạn thì ô treo biển "Bán". Người mua trả đúng giá in, tối đa 1 ô mỗi lượt, trong lượt của mình khi không có quyết định đang chờ. Ngân hàng thu tiền chuộc, phần còn lại về chủ cũ (ô 200: 110 / 90), người mua nhận đất đã chuộc. Ô đổi chủ khi còn thế chấp thì hạn tính lại từ đầu. Mua được cả ô làm mình đủ nhóm. Không mua của đồng đội.
+- Chỉ cho mua đất thế chấp thì không làm việc xây nhà dễ hơn (đã thử riêng: tỉ lệ ván không có nhà giữ nguyên). Xây sớm mới là phần có tác dụng; mua đất thế chấp làm đất đổi chủ nhiều hơn và làm việc thế chấp có rủi ro thật.
+- **F0 chứng khoán — Bắt đáy**: giờ trả 75% giá in (`priceRate`), không phải chờ hạn chuộc, không tính vào giới hạn 1 ô mỗi lượt, đất nhận về đã chuộc. Trước đây trả giá thế chấp +10% và ô vẫn thế chấp.
+- **Bot**: xây sớm khi được; chuộc ô sắp hết hạn trước; mua đất thế chấp cùng nhóm đang giữ khi còn ≥ 300. Khi đổi đất, bot chỉ xét nhà của bên đưa đất (đúng luật); trước đó bot từ chối mọi nhóm đã có nhà, nên ván thử bị kéo dài.
+
+Kết quả (C = Truyền thống, Q = Nhanh, T = Đội, ×N là số đội). Mốc cũ đo nhanh (15% số ván), cột mới đo đủ:
+
+| Bàn | Ván không có nhà: cũ → mới | Căn nhà đầu (vòng, trung vị): cũ → mới | Số vòng trung bình: cũ → mới |
+| --- | --- | --- | --- |
+| C2 | 0% → 0% | 14 → 7 | 59 → 60 |
+| C4 | 6% → 1% | 12 → 6 | 66 → 64 |
+| C6 | 36% → 2% | 13 → 6 | 123 → 118 |
+| C8 | 46% → 4% | 11 → 5 | 133 → 130 |
+| Q4 | 6% → 0% | 9 → 2 | 35 → 35 |
+| Q6 | 31% → 1% | 9 → 1 | 35 → 35 |
+| Q8 | 39% → 2% | 8 → 1 | 36 → 36 |
+| T4 | 0% → 0% | 6 → 3 | 22 → 23 |
+| T6x3 | 0% → 0% | 6 → 2 | 25 → 25 |
+
+### Cân bằng lại nhân vật theo luật mới
+
+Mô phỏng seed 505, 15 cấu hình, 5.000–16.000 ván mỗi cấu hình. Ngay sau khi đổi luật, lệch xa nhất là Thánh săn sale +18,3 (Nhanh 8 người): Flash sale chọn đúng ô thứ 2 của nhóm rồi xây ngay. Thợ xây +10,4 ở bàn 4 người. Sau 2 lượt chỉnh, với seed 505 không ô nào vượt ±3. Chạy lại bằng seed chưa dùng để chỉnh (9091): 14/300 ô vượt ±3, xa nhất Thánh săn sale +4,8 (Đội 6 người, 3 đội); trung bình hai seed xa nhất 3,4. Sai số mỗi ô khoảng ±1,3–2,5, nên mức cân bằng thật là khoảng ±3,5. Bảng dưới là seed 505.
+
+Các chỉnh chính (đầy đủ ở `data/characters.json`):
+- Thánh săn sale: từ 5 người trở lên Flash sale giảm ít hơn và hồi lâu hơn (bàn 6: 10%, hồi 12; bàn 8: 5%, hồi 16; Nhanh 5–8: 5%, hồi 16–20), vốn thấp hơn; bàn 2–3 người vốn cao hơn một chút.
+- Thợ xây: giảm giá xây còn 20% (bàn 4: 5%, bàn 2–3 và đội 6 người: không giảm), vốn 1.050–1.350 ở bàn 2–4 và 7–8 người.
+- Nô lệ tư bản: vốn cao hơn ở bàn 4 và chế độ Nhanh. Tín dụng đen: vốn cao hơn ở mọi bàn. F0 chứng khoán: cổ tức 5% từ bàn 4 người.
+- Thiếu gia Vin, Ninja Lead, Tài xế Grab, Cò đất, Nghiện Tarot, Chủ trọ, Thầy phong thủy, Bác sĩ lạ, Streamer Tộc trưởng, Đại Ái Tiên Tôn: chỉnh nhỏ ở cấu hình bị lệch.
+
+| Nhân vật | C2 | C3 | C4 | C6 | C8 | Q4 | Q6 | Q8 | T4 | T6x2 | T6x3 | T8x4 | TQ4 | TQ6 | TQ8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Thiếu gia Vin | +0,8 | +2,3 | +0,9 | +0,5 | -2,0 | -0,8 | -0,0 | -0,4 | -2,2 | -1,6 | -1,7 | -0,9 | -1,3 | -1,2 | -2,3 |
+| Ninja Lead | +0,2 | -1,0 | +1,1 | +0,3 | -1,1 | +1,1 | -1,1 | -0,4 | -1,3 | +1,2 | +2,7 | +1,2 | +1,7 | +0,6 | +0,7 |
+| Tài xế Grab | +3,0 | +1,2 | +2,0 | +1,5 | +0,1 | +0,0 | -1,3 | -0,2 | +0,5 | +1,7 | +1,3 | +2,2 | +1,4 | +1,2 | +0,9 |
+| Idol TikTok | -0,6 | -1,2 | +0,2 | -0,2 | -0,3 | -0,3 | -1,6 | -0,6 | -0,2 | -0,2 | +0,3 | +0,1 | -1,6 | -0,5 | +0,5 |
+| Cò đất | +0,9 | +1,3 | -1,2 | -1,0 | -1,1 | +2,7 | +0,5 | +1,6 | +2,0 | +2,0 | -0,5 | +0,3 | +0,3 | +1,4 | -0,0 |
+| Nghiện Tarot | +1,6 | -1,9 | -0,2 | -1,5 | -1,1 | +0,4 | +0,1 | +0,6 | +1,2 | +0,9 | +1,5 | -0,0 | +1,4 | +0,8 | +2,1 |
+| SVBK | +0,6 | +1,5 | -0,0 | +0,3 | +0,5 | -0,3 | -1,9 | -0,4 | -0,1 | -1,7 | -0,4 | -1,0 | +0,1 | -1,5 | -1,2 |
+| Nô lệ tư bản | -1,1 | -1,8 | +1,2 | -0,9 | +0,5 | -0,9 | +0,7 | +1,0 | -0,8 | +1,3 | -0,5 | +0,9 | -0,7 | +1,0 | +0,4 |
+| Con bạc | -1,7 | -0,5 | +0,4 | -2,2 | -2,5 | +0,6 | -0,6 | +0,1 | -0,4 | +2,1 | +0,4 | +0,1 | -1,7 | -0,2 | -0,1 |
+| Thợ xây | +1,0 | +0,9 | -1,6 | +1,0 | +2,0 | +0,7 | +0,8 | -0,4 | -1,5 | +0,6 | +2,1 | +0,2 | -1,5 | -0,3 | -0,4 |
+| F0 chứng khoán | +1,5 | -2,0 | +1,2 | +1,0 | -2,1 | -2,0 | +0,4 | -1,5 | -1,0 | -1,8 | -1,6 | -2,1 | +0,0 | -1,7 | -1,2 |
+| Tổ trưởng dân phố | -0,1 | -0,8 | -1,4 | -1,2 | +0,2 | +1,7 | +0,3 | -0,2 | -0,6 | +0,5 | +1,8 | -1,1 | +1,9 | -1,0 | -0,5 |
+| Thánh săn sale | -2,4 | +0,3 | -1,2 | +0,4 | +1,7 | -0,7 | +2,5 | +1,9 | +1,3 | -2,0 | +1,9 | +0,2 | +0,3 | +1,3 | +2,2 |
+| Chủ trọ | -2,8 | +1,3 | -0,3 | +1,6 | +2,6 | -0,4 | -0,7 | -0,2 | -0,1 | -1,6 | -1,9 | -0,2 | -0,1 | -0,7 | -0,7 |
+| Thầy phong thủy | -1,9 | -0,5 | -0,5 | -0,7 | -1,0 | -0,4 | +1,6 | +0,0 | +0,5 | -1,2 | -0,4 | +0,5 | -0,3 | +0,6 | +0,7 |
+| Tín dụng đen | +0,4 | -0,1 | +0,3 | -0,0 | -0,5 | -0,1 | +2,5 | +1,7 | +2,1 | +0,8 | -0,6 | +0,7 | -0,0 | +1,3 | +1,1 |
+| Bác sĩ lạ | +0,5 | +0,7 | +1,7 | -2,1 | +0,8 | -2,0 | -0,4 | -0,6 | +2,1 | +2,0 | -1,2 | -0,5 | +1,3 | -0,5 | -1,3 |
+| Streamer Tộc trưởng | -0,5 | +1,3 | -0,5 | +1,1 | +0,7 | +0,3 | -0,1 | -0,7 | -1,2 | -1,9 | -1,8 | -0,5 | +0,4 | +0,0 | +0,8 |
+| Cán bộ thuế | +1,2 | -0,2 | -1,8 | +2,1 | +2,1 | -0,5 | -1,0 | -0,7 | +0,1 | -1,4 | -0,2 | +0,1 | -1,0 | -1,2 | -1,4 |
+| Đại Ái Tiên Tôn | -0,7 | -0,8 | -0,4 | +0,2 | +0,4 | +1,1 | -0,6 | -0,5 | -0,4 | +0,3 | -0,9 | -0,0 | -0,2 | +0,5 | -0,1 |
+
+### Lỗi cũ thành test
+
+- `docs/bug-tests.md` liệt kê từng lỗi đã gặp và test giữ nó không quay lại. Lỗi mới cũng ghi vào đó.
+- Test mới: `engine/test/regressions.test.ts`, `client/test/regressions.test.tsx`, `client/test/board3d.test.tsx`, `client/test/itchBuild.test.ts`. Đã thử gài lại lỗi cũ vào mã nguồn để chắc test bắt được.
+- Cửa sổ (Tài sản, Giao dịch, chi tiết ô…) trước đây nền trong 8%, chữ bàn cờ lộ qua; giờ nền đặc. Trên điện thoại, bảng Tài sản xếp tên ô một dòng, nút một dòng.

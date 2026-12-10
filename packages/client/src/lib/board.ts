@@ -42,3 +42,6 @@ export function groupedOwnables(ids: string[]): { key: string; ids: string[] }[]
   }
   return out;
 }
+
+/** A word this long would touch the sides of a tile at the normal name size ("Keangnam"). */
+export const hasLongWord = (name: string): boolean => name.split(' ').some((w) => w.length >= 8);

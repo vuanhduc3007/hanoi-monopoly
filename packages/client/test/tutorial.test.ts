@@ -76,6 +76,28 @@ describe('tutorial tips', () => {
     expect(nextTip(ctx(short), 'game', new Set(seen))?.tip.id).toBe('nearGroup');
   });
 
+  it('two of three tiles: building a first house is pointed out; so is mortgaged land on sale', () => {
+    const [g, def] = Object.entries(D.groups).find(([, x]) => x.properties.length === 3)!;
+    const seen = ['welcome', 'roll', 'endTurn', 'tileInfo', 'skill'];
+    const early = game((s) => {
+      for (const id of def.properties.slice(0, 2)) s.ownables[id].owner = 'u1';
+      s.turn.phase = 'end';
+    });
+    const n = nextTip(ctx(early), 'game', new Set(seen));
+    expect(n?.tip.id).toBe('earlyBuild');
+    expect(n?.params).toMatchObject({ group: g, held: 2, size: 3 });
+    const sale = game((s) => {
+      s.ownables[def.properties[0]] = { owner: 'u2', mortgaged: true, level: 0, redeem: { owner: 'u2', since: 1, turns: 1 } };
+      s.turn.phase = 'end';
+    });
+    const m = nextTip(ctx(sale), 'game', new Set(seen));
+    expect(m?.tip.id).toBe('mortgageSale');
+    expect(m?.params).toMatchObject({ tile: def.properties[0], owner: 'Người u2' });
+    // Still the owner's time to redeem: no tip.
+    sale.ownables[def.properties[0]].redeem!.turns = 0;
+    expect(nextTip(ctx(sale), 'game', new Set(seen))?.tip.id).not.toBe('mortgageSale');
+  });
+
   it('an incoming trade offer is pointed out', () => {
     const s = game((g) => {
       const mineId = Object.keys(g.ownables)[0];

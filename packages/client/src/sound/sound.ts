@@ -59,6 +59,7 @@ export function soundsFor(events: GameEvent[], me: string | null): SoundName[] {
         add('bell');
         break;
       case 'purchased':
+      case 'mortgageBought':
         add('ting');
         break;
       case 'auctionEnded':

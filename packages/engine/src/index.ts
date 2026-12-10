@@ -16,10 +16,11 @@ export {
   netWorth,
   whyCantRewind,
   whyCantPropose,
+  mortgageOffer,
 } from './engine';
 export type { ProposeBlock } from './assets';
 export type { RewindBlock } from './timeRewind';
-export type { BuildBlock, MoveHouseBlock, LoanOffer } from './engine';
+export type { BuildBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer } from './engine';
 export type { CreateGameOptions, NewPlayer } from './engine';
 export { BOARDS, autoBoard, buildGameData, characterFor, dataFor, defaultData, extendedData, largeData } from './data';
 export type { GameData, CardDef, CharacterDef, ModeOverride, OwnableDef, TableKind, TableSizeOverride, TileDef } from './data';

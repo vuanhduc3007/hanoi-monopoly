@@ -172,17 +172,7 @@ describe('C11 F0 chứng khoán', () => {
     expect(has(g.events, 'gain', { reason: 'dividend', amount: div })).toBe(true);
   });
 
-  it("buy_mortgaged (Bắt đáy): takes an opponent's mortgaged tile for mortgage + premium; it stays mortgaged", () => {
-    const g = G.create(['C11', null]).give('p2', ['P03'], { mortgaged: true }).give('p2', ['P04']);
-    g.setCurrent('p1');
-    expect(() => g.do({ type: 'useSkill', player: 'p1', propertyId: 'P04' })).toThrow(/mortgaged/);
-    g.do({ type: 'useSkill', player: 'p1', propertyId: 'P03' });
-    const cost = up(D.ownables.P03.mortgage * (1 + num(CH.C11.skill.premium)));
-    expect(g.owner('P03')).toBe('p1');
-    expect(g.s.ownables.P03.mortgaged).toBe(true);
-    expect(g.cash('p1')).toBe(1500 - cost);
-    expect(g.cash('p2')).toBe(1500 + cost);
-  });
+  // buy_mortgaged (Bắt đáy): test/landrules.test.ts
 
   it('card_payment_multiplier drawback on card payments', () => {
     expect(CH.C11.drawbacks[0]).toMatchObject({ type: 'card_payment_multiplier' });

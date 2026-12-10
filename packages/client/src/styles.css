@@ -1691,6 +1691,10 @@ button.bet {
 .board .tile-price {
   font-size: 0.9em;
 }
+/* One long word ("Keangnam") must not run over the sides of its tile. */
+.board .tile-name.long {
+  font-size: 0.88em;
+}
 /* Tiles narrower than ~30px: icon and price only (tap a tile, or zoom in, for its name). */
 @container (max-width: 365px) {
   .board-standard .tile:not(.tile-corner) .tile-name {
@@ -1759,6 +1763,32 @@ button.bet {
 }
 .tile-owner.mortgaged {
   opacity: 0.75;
+}
+/* A mortgaged tile past its owner's time to redeem: anyone may buy it. */
+.tile-sale {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  z-index: 3;
+  padding: 0 0.3em;
+  border-radius: 3px;
+  background: #b3261e;
+  color: #fff;
+  font-size: clamp(6px, calc(100cqw / var(--units) * 0.17), 11px);
+  font-weight: 700;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.mortgage-buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 6px 0;
+}
+.mortgage-buy .muted {
+  flex: 1 1 180px;
+  font-size: 13px;
 }
 @keyframes flag-plant {
   from {
@@ -2354,3 +2384,19 @@ button.small {
   }
 }
 
+/* A pop-up is solid paper: the board's text must not show through it. */
+.modal {
+  background: #fbf4e3;
+}
+/* Phones: a property's name on its own line, its buttons in one tidy row below. */
+@media (max-width: 520px) {
+  .asset {
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    padding: 6px 0;
+  }
+  .asset .buttons,
+  .asset .mortgage-buy {
+    grid-column: 1 / -1;
+  }
+}

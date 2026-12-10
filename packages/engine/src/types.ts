@@ -67,6 +67,11 @@ export interface OwnableState {
   mortgaged: boolean;
   /** 0 = empty, 1..H = houses, H+1 = hotel (H = housesForHotel of the mode). */
   level: number;
+  /**
+   * While mortgaged: the owner's time to redeem. `since` is the turn it began, `turns` how
+   * many of his own turns have ended since. Starts over when the tile changes hands.
+   */
+  redeem?: { owner: PlayerId; since: number; turns: number };
 }
 
 /** Card / character effect description, straight from JSON. */
@@ -197,6 +202,8 @@ export interface GameState {
     extraRoll: boolean;
     /** Players the current player already sent a trade offer to this turn (bots offer once each). */
     offeredTo?: PlayerId[];
+    /** Mortgaged tiles the current player bought this turn (limit: economy `mortgageSale`). */
+    mortgageBuys?: number;
     /**
      * Đại Ái Tiên Tôn's turn, while his rewind is ready: what to undo. `flows` is the net
      * money he paid each player this turn (negative: received), `holdings` the tiles'
@@ -246,6 +253,8 @@ export type Action =
   | { type: 'sellBuilding'; player: PlayerId; propertyId: string }
   | { type: 'mortgage'; player: PlayerId; propertyId: string }
   | { type: 'unmortgage'; player: PlayerId; propertyId: string }
+  /** Buy an opponent's mortgaged tile whose time to redeem ran out. */
+  | { type: 'buyMortgaged'; player: PlayerId; propertyId: string }
   | {
       type: 'proposeTrade';
       player: PlayerId;

@@ -19,6 +19,8 @@ export interface Totals {
   landings: number[];
   rent: Record<string, number>;
   invested: Record<string, number>;
+  /** Round of the first house, for the games that had one. */
+  firstHouse: number[];
 }
 
 export function newTotals(tiles = 40): Totals {
@@ -33,6 +35,7 @@ export function newTotals(tiles = 40): Totals {
     landings: new Array(tiles).fill(0),
     rent: {},
     invested: {},
+    firstHouse: [],
   };
 }
 
@@ -45,6 +48,7 @@ export function addRecord(t: Totals, r: GameRecord): void {
   t.endedBy[r.endedBy]++;
   t.turns.push(r.turns);
   t.rounds.push(r.rounds);
+  if (r.firstHouse !== null) t.firstHouse.push(r.firstHouse);
   for (const p of r.result) {
     // Team games: a player wins with their team; the fair share is one team in `teams`.
     const won = r.teams ? (p.team === r.winnerTeam ? 1 : 0) : p.seat === r.winnerSeat ? 1 : 0;
@@ -83,6 +87,7 @@ export function mergeTotals(a: Totals, b: Totals): Totals {
   }
   out.turns = [...a.turns, ...b.turns];
   out.rounds = [...a.rounds, ...b.rounds];
+  out.firstHouse = [...a.firstHouse, ...b.firstHouse];
   mergeBuckets(a.characters, b.characters, out.characters);
   mergeBuckets(a.seats, b.seats, out.seats);
   return out;

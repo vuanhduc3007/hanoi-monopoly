@@ -73,6 +73,7 @@ describe('bot policy (GDD 7.4)', () => {
   it('never re-sends an offer: waits while it is open, and offers each partner once per turn', () => {
     const g = G.create([null, null]).give('p1', ['P01', 'P03', 'P04']).give('p2', ['P02', 'P05']);
     g.s.turn.phase = 'end';
+    g.setCash('p1', BOT_DEFAULTS.buildReserve); // nothing to spend on early houses
     const offer = botActionFor(g.s, 'p1', g.d)!;
     expect(offer.type).toBe('proposeTrade');
     g.do(offer);

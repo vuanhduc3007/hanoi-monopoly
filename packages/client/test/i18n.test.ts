@@ -175,3 +175,23 @@ describe('character text follows the board', () => {
     setBoard('standard');
   });
 });
+
+describe('character text at every kind of table', () => {
+  it('never advertises "0%"', async () => {
+    const { setTableKind } = await import('../src/lib/gameData');
+    for (const mode of ['classic', 'quick'] as const) {
+      for (const teams of [false, true]) {
+        setTableKind({ mode, teams });
+        for (const id of Object.keys(D.characters)) {
+          for (let n = 2; n <= 8; n++) {
+            const c = describeCharacter(id, n);
+            for (const line of [...c.passives, ...c.drawbacks, c.skill]) {
+              expect(line, `${id}, ${n} players, ${mode}${teams ? ', teams' : ''}`).not.toMatch(/(^|[^\d.,])0%/);
+            }
+          }
+        }
+      }
+    }
+    setTableKind({});
+  });
+});

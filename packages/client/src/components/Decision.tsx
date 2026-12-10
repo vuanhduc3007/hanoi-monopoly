@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import {
   auctionStartBid,
+  mortgageOffer,
   auditAmount,
   buyoutPriceFor,
   flashSalePrice,
   gambleWorst,
   loanOfferFor,
   portalTargetsFor,
+  whyCantBuild,
   whyCantFreeBuild,
   whyCantMoveHouse,
   whyCantBuyout,
@@ -16,7 +18,7 @@ import {
 } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { cardName, describeCard, groupName, money, sicboName, t, tileName } from '../i18n/vi';
-import { hasTrait, isMyTurn, me, nameOf, ownedBy, ownedBySide, skillOf, teammates, unmortgageCost, waitingFor } from '../lib/selectors';
+import { hasTrait, isMyTurn, me, nameOf, ownedBy, skillOf, teammates, unmortgageCost, waitingFor } from '../lib/selectors';
 import { act, send } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { useAnimSettled } from '../store';
@@ -538,7 +540,8 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
       skill.type === 'buy_mortgaged'
         ? Object.keys(state.ownables).filter((id) => {
             const o = state.ownables[id];
-            return o.owner && o.owner !== self.id && o.mortgaged;
+            const why = o.mortgaged ? mortgageOffer(state, self.id, id, true, D).block : 'notMortgaged';
+            return why === null || why === 'noCash';
           })
         : ownedBy(state, self.id).filter((id) => D.ownables[id].kind === 'property' && freeBuildBlock(state, self.id, id) === null);
   // Nothing to build on: say why (the most common reason over the player's land).
@@ -556,10 +559,11 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
               <button
                 key={id}
                 style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
+                disabled={skill.type === 'buy_mortgaged' && mortgageOffer(state, self.id, id, true, D).block !== null}
                 onClick={() => act({ type: 'useSkill', propertyId: id })}
               >
                 {tileName(id)}
-                {skill.type === 'buy_mortgaged' && ` · ${money(Math.ceil(D.ownables[id].mortgage * (1 + (skill.premium as number)) - 1e-9))}`}
+                {skill.type === 'buy_mortgaged' && ` · ${money(mortgageOffer(state, self.id, id, true, D).price)}`}
               </button>
             ))}
           </div>
@@ -616,11 +620,8 @@ function freeBuildReason(state: PublicState, playerId: string): string {
   const top = [...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
   if (top === 'needFullGroup') {
     // The lone-tile house ("nhà chui") is already standing somewhere: say where, not just "need the group".
-    const fullGroup = (g: string) =>
-      Object.keys(D.ownables)
-        .filter((o) => D.ownables[o].group === g)
-        .every((o) => ownedBySide(state, o, playerId));
-    const chui = land.find((id) => state.ownables[id].level > 0 && !fullGroup(D.ownables[id].group!));
+    // (A house anyone could build there, with 2 of 3 tiles, answers 'earlyMax' instead.)
+    const chui = land.find((id) => state.ownables[id].level > 0 && whyCantBuild(state, playerId, id, D) === 'needFullGroup');
     if (chui) return t.act.chuiUsed(tileName(chui));
   }
   return top ? t.assets.why[top] : t.act.noTargets;

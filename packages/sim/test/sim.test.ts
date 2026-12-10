@@ -26,6 +26,16 @@ describe('runGame', () => {
     expect(r.landings.reduce((a, b) => a + b, 0)).toBeGreaterThan(r.turns * 0.9);
   });
 
+  it('notes when the first house went up, and how many games never had one', () => {
+    const opts = { seed: 9, players: 3, mode: 'classic' as const, characters: true, maxRounds: 200, quickRounds: 40 };
+    const r = runGame(opts);
+    expect(r.firstHouse).toBeGreaterThan(0);
+    expect(runGame({ ...opts, maxRounds: 1 }).firstHouse).toBeNull();
+    const sum = summarize(simulateRange(base, 0, 24), { tolerancePP: 4 });
+    expect(sum.building.noHouse).toBeLessThan(0.5);
+    expect(sum.building.medianFirstHouse).toBeGreaterThan(0);
+  });
+
   it('respects the round limit', () => {
     const r = runGame({ seed: 3, players: 6, mode: 'classic', characters: true, maxRounds: 5, quickRounds: 40 });
     expect(r.endedBy).toBe('roundLimit');

@@ -209,6 +209,20 @@ export const t = {
     price: 'Giá mua',
     owner: 'Chủ',
     ownerMortgaged: (name: string) => `${name} (đang thế chấp)`,
+    ownerForSale: (name: string) => `${name} (thế chấp quá hạn chuộc, ai cũng mua được)`,
+    /** Sign on the board: a mortgaged tile past its time to redeem. */
+    saleSign: 'Bán',
+    forSale: 'Đang thế chấp, quá hạn chuộc',
+    buyMortgaged: (price: string) => `Mua ô thế chấp (${price})`,
+    mortgageSplit: (bank: string, owner: string) => `Ngân hàng thu nợ ${bank}, chủ cũ nhận ${owner}. Đất về tay bạn đã chuộc.`,
+    buyMortgagedWhy: {
+      notYourTurn: 'Chỉ mua được trong lượt của bạn, khi không có quyết định đang chờ',
+      grace: 'Chủ còn hạn chuộc: hết lượt kế tiếp của họ mà chưa chuộc thì bạn mua được',
+      forbidden: 'Nhân vật của bạn không được sở hữu ô này',
+      buildings: 'Nhóm này đang có nhà của chủ',
+      limit: 'Mỗi lượt chỉ mua được 1 ô thế chấp',
+      noCash: 'Không đủ tiền',
+    } as Record<string, string>,
     noOwner: 'Ngân hàng',
     rent: 'Tiền thuê',
     base: 'Đất trống',
@@ -294,7 +308,7 @@ export const t = {
     noTargetsWhy: (why: string) => `Chưa có ô phù hợp: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,
     noLand: 'Bạn chưa có đất nào',
     chuiUsed: (tile: string) =>
-      `bạn đã có nhà chui ở ${tile} (mỗi lúc chỉ 1 căn, mỗi căn 1 nhà); ô khác phải đủ nhóm màu mới xây tiếp được`,
+      `bạn đã có nhà chui ở ${tile} (mỗi lúc chỉ 1 căn, mỗi căn 1 nhà); ô khác cần thêm đất cùng nhóm màu mới xây được`,
     travelPick: '✈ Bấm vào ô muốn đến trên bàn cờ (qua Hoàng thành vẫn nhận lương).',
     travelCancel: 'Thôi, tung xúc xắc',
     // Thánh săn sale / Chủ trọ / Thầy phong thủy / Tín dụng đen / Bác sĩ lạ
@@ -374,6 +388,9 @@ export const t = {
     unmortgage: 'Chuộc',
     nothing: 'Bạn chưa có tài sản.',
     onlyYourTurn: 'Chỉ xây, bán, thế chấp trong lượt của bạn.',
+    redeemSoon: 'Chuộc trước khi hết lượt kế tiếp của bạn, nếu không người khác mua được ô này',
+    onSaleNow: 'Quá hạn chuộc: người khác mua được ô này. Bạn vẫn chuộc được nếu chưa ai mua',
+    saleTitle: 'Đất thế chấp của người khác đang bán',
     close: 'Đóng',
     transport: 'Giao thông',
     utility: 'Tiện ích',
@@ -386,8 +403,9 @@ export const t = {
     noHotelCharacter: 'Nhân vật của bạn không được lên khách sạn',
     rulesTitle: 'Khi nào được xây nhà?',
     rules: (housesForHotel: number) => [
-      'Phải sở hữu ĐỦ cả nhóm màu (ví dụ cả 2 ô nâu, hoặc cả 3 ô hồng). Mua thêm hoặc đổi đất với người khác để gom đủ nhóm. Chế độ đội: đất của cả đội tính chung — cả đội đủ nhóm thì ai trong đội cũng xây được trên mọi ô của nhóm.',
-      'Không ô nào trong nhóm đang thế chấp.',
+      'Nhóm 3 ô: có 2 ô là xây được ngay 1 nhà trên mỗi ô đang giữ. Muốn xây từ nhà thứ 2 thì phải đủ cả nhóm.',
+      'Nhóm 2 ô: phải sở hữu cả 2 ô mới xây được. Mua thêm, đổi đất hoặc mua đất thế chấp của người khác để gom đủ nhóm. Chế độ đội: đất của cả đội tính chung, ai trong đội cũng xây được trên mọi ô của đội.',
+      'Không ô nào của bạn trong nhóm đang thế chấp.',
       'Chỉ xây trong lượt của bạn — bất cứ lúc nào trong lượt, không cần đứng trên ô đó. Mở "Tài sản" để xây.',
       'Xây đều: các ô cùng nhóm chênh nhau tối đa 1 nhà (kể cả ô của đồng đội). Muốn xây nhà thứ 2 ở một ô thì các ô khác trong nhóm phải có ít nhất 1 nhà.',
       `Đủ ${housesForHotel} nhà trên mọi ô của nhóm thì được nâng lên khách sạn.`,
@@ -397,7 +415,9 @@ export const t = {
       notYourTurn: 'Chỉ xây trong lượt của bạn',
       notBuildable: 'Ô này không xây được',
       notOwner: 'Không phải đất của bạn',
-      needFullGroup: 'Cần sở hữu đủ cả nhóm màu',
+      needFullGroup: 'Cần thêm ô cùng nhóm màu (có 2/3 ô là xây được 1 nhà)',
+      needWholeGroup: 'Nhóm 2 ô: cần đủ cả nhóm màu mới xây được',
+      earlyMax: 'Đã xây 1 nhà. Cần đủ cả nhóm màu để xây tiếp',
       groupMortgaged: 'Có ô trong nhóm đang thế chấp',
       frozen: 'Đang bị "Đóng băng thị trường BĐS"',
       maxLevel: 'Đã xây tối đa',
@@ -505,7 +525,7 @@ export const t = {
         title: p.land ? 'Đất chưa có chủ' : 'Ô chưa có chủ',
         body: [
           `${tileName(String(p.tile))} đang bán giá ${money(n(p.price))}. Bấm Mua để sở hữu: từ giờ ai dừng ở đây phải trả tiền thuê cho bạn. Ô của bạn sẽ được cắm cờ màu của bạn.`,
-          ...(p.land ? ['Mua là mua đất trống — nhà thì xây sau, khi bạn có đủ cả nhóm màu.'] : []),
+          ...(p.land ? ['Mua là mua đất trống. Nhà thì xây sau: nhóm 3 ô có 2 ô là xây được nhà đầu tiên.'] : []),
           p.afford
             ? 'Không muốn mua thì bấm Đấu giá: ô được đem ra đấu cho cả bàn (bạn cũng được trả giá). Đầu ván nên mua nhiều — đất là thứ sinh ra tiền.'
             : 'Bạn chưa đủ tiền nên chỉ có thể bấm Đấu giá.',
@@ -571,8 +591,22 @@ export const t = {
       fullGroup: (p: P) => ({
         title: `Đủ nhóm ${groupName(String(p.group))} — xây nhà được rồi!`,
         body: [
-          `Bạn sở hữu cả nhóm nên tiền thuê đất trống đã gấp đôi. Bấm Tài sản để xây nhà (${money(n(p.cost))} mỗi nhà) — mỗi nhà làm tiền thuê tăng vọt, đây là cách thắng chính.`,
+          `Bạn sở hữu cả nhóm nên tiền thuê đất trống đã gấp đôi và không còn bị giới hạn 1 nhà mỗi ô. Bấm Tài sản để xây nhà (${money(n(p.cost))} mỗi nhà) — mỗi nhà làm tiền thuê tăng vọt, đây là cách thắng chính.`,
           'Xây lúc nào cũng được trong lượt của bạn, không cần đứng trên ô đó.',
+        ],
+      }),
+      earlyBuild: (p: P) => ({
+        title: `Có ${p.held}/${p.size} ô nhóm ${groupName(String(p.group))} — xây được 1 nhà`,
+        body: [
+          `Chưa cần đủ nhóm: bấm Tài sản để xây 1 nhà trên mỗi ô bạn đang giữ, ví dụ ${tileName(String(p.tile))} (${money(n(p.cost))}). Tiền thuê tăng ngay.`,
+          'Gom nốt ô còn thiếu thì mới xây được nhà thứ 2 trở lên và khách sạn.',
+        ],
+      }),
+      mortgageSale: (p: P) => ({
+        title: 'Có đất thế chấp đang bán',
+        body: [
+          `${p.owner} thế chấp ${tileName(String(p.tile))} mà quá hạn chưa chuộc, nên bạn mua được với giá ${money(n(p.price))}: bấm vào ô đó, hoặc mở Tài sản.`,
+          `Ngân hàng thu nợ ${money(n(p.toBank))}, ${p.owner} nhận ${money(n(p.toOwner))}. Mỗi lượt mua tối đa 1 ô. Đất của bạn cũng vậy: thế chấp xong nhớ chuộc trước khi hết lượt kế tiếp.`,
         ],
       }),
       built: (p: P) => ({
@@ -586,13 +620,14 @@ export const t = {
         title: `Chỉ thiếu 1 ô để đủ nhóm ${groupName(String(p.group))}`,
         body: [
           `${tileName(String(p.tile))} đang thuộc ${p.owner}. Thử bấm Giao dịch: đưa tiền hoặc đổi một ô khác để lấy nó — nút 💡 Gợi ý tìm sẵn vụ đổi có lợi cho cả hai, còn bấm vào ô đó trên bàn cờ có nút Hỏi mua ô này.`,
-          'Phải đủ cả nhóm màu mới xây được nhà.',
+          'Đủ cả nhóm màu thì xây được nhiều nhà trên mỗi ô và lên khách sạn.',
         ],
       }),
       lowCash: (p: P) => ({
         title: 'Sắp hết tiền',
         body: [
           `Khi phải trả mà không đủ tiền, mở Tài sản: Thế chấp đất để nhận ngay ${p.rate}% giá đất (đất thế chấp không thu được tiền thuê), hoặc bán nhà.`,
+          'Thế chấp rồi thì nhớ chuộc trước khi hết lượt kế tiếp của bạn, vì sau đó người khác mua được ô đó.',
           'Chỉ khi bán và thế chấp hết mà vẫn thiếu thì mới phá sản.',
         ],
       }),
@@ -607,6 +642,7 @@ export const t = {
         title: 'Chuộc đất về',
         body: [
           `${tileName(String(p.tile))} đang thế chấp nên không thu được tiền thuê. Bạn đang dư tiền: vào Tài sản bấm Chuộc (trả lại tiền thế chấp cộng ${p.interest}% lãi).`,
+          'Để quá hạn (hết lượt kế tiếp của bạn) thì người khác mua được ô này.',
         ],
       }),
       rentIncome: (p: P) => ({
@@ -641,8 +677,8 @@ export const t = {
       assetsIntro: (p: P) => ({
         title: 'Quản lý tài sản',
         body: [
-          `Đất xếp theo nhóm màu. Xây: thêm một nhà (cần đủ nhóm, xây đều các ô); đủ ${p.hotelAt} nhà thì Lên khách sạn.`,
-          `Bán: bán nhà lại cho ngân hàng được ${p.sellRate}% giá xây. Thế chấp: nhận ngay ${p.rate}% giá đất, ô đó ngưng thu tiền thuê. Chuộc: trả lại tiền thế chấp cộng ${p.interest}% lãi.`,
+          `Đất xếp theo nhóm màu. Xây: có 2/3 ô cùng nhóm là xây được 1 nhà mỗi ô, đủ nhóm thì xây tiếp (xây đều các ô); đủ ${p.hotelAt} nhà thì Lên khách sạn.`,
+          `Bán: bán nhà lại cho ngân hàng được ${p.sellRate}% giá xây. Thế chấp: nhận ngay ${p.rate}% giá đất, ô đó ngưng thu tiền thuê. Chuộc: trả lại tiền thế chấp cộng ${p.interest}% lãi; quá hạn thì người khác mua được ô đó.`,
           ...(p.stock
             ? ['Ngân hàng có hạn số nhà và số khách sạn (dòng 🏦 ở trên, hai kho riêng). Hết nhà thì không ai xây thêm nhà được cho tới khi có người bán nhà hoặc lên khách sạn.']
             : []),
@@ -688,6 +724,7 @@ export const t = {
     jailFine: 'Phạt ra Bãi giữ xe',
     fee: 'Phí',
     salary: 'Lương',
+    soldMortgaged: (tile: string) => `Bán ${tile}`,
     bought: (tile: string) => `Mua ${tile}`,
     built: 'Xây nhà',
     bank: 'Ngân hàng',
@@ -876,7 +913,7 @@ export function describeTrait(e: Effect): string {
     case 'raise_rent':
       return `Chọn 1 ô đất của mình: tiền thuê ô đó tăng thêm ${pct(e.rate)} mãi mãi (khi bạn còn giữ ô, không tính khi ô đã lên khách sạn), mỗi ô tối đa ${e.maxPerTile} lần`;
     case 'move_house':
-      return 'Dời 1 nhà từ ô này sang ô khác của mình, miễn phí (ô nhận phải đủ nhóm màu, vẫn xây và bớt đều; không dời khách sạn)';
+      return 'Dời 1 nhà từ ô này sang ô khác của mình, miễn phí (ô nhận phải đang được phép xây, vẫn xây và bớt đều; không dời khách sạn)';
     case 'loan_shark':
       return `Đối thủ thiếu tiền trả nợ được vay nóng của bạn phần còn thiếu (tối đa ${money(e.maxAmount)}), trả lại ${pct(
         1 + (e.rate as number),
@@ -905,7 +942,7 @@ export function describeTrait(e: Effect): string {
     case 'dividend':
       return `Mỗi lần qua ${D.board[0].name} nhận cổ tức ${pct(e.rate)} giá đất đang giữ (trừ đất thế chấp)`;
     case 'buy_mortgaged':
-      return `Mua ngay 1 ô đối thủ đang thế chấp, trả họ giá thế chấp + ${pct(e.premium)} (ô vẫn thế chấp)`;
+      return `Mua 1 ô đối thủ đang thế chấp với ${pct(e.priceRate)} giá đất, không cần chờ họ hết hạn chuộc. Đất về tay bạn đã chuộc, chủ cũ nhận phần còn lại sau khi trả nợ ngân hàng`;
     case 'go_donation':
       return `Mỗi lần qua ${D.board[0].name} góp ${money(e.amount)} vào Quỹ khuyến học`;
     // ---- C18–C20
@@ -995,11 +1032,15 @@ export function describeCharacter(id: string, players?: number) {
     players !== undefined && sizes.includes(players) ? `bàn ${players} người` : null,
     modes.length && modeName ? `chế độ ${modeName}` : null,
   ].filter(Boolean);
+  // A trait switched off at this table (0% off, 0 commission) is not worth a line.
+  const working = c.passives.filter(
+    (e) => !(e.type === 'build_discount' && e.rate === 0) && !(e.type === 'commission_on_opponent_bank_purchase' && e.amount === 0),
+  );
   return {
     name: c.name,
     /** Present when this table size / mode uses its own numbers. */
     tableNote: notes.length ? `Chỉ số riêng cho ${notes.join(', ')}` : null,
-    passives: c.passives.map(describeTrait),
+    passives: working.length ? working.map(describeTrait) : ['Không'],
     drawbacks: c.drawbacks.length ? c.drawbacks.map(describeTrait) : ['Không'],
     skill: `${c.skill.name}: ${describeTrait(c.skill)} (${skillRecharge(c.skill)})`,
   };
@@ -1158,6 +1199,9 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
       return `${p} bán công trình ở ${tileName(e.propertyId as string)}, nhận ${money(e.refund as number)}`;
     case 'mortgaged':
       return `${p} thế chấp ${tileName(e.propertyId as string)}, nhận ${money(e.amount as number)}`;
+    case 'mortgageBought':
+      if (e.skill) return `Ngân hàng thu nợ ${money(e.toBank as number)}, ${name(e.from as string)} nhận ${money(e.toOwner as number)}`;
+      return `${p} mua ô thế chấp ${tileName(e.propertyId as string)} của ${name(e.from as string)} giá ${money(e.price as number)} (ngân hàng thu nợ ${money(e.toBank as number)}, ${name(e.from as string)} nhận ${money(e.toOwner as number)})`;
     case 'unmortgaged':
       return `${p} chuộc ${tileName(e.propertyId as string)} (${money(e.amount as number)})`;
     case 'tradeProposed':
@@ -1200,6 +1244,8 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
       if (e.skill === 'tax_audit') return `${p} truy thu thuế ${name(e.target as string)} ${money(e.amount as number)}`;
       if (e.skill === 'stream_fundraiser') return `${p} lên sóng gây quỹ: tiền thuế, phí, phạt của đối thủ chảy vào túi ${p}`;
       if (e.skill === 'rewind') return `${p} dùng Nghịch chuyển quang âm: quay ngược cả lượt`;
+      if (e.skill === 'buy_mortgaged')
+        return `${p} Bắt đáy ${tileName(e.propertyId as string)} của ${name(e.from as string)} giá ${money(e.amount as number)}`;
       if (e.skill === 'buyout')
         return `${p} mua đứt ${tileName(e.propertyId as string)} của ${name(e.from as string)} giá ${money(e.amount as number)}`;
       if (e.skill === 'scholarship')
@@ -1227,7 +1273,7 @@ export const ENGINE_EVENT_TYPES_HANDLED = [
   'purchaseDeclined', 'auctionStarted', 'bid', 'auctionEnded', 'dealt', 'rentDue', 'rentWaived', 'payment',
   'paymentSkipped', 'gain', 'rentBonus', 'commission', 'fundCollected', 'fundDeposit', 'cardDrawn', 'cardKept',
   'cardEffect', 'cardDrawing', 'deckEmpty', 'effectStarted', 'effectExpired', 'jailed', 'leftJail', 'stayedInJail',
-  'goToJailIgnored', 'built', 'buildingSold', 'mortgaged', 'unmortgaged', 'tradeProposed', 'tradeCountered', 'tradeAccepted',
+  'goToJailIgnored', 'built', 'buildingSold', 'mortgaged', 'unmortgaged', 'mortgageBought', 'tradeProposed', 'tradeCountered', 'tradeAccepted',
   'tradeRejected', 'tradeCancelled', 'debt', 'loan', 'cardImmune', 'bailout', 'revived', 'surrendered', 'teamSurrenderProposed', 'teamSurrenderAgreed', 'teamSurrenderDeclined', 'teamSurrendered', 'bankrupt', 'skillUsed', 'skillTriggered', 'skillReady', 'decisionRequired', 'sicbo', 'sicboOpened', 'betPlaced', 'sicboRolled',
   'gameCreated', 'gameOver',
 ];

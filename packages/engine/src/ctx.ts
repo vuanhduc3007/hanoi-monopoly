@@ -126,6 +126,33 @@ export function ownsFullGroup(c: Ctx, playerId: PlayerId, group: string): boolea
   return props.length > 0 && props.every((id) => ownedBySide(c, id, playerId));
 }
 
+/**
+ * Xây sớm: the side lacks only a tile or so of a big enough group (economy `earlyBuild`),
+ * so it may already put up a first house on the tiles it holds.
+ */
+export function earlyGroup(c: Ctx, playerId: PlayerId, group: string): boolean {
+  const rule = c.d.economy.earlyBuild;
+  const props = groupProperties(c, group);
+  if (!rule || props.length < rule.minGroupSize) return false;
+  const missing = props.filter((id) => !ownedBySide(c, id, playerId)).length;
+  return missing > 0 && missing <= rule.missing;
+}
+
+/**
+ * Keeps each mortgaged tile's time to redeem in step with the board after every action: it
+ * starts when the tile is mortgaged or changes hands and is dropped once it is redeemed.
+ */
+export function syncRedeem(c: Ctx): void {
+  for (const id in c.s.ownables) {
+    const own = c.s.ownables[id];
+    if (!own.mortgaged || !own.owner) {
+      if (own.redeem) delete own.redeem;
+    } else if (own.redeem?.owner !== own.owner) {
+      own.redeem = { owner: own.owner, since: c.s.turn.number, turns: 0 };
+    }
+  }
+}
+
 export function housesForHotel(c: Ctx): number {
   return c.d.economy.housesForHotel[c.s.config.mode];
 }

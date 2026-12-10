@@ -135,6 +135,16 @@ export interface Economy {
   mortgageRate: number;
   unmortgageInterest: number;
   buildingSellRate: number;
+  /**
+   * Xây sớm: in a colour group of at least `minGroupSize` tiles, a side missing no more than
+   * `missing` of them may build up to `maxLevel` on each tile it holds.
+   */
+  earlyBuild?: { minGroupSize: number; missing: number; maxLevel: number };
+  /**
+   * Mua đất thế chấp: once the owner let `graceTurns` of his own turns go by without
+   * redeeming, opponents may buy the tile for `priceRate` × list price (`perTurn` a turn).
+   */
+  mortgageSale?: { priceRate: number; graceTurns: number; perTurn: number };
   monopolyBaseRentMultiplier: number;
   buildingLimit: { houses: number; hotels: number };
   transportRent: number[];

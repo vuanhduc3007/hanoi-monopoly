@@ -65,6 +65,12 @@ export function summarize(t: Totals, o: ReportOptions, d: GameData = defaultData
       avgRounds: t.rounds.reduce((a, b) => a + b, 0) / t.games,
       medianRounds: quantile(t.rounds, 0.5),
     },
+    building: {
+      /** Share of games in which nobody ever built a house. */
+      noHouse: 1 - t.firstHouse.length / t.games,
+      medianFirstHouse: quantile(t.firstHouse, 0.5),
+      p80FirstHouse: quantile(t.firstHouse, 0.8),
+    },
     tolerancePP: o.tolerancePP,
     characters: chars.map((c) => ({ ...c, name: d.characters[c.id]?.name ?? '—' })),
     seats,
@@ -89,6 +95,9 @@ export function formatReport(sum: Summary, o: ReportOptions): string {
   out.push(
     `Độ dài: trung bình ${sum.length.avgTurns.toFixed(0)} lượt (${sum.length.avgRounds.toFixed(0)} vòng), trung vị ${sum.length.medianTurns}, p90 ${sum.length.p90Turns}`,
   );
+
+  const b = sum.building;
+  out.push(`Xây nhà: căn đầu tiên ở vòng ${b.medianFirstHouse} (trung vị), p80 vòng ${b.p80FirstHouse}; ${pct(b.noHouse)} số ván không ai xây được nhà`);
 
   out.push('', `## Tỉ lệ thắng theo nhân vật (mục tiêu ±${o.tolerancePP} điểm % quanh mức công bằng)`);
   out.push(

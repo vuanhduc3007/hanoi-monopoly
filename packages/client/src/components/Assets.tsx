@@ -2,11 +2,12 @@ import { whyCantBuild, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { groupName, money, t, tileName } from '../i18n/vi';
 import { groupColor, groupedOwnables } from '../lib/board';
-import { hotelLevel, isMyTurn, me, nameOf, ownedBySide, unmortgageCost } from '../lib/selectors';
+import { forSale, hotelLevel, isMyTurn, me, nameOf, ownedBySide, unmortgageCost } from '../lib/selectors';
 import { act } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { Coach } from './Coach';
 import { Modal } from './Modal';
+import { MortgageBuy } from './MortgageBuy';
 
 /**
  * What the bank still has to build with (when the room limits buildings). Houses and hotels
@@ -49,6 +50,8 @@ export function Assets({ state, room, onClose }: { state: PublicState; room: Roo
   const H = hotelLevel(state);
   const liquidating = state.pending?.type === 'liquidation' && state.pending.player === self.id;
   const canManage = isMyTurn(room, state) || liquidating;
+  // Opponents' land I could buy (now, or once it is my turn).
+  const onSale = self.bankrupt ? [] : Object.keys(state.ownables).filter((id) => forSale(state, id) && !ownedBySide(state, id, self.id));
   return (
     <Modal title={t.assets.title} onClose={onClose} wide>
       <Coach state={state} room={room} scope="assets" />
@@ -79,6 +82,9 @@ export function Assets({ state, room, onClose }: { state: PublicState; room: Roo
             const def = D.ownables[id];
             const mate = own.owner !== self.id;
             const block = def.kind === 'property' ? whyCantBuild(state, self.id, id) : null;
+            // A two-tile group never builds early: say so instead of "2 of 3".
+            const small = !!def.group && D.groups[def.group].properties.length < (D.economy.earlyBuild?.minGroupSize ?? Infinity);
+            const why = block && t.assets.why[block === 'needFullGroup' && small ? 'needWholeGroup' : block];
             return (
               <div key={id} className={`asset${mate ? ' asset-mate' : ''}${own.mortgaged ? ' mortgaged' : ''}`}>
                 <span className="asset-name">
@@ -93,7 +99,7 @@ export function Assets({ state, room, onClose }: { state: PublicState; room: Roo
                     <>
                       <button
                         disabled={!!block}
-                        title={block ? t.assets.why[block] : undefined}
+                        title={why ?? undefined}
                         onClick={() => act({ type: 'build', propertyId: id })}
                       >
                         {own.level + 1 === H ? t.assets.buildHotel : t.assets.build} ({money(def.buildCost!)})
@@ -118,13 +124,30 @@ export function Assets({ state, room, onClose }: { state: PublicState; room: Roo
                   )}
                 </span>
                 {block && block !== 'notYourTurn' && (block !== 'maxLevel' || own.level < H) && (
-                  <span className="asset-why">{block === 'maxLevel' ? t.assets.noHotelCharacter : t.assets.why[block]}</span>
+                  <span className="asset-why">{block === 'maxLevel' ? t.assets.noHotelCharacter : why}</span>
+                )}
+                {own.mortgaged && (
+                  <span className="asset-why asset-redeem">{forSale(state, id) ? t.assets.onSaleNow : t.assets.redeemSoon}</span>
                 )}
               </div>
             );
           })}
         </div>
       ))}
+      {onSale.length > 0 && (
+        <div className="asset-group mortgage-sale">
+          <h4>{t.assets.saleTitle}</h4>
+          {onSale.map((id) => (
+            <div key={id} className="asset">
+              <span className="asset-name" style={{ borderLeft: `4px solid ${groupColor(D.ownables[id].group ?? '') ?? 'var(--ink)'}`, paddingLeft: 6 }}>
+                {tileName(id)}
+                <span className="muted"> · {nameOf(room, state.ownables[id].owner)}</span>
+              </span>
+              <MortgageBuy id={id} state={state} playerId={self.id} />
+            </div>
+          ))}
+        </div>
+      )}
     </Modal>
   );
 }

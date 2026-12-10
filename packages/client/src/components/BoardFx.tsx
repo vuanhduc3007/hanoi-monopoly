@@ -140,6 +140,10 @@ export function moneyReason(events: GameEvent[], player: string): string {
       case 'purchased':
         if (e.player === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
         break;
+      case 'mortgageBought':
+        if (e.player === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
+        else if (e.from === player) consider(e.toOwner as number, t.money.soldMortgaged(tileName(e.propertyId as string)));
+        break;
       case 'auctionEnded':
         if (e.winner === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
         break;

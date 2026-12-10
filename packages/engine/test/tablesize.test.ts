@@ -22,12 +22,11 @@ describe('character numbers by table size (byTableSize)', () => {
   });
 
   it('a real game uses the override for its own table size', () => {
-    const c08 = defaultData.characters.C08;
-    const duel = c08.byTableSize!.find((o) => o.players.includes(2))!;
     const cash = (n: number) =>
       createGame({ players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, character: i === 0 ? 'C08' : null })), seed: 1 }).state.players[0].cash;
-    expect(cash(2)).toBe(duel.passives!.find((t) => t.type === 'starting_cash')!.value);
-    expect(cash(4)).toBe(c08.passives.find((t) => t.type === 'starting_cash')!.value);
+    const listed = (n: number) => characterFor(defaultData, 'C08', n).passives.find((t) => t.type === 'starting_cash')!.value;
+    expect(listed(2)).not.toBe(listed(4));
+    for (const n of [2, 3, 4]) expect(cash(n), `${n} players`).toBe(listed(n));
   });
 });
 

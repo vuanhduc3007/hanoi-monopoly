@@ -88,6 +88,12 @@ export function unmortgageCost(state: PublicState, playerId: string, id: string)
   return m + Math.ceil(m * interestRate(state, playerId) - 1e-9);
 }
 
+/** A mortgaged tile whose owner let his time to redeem go by: opponents may buy it. */
+export function forSale(state: PublicState, id: string): boolean {
+  const own = state.ownables[id];
+  return !!own?.mortgaged && (own.redeem?.turns ?? 0) >= (D.economy.mortgageSale?.graceTurns ?? Infinity);
+}
+
 export function hotelLevel(state: PublicState): number {
   return D.economy.housesForHotel[state.config.mode] + 1;
 }

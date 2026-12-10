@@ -171,10 +171,12 @@ describe('screens', () => {
 
   it('S8 explains why a tile cannot be built yet', () => {
     playing((st) => {
-      st.ownables.P01.owner = 'u1';
+      st.ownables.P01.owner = 'u1'; // a two-tile group: all of it
+      st.ownables.P03.owner = 'u1'; // a three-tile group: two are enough to start
     });
     render(<App />);
     fireEvent.click(screen.getByText(t.board.assets));
+    expect(screen.getByText(t.assets.why.needWholeGroup)).toBeTruthy();
     expect(screen.getByText(t.assets.why.needFullGroup)).toBeTruthy();
     expect(screen.getByText(t.assets.rulesTitle)).toBeTruthy();
   });
@@ -386,6 +388,42 @@ describe('screens', () => {
     });
     render(<App />);
     expect((screen.getByLabelText(t.surrender.button) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Mua đất thế chấp: a sign on the board, the price and the split on the tile and in Tài sản", () => {
+    const st = playing((g) => {
+      g.ownables.P03 = { owner: 'u2', mortgaged: true, level: 0, redeem: { owner: 'u2', since: 0, turns: 0 } };
+      g.turn.current = g.players.findIndex((p) => p.id === 'u1');
+    });
+    render(<App />);
+    const price = D.ownables.P03.price;
+    const loan = Math.ceil(D.ownables.P03.mortgage * (1 + D.economy.unmortgageInterest) - 1e-9);
+    const name = D.board[D.ownables.P03.position].name;
+    // The owner may still redeem it: no sign, the button says why it is off.
+    expect(document.querySelector('.tile-sale')).toBeNull();
+    fireEvent.click(screen.getByTitle(name));
+    expect((screen.getByText(t.tile.buyMortgaged(money(price))) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(t.tile.buyMortgagedWhy.grace)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(t.tile.close));
+    st.ownables.P03.redeem!.turns = D.economy.mortgageSale!.graceTurns;
+    act(() => receiveGame({ state: publicView(st), events: [], clock: null }));
+    expect(document.querySelector('.tile-sale')!.textContent).toBe(t.tile.saleSign);
+    fireEvent.click(screen.getByText(t.board.assets));
+    expect(screen.getByText(t.assets.saleTitle)).toBeTruthy();
+    expect(screen.getByText(t.tile.mortgageSplit(money(loan), money(price - loan)))).toBeTruthy();
+    fireEvent.click(screen.getByText(t.tile.buyMortgaged(money(price))));
+    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'buyMortgaged', propertyId: 'P03' } } });
+  });
+
+  it('S8 Tài sản: my own mortgaged tile warns that others can buy it', () => {
+    playing((g) => {
+      g.ownables.P03 = { owner: 'u1', mortgaged: true, level: 0, redeem: { owner: 'u1', since: 0, turns: 0 } };
+      g.ownables.P04 = { owner: 'u1', mortgaged: true, level: 0, redeem: { owner: 'u1', since: 0, turns: 5 } };
+    });
+    render(<App />);
+    fireEvent.click(screen.getByText(t.board.assets));
+    expect(screen.getByText(t.assets.redeemSoon)).toBeTruthy();
+    expect(screen.getByText(t.assets.onSaleNow)).toBeTruthy();
   });
 
   it('S8 Tài sản shows the bank stock; when the houses run out, it says whose tiles hold them', () => {

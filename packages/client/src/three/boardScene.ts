@@ -88,6 +88,8 @@ interface Die {
 
 const ELEVATION = THREE.MathUtils.degToRad(55);
 const DICE_STAY_MS = 3200;
+/** Outer edge of the coloured ring around a piece's feet (model units). */
+const RING_RADIUS = 0.55;
 const ARREST_MS = 1500;
 const BUILD_POP_MS = 520;
 /** Device pixels ratio cap: sharper than this costs GPU memory and fill rate for little. */
@@ -100,6 +102,16 @@ const MAX_RATIO = 1.5;
 const MAX_PIXELS = 3_000_000;
 const TOUCH_MAX_RATIO = 1.25;
 const TOUCH_MAX_PIXELS = 1_500_000;
+
+/**
+ * Where a piece's feet go (canvas px, down the screen): just above the tile's name. The
+ * figure rises over the picture and the band, and the name at the bottom of the tile stays
+ * readable. The ring around the feet reaches `ringDrop` px below them, so it is the ring's
+ * lower edge that stops above the name.
+ */
+export function feetLine(a: { y: number; h: number; nameTop?: number }, ringDrop: number): number {
+  return a.nameTop !== undefined ? Math.min(a.nameTop - 2 - ringDrop, a.y + a.h * 0.25) : a.y - a.h * 0.04;
+}
 
 export class BoardScene {
   private renderer: THREE.WebGLRenderer;
@@ -172,7 +184,7 @@ export class BoardScene {
     // World height h projects to h·cos(elevation) px on screen.
     this.unit = side / Math.cos(ELEVATION);
     for (const p of this.pieces.values()) {
-      p.obj.scale.setScalar(this.pieceScale(p.view));
+      p.obj.scale.setScalar(this.pieceScale());
       if (!p.queue.length) p.obj.position.copy(this.pieceGround(p.view.id, p.tile));
     }
     const keep = this.lastBuildings;
@@ -194,8 +206,16 @@ export class BoardScene {
     return out;
   }
 
+  /** How far (canvas px) the ring around a piece's feet reaches below their centre. */
+  private ringDrop(): number {
+    const centre = this.groundAt(this.width / 2, this.height / 2);
+    const edge = centre.clone();
+    edge.z += RING_RADIUS * this.pieceScale();
+    return ((centre.project(this.camera).y - edge.project(this.camera).y) / 2) * this.height;
+  }
+
   /** Every piece the same size (yours is told apart by its BẠN marker, not by size). */
-  private pieceScale(_v: PieceView): number {
+  private pieceScale(): number {
     return this.unit * 0.42;
   }
 
@@ -207,9 +227,7 @@ export class BoardScene {
     if (!here.includes(id)) here.push(id);
     here.sort();
     const { dx, dy } = slotOffset(here.indexOf(id), here.length);
-    // Feet just above the tile's name: the figure rises over the picture and the band,
-    // and the name at the bottom of the tile stays readable.
-    const feet = a.nameTop !== undefined ? Math.min(a.nameTop - 3, a.y + a.h * 0.25) : a.y - a.h * 0.04;
+    const feet = feetLine(a, this.ringDrop());
     return this.groundAt(a.x + dx * a.w, Math.min(feet, feet + dy * a.h * 0.6));
   }
 
@@ -273,7 +291,7 @@ export class BoardScene {
   private createPiece(v: PieceView): Piece {
     const obj = new THREE.Group();
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.42, 0.55, 32),
+      new THREE.RingGeometry(0.42, RING_RADIUS, 32),
       new THREE.MeshBasicMaterial({ color: 0xe3a72f, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
     );
     ring.rotation.x = -Math.PI / 2;
@@ -313,7 +331,7 @@ export class BoardScene {
       p.marker = m;
       p.obj.add(m);
     }
-    p.obj.scale.setScalar(this.pieceScale(p.view));
+    p.obj.scale.setScalar(this.pieceScale());
   }
 
   private label(text: string, color: string): THREE.Sprite {

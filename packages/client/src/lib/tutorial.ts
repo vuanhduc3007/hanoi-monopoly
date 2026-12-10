@@ -5,8 +5,9 @@
  * applies and has not been seen yet; the texts live in i18n/vi.ts.
  */
 import type { GameEvent, PlayerState, PublicState } from '@hanoi-monopoly/engine';
+import { mortgageOffer, whyCantBuild } from '@hanoi-monopoly/engine';
 import { D } from './gameData';
-import { hotelLevel, offersFor, ownedBySide, sideTiles, unmortgageCost } from './selectors';
+import { forSale, hotelLevel, offersFor, ownedBySide, sideTiles, unmortgageCost } from './selectors';
 
 /** Where a tip is shown: the side panel during play, or inside an open panel. */
 export type TipScope = 'game' | 'assets' | 'trade';
@@ -168,6 +169,34 @@ export const TIPS: Tip[] = [
       if (!full) return null;
       const cost = D.ownables[full.ids[0]].buildCost ?? 0;
       return c.self.cash >= cost ? { group: full.g, cost } : null;
+    },
+  },
+  {
+    id: 'earlyBuild',
+    scope: 'game',
+    target: 'assets',
+    when: (c) => {
+      if (!freeTurn(c)) return null;
+      for (const { g, ids, mine } of groupsOf(c)) {
+        if (mine.length === ids.length) continue;
+        const id = mine.find((x) => whyCantBuild(c.state, c.self.id, x, D) === null);
+        if (id) return { group: g, tile: id, cost: D.ownables[id].buildCost ?? 0, held: mine.length, size: ids.length };
+      }
+      return null;
+    },
+  },
+  {
+    id: 'mortgageSale',
+    scope: 'game',
+    target: 'assets',
+    when: (c) => {
+      if (!freeTurn(c)) return null;
+      const id = Object.keys(c.state.ownables).find(
+        (x) => forSale(c.state, x) && mortgageOffer(c.state, c.self.id, x, false, D).block === null,
+      );
+      if (!id) return null;
+      const o = mortgageOffer(c.state, c.self.id, id, false, D);
+      return { tile: id, owner: c.name(c.state.ownables[id].owner!), price: o.price, toBank: o.toBank, toOwner: o.toOwner };
     },
   },
   {

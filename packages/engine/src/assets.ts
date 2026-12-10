@@ -1,5 +1,6 @@
 import { buildCostFor, canOwn, maxLevel, skillOf } from './characters';
 import {
+  earlyGroup,
   emit,
   fail,
   getPlayer,
@@ -58,6 +59,7 @@ export type BuildBlock =
   | 'notBuildable'
   | 'notOwner'
   | 'needFullGroup'
+  | 'earlyMax'
   | 'groupMortgaged'
   | 'frozen'
   | 'maxLevel'
@@ -71,6 +73,7 @@ const BUILD_BLOCK_TEXT: Record<BuildBlock, string> = {
   notBuildable: 'Cannot build here',
   notOwner: 'Not your property',
   needFullGroup: 'Need the full colour group',
+  earlyMax: 'Need the full colour group for more houses',
   groupMortgaged: 'A property in the group is mortgaged',
   frozen: 'Building is frozen (EV15)',
   maxLevel: 'Maximum building level reached',
@@ -91,9 +94,13 @@ export function buildBlock(c: Ctx, p: PlayerState, id: string, cost?: number, pa
   if (def.kind !== 'property' || !def.group || !def.buildCost) return 'notBuildable';
   if (!ownedBySide(c, id, p.id)) return 'notOwner';
   const full = ownsFullGroup(c, p.id, def.group);
-  if (!full && !(partial && own.level === 0)) return 'needFullGroup';
+  // Xây sớm: one tile short of the group, a first house is allowed already.
+  const early = !full && earlyGroup(c, p.id, def.group);
+  if (early && own.level >= c.d.economy.earlyBuild!.maxLevel) return 'earlyMax';
+  if (!full && !early && !(partial && own.level === 0)) return 'needFullGroup';
   const group = groupProperties(c, def.group);
-  if (full ? group.some((g) => c.s.ownables[g].mortgaged) : own.mortgaged) return 'groupMortgaged';
+  const mortgagedHere = full || early ? group.some((g) => ownedBySide(c, g, p.id) && c.s.ownables[g].mortgaged) : own.mortgaged;
+  if (mortgagedHere) return 'groupMortgaged';
   if (buildFreezeActive(c, p)) return 'frozen';
   if (own.level >= maxLevel(c, p)) return 'maxLevel';
   const minLevel = Math.min(...group.map((g) => c.s.ownables[g].level));
@@ -110,7 +117,8 @@ export function buildBlock(c: Ctx, p: PlayerState, id: string, cost?: number, pa
 
 /**
  * Thợ xây's free house may go on a tile without the full group (`anyTile` on the skill),
- * while he has fewer than `anyTileMax` such houses standing.
+ * while he has fewer than `anyTileMax` such houses standing. Houses anyone could have built
+ * there (xây sớm) do not count.
  */
 export function partialFreeBuild(c: Ctx, p: PlayerState): boolean {
   const sk = skillOf(c, p);
@@ -118,7 +126,7 @@ export function partialFreeBuild(c: Ctx, p: PlayerState): boolean {
   const max = (sk.anyTileMax as number | undefined) ?? Infinity;
   const standing = ownedBy(c, p.id).filter((id) => {
     const g = c.d.ownables[id].group;
-    return c.s.ownables[id].level > 0 && g !== undefined && !ownsFullGroup(c, p.id, g);
+    return c.s.ownables[id].level > 0 && g !== undefined && !ownsFullGroup(c, p.id, g) && !earlyGroup(c, p.id, g);
   }).length;
   return standing < max;
 }
@@ -234,6 +242,69 @@ export function unmortgage(c: Ctx, p: PlayerState, id: string): void {
   p.cash -= cost;
   own.mortgaged = false;
   emit(c, 'unmortgaged', { player: p.id, propertyId: id, amount: cost });
+}
+
+export type MortgageBuyBlock =
+  | 'notYourTurn'
+  | 'notOpponent'
+  | 'notMortgaged'
+  | 'grace'
+  | 'forbidden'
+  | 'buildings'
+  | 'limit'
+  | 'noCash';
+
+const MORTGAGE_BUY_TEXT: Record<MortgageBuyBlock, string> = {
+  notYourTurn: 'Can only buy mortgaged land during your own turn',
+  notOpponent: "Choose an opponent's property",
+  notMortgaged: 'Not mortgaged',
+  grace: 'The owner may still redeem it',
+  forbidden: 'This character may not own that property',
+  buildings: 'Its group has buildings',
+  limit: 'Already bought mortgaged land this turn',
+  noCash: 'Not enough cash',
+};
+
+/** What a mortgaged tile costs at `rate` × list price, and who gets it: the bank its loan, the owner the rest. */
+export function mortgageSplit(c: Ctx, id: string, rate: number): { price: number; toBank: number; toOwner: number } {
+  const price = Math.ceil(c.d.ownables[id].price * rate - 1e-9);
+  const owner = c.s.ownables[id].owner;
+  const toBank = owner ? Math.min(price, unmortgageCost(c, getPlayer(c, owner), id)) : price;
+  return { price, toBank, toOwner: price - toBank };
+}
+
+/**
+ * Why `p` may not buy the mortgaged tile `id` now, or null. `skill` (F0's Bắt đáy) has its
+ * own price, does not wait for the owner's time to redeem and is not limited per turn.
+ */
+export function mortgageBuyBlock(c: Ctx, p: PlayerState, id: string, skill?: { priceRate: number }): MortgageBuyBlock | null {
+  const rule = c.d.economy.mortgageSale;
+  const own = c.s.ownables[id];
+  if (!own?.owner || ownedBySide(c, id, p.id)) return 'notOpponent';
+  if (!own.mortgaged) return 'notMortgaged';
+  if (!canOwn(c, p, id)) return 'forbidden';
+  if (sideHasBuildings(c, c.d.ownables[id].group, own.owner)) return 'buildings';
+  if (!skill && (!rule || (own.redeem?.turns ?? 0) < rule.graceTurns)) return 'grace';
+  if (!isMyTurn(c, p.id) || c.s.pending) return 'notYourTurn';
+  if (!skill && (c.s.turn.mortgageBuys ?? 0) >= rule!.perTurn) return 'limit';
+  if (p.cash < mortgageSplit(c, id, skill?.priceRate ?? rule!.priceRate).price) return 'noCash';
+  return null;
+}
+
+/** Buys an opponent's mortgaged tile: the bank takes its loan back, the owner gets the rest, the buyer the tile free of it. */
+export function buyMortgaged(c: Ctx, p: PlayerState, id: string, skill?: { priceRate: number }): void {
+  ownableDef(c, id);
+  const why = mortgageBuyBlock(c, p, id, skill);
+  if (why) fail(MORTGAGE_BUY_TEXT[why]);
+  const own = c.s.ownables[id];
+  const seller = getPlayer(c, own.owner!);
+  const { price, toBank, toOwner } = mortgageSplit(c, id, skill?.priceRate ?? c.d.economy.mortgageSale!.priceRate);
+  p.cash -= price;
+  seller.cash += toOwner;
+  own.owner = p.id;
+  own.mortgaged = false;
+  if (!skill) c.s.turn.mortgageBuys = (c.s.turn.mortgageBuys ?? 0) + 1;
+  emit(c, 'mortgageBought', { player: p.id, from: seller.id, propertyId: id, price, toBank, toOwner, ...(skill ? { skill: true } : {}) });
 }
 
 /** Creditor's choice for a mortgaged property inherited from a bankrupt player. */

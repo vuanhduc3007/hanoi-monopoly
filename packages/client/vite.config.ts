@@ -20,5 +20,7 @@ export default defineConfig(({ mode }) => ({
   test: {
     include: ['test/**/*.test.{ts,tsx}'],
     environment: 'jsdom',
+    // Layout tests read styles.css as text (`?raw`); vitest hands out empty CSS otherwise.
+    css: true,
   },
 }));

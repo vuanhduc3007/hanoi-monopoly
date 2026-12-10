@@ -173,6 +173,7 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 ### 4.6 Xây dựng
 
 - Điều kiện: sở hữu đủ nhóm màu, không ô nào trong nhóm đang thế chấp, đang trong lượt của mình.
+- **Xây sớm**: nhóm 3 ô mà mình (hoặc đội mình) đã giữ 2 ô thì được xây 1 nhà trên mỗi ô đang giữ, giá như thường; ô mình đang giữ trong nhóm không được thế chấp. Từ nhà thứ 2, và nhóm 2 ô, vẫn cần đủ nhóm (`economy.json` → `earlyBuild`).
 - Xây đều: chênh lệch tối đa 1 nhà giữa các ô cùng nhóm (cả khi bán).
 - 4 nhà trên mọi ô của nhóm → nâng khách sạn (trả 1 lần giá xây, trả 4 nhà về kho).
 - Giới hạn kho (nếu bật): hết nhà thì không xây được; bán khách sạn mà kho không đủ 4 nhà thì phải bán xuống mức có thể.
@@ -183,6 +184,7 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 - Thế chấp: nhận 50% giá mua; phải bán hết nhà cả nhóm trước. Chuộc: trả giá thế chấp + 10% (EV14: +0%, EV29: +20%).
 - Giao dịch: gửi đề nghị bất cứ lúc nào gồm đất, tiền, thẻ CH11; tự hủy sau 30 giây. Không giao dịch đất có nhà. Không nợ, không hứa miễn thuê.
 - Nhận đất thế chấp qua giao dịch: chuộc ngay, hoặc trả 10% lãi ngay và giữ nguyên thế chấp.
+- **Mua đất thế chấp của đối thủ**: chủ có trọn 1 lượt kế tiếp để chuộc; hết lượt đó mà chưa chuộc, ô bị treo biển bán. Người khác, trong lượt của mình, mua được tối đa 1 ô như vậy mỗi lượt với đúng giá in. Ngân hàng thu tiền chuộc (gốc + lãi), phần còn lại về chủ cũ; người mua nhận đất đã chuộc. Ô 200: ngân hàng 110, chủ cũ 90. Không mua của đồng đội. Ô đổi chủ khi còn thế chấp thì tính hạn chuộc lại từ đầu (`economy.json` → `mortgageSale`).
 
 ### 4.8 Bãi giữ xe
 
@@ -372,7 +374,7 @@ Kiến trúc server-authoritative: React client chỉ gửi hành động và hi
 
 ### 7.4 Bot và cân bằng
 
-- Bot cơ bản: luôn mua nếu còn ≥ 200 sau khi mua; xây đến 3 nhà khi đủ nhóm, dư tiền (còn ≥ 1.000 sau khi xây) thì xây tiếp lên khách sạn; đấu giá đến tối đa giá in; từ chối giao dịch trừ khi giúp hoàn thành nhóm.
+- Bot cơ bản: luôn mua nếu còn ≥ 200 sau khi mua; xây đến 3 nhà khi đủ nhóm, dư tiền (còn ≥ 1.000 sau khi xây) thì xây tiếp lên khách sạn; đấu giá đến tối đa giá in; từ chối giao dịch trừ khi giúp hoàn thành nhóm; được xây sớm thì xây; chuộc ô sắp hết hạn trước, và mua đất thế chấp của đối thủ khi ô đó cùng nhóm đang giữ và còn ≥ 300.
 - Công cụ mô phỏng CLI: chạy N ván bot vs bot, xuất tỉ lệ thắng theo nhân vật, độ dài ván, tần suất dừng từng ô, lợi nhuận theo nhóm màu. Mục tiêu: 10.000 ván mỗi lần chạy.
 
 ## 8. Giao diện, đồ họa, âm thanh

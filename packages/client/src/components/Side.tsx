@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { netWorth, type PublicState } from '@hanoi-monopoly/engine';
-import { charName, formatEvent, money, t } from '../i18n/vi';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { charactersOf, netWorth, type PublicState } from '@hanoi-monopoly/engine';
+import { charNames, formatEvent, money, t } from '../i18n/vi';
 import { colorOf, currentPlayer, nameOf, who } from '../lib/selectors';
 import { D } from '../lib/gameData';
 import { teamName } from '../i18n/vi';
@@ -9,10 +9,11 @@ import { Token } from './Token';
 import { TeamTag } from './TeamTag';
 import { send } from '../net/connection';
 import type { ClockInfo, RoomView } from '../net/protocol';
-import { store, useStore } from '../store';
+import { store, useSettled, useStore } from '../store';
 import { money as fmtMoney } from '../i18n/vi';
 
-export function PlayerList({ state, room }: { state: PublicState; room: RoomView }) {
+export function PlayerList({ state: latest, room }: { state: PublicState; room: RoomView }) {
+  const state = useSettled(latest);
   const current = currentPlayer(state).id;
   const quick = state.config.mode === 'quick';
   const worth = (id: string) => netWorth(state as never, id, D);
@@ -65,7 +66,7 @@ export function PlayerList({ state, room }: { state: PublicState; room: RoomView
             onClick={() => !p.bankrupt && spotlight(p.id, p.position)}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !p.bankrupt && spotlight(p.id, p.position)}
           >
-            <Token character={p.character} name={nameOf(room, p.id)} color={colorOf(room, p.id)} size={34} />
+            <Token character={p.character} second={p.second?.character} name={nameOf(room, p.id)} color={colorOf(room, p.id)} size={34} />
             <div className="player-main">
               <div className="player-name">
                 <span className="pname" title={nameOf(room, p.id)}>
@@ -74,8 +75,8 @@ export function PlayerList({ state, room }: { state: PublicState; room: RoomView
                 <TeamTag team={p.team} short />
                 {p.id === room.you && <span className="tag">{t.you}</span>}
                 {seat?.control === 'bot' && (
-                  <span className="tag tag-bot" title={t.botReason[seat.botReason ?? ''] ?? ''}>
-                    {t.bot}
+                  <span className="tag tag-bot" title={seat.bot ? undefined : (t.botReason[seat.botReason ?? ''] ?? '')}>
+                    {seat.bot ? t.computer : t.bot}
                   </span>
                 )}
                 {seat && !seat.connected && seat.control === 'human' && <span className="tag">{t.board.disconnected}</span>}
@@ -86,7 +87,7 @@ export function PlayerList({ state, room }: { state: PublicState; room: RoomView
                 )}
               </div>
               <div className="muted">
-                {state.config.characters ? charName(p.character) : ''}
+                {state.config.characters ? charNames(charactersOf(p)) : ''}
                 {p.inJail && ` · ${t.board.inJail}`}
                 {p.bankrupt && ` · ${t.board.bankrupt}`}
                 {p.jailCards.length > 0 && ' · 🪪'}
@@ -115,23 +116,52 @@ export function PlayerList({ state, room }: { state: PublicState; room: RoomView
 }
 
 /** Light up the player's tile and bring it into view (the board may be zoomed or scrolled away). */
-function spotlight(player: string, position: number): void {
+export function spotlight(player: string, position: number): void {
   store.set({ spotlight: { player, at: Date.now() } });
   document.querySelector(`.tile[data-pos="${position}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
 }
 
-export function Log({ state, room }: { state: PublicState; room: RoomView }) {
-  const log = useStore((s) => s.log);
+/** A reader this close to the end is at the end. */
+const NEAR_END_PX = 24;
+
+/**
+ * Keeps a scrolling list at its newest line, except while the reader has scrolled up.
+ * `newest` is the last line itself, not the number of lines: full lists keep their length.
+ * `shown`: false while the list sits in a closed drawer, where it cannot be scrolled.
+ */
+function useNewest(newest: unknown, shown: boolean) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => stickToBottom(box.current), [log.length]);
-  const w = who(room, state);
+  const reading = useRef(false);
+  const toEnd = () => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  };
+  // Before the browser paints: no scroll event can come between the new line and the move.
+  useLayoutEffect(() => {
+    if (!reading.current) toEnd();
+  }, [newest]);
+  useLayoutEffect(() => {
+    if (!shown) return;
+    reading.current = false;
+    toEnd();
+  }, [shown]);
+  const onScroll = () => {
+    const el = box.current;
+    if (el) reading.current = el.scrollHeight - el.clientHeight - el.scrollTop > NEAR_END_PX;
+  };
+  return { ref: box, onScroll };
+}
+
+export function Log({ state, room, shown = true }: { state: PublicState; room: RoomView; shown?: boolean }) {
+  const log = useSettled(useStore((s) => s.log));
+  const scroll = useNewest(log[log.length - 1]?.id, shown);
+  const w = who(room);
   // A line never changes once logged: format each one once (until names change), not
   // all 300 on every game update.
   const lines = useMemo(() => new Map<number, string | null>(), [room]);
   return (
     <section className="panel log">
       <h3>{t.board.log}</h3>
-      <div className="scroll" ref={box}>
+      <div className="scroll" {...scroll}>
         {log.map((l) => {
           if (!lines.has(l.id)) lines.set(l.id, formatEvent(l.event, w));
           const text = lines.get(l.id);
@@ -146,18 +176,38 @@ export function Log({ state, room }: { state: PublicState; room: RoomView }) {
   );
 }
 
-export function Chat({ room }: { room: RoomView }) {
+const TICKER_LINES = 3;
+
+/** Phones: the last few lines of the log, so the closed drawer does not hide what just happened. */
+export function Ticker({ state, room, onOpen }: { state: PublicState; room: RoomView; onOpen: () => void }) {
+  const log = useSettled(useStore((s) => s.log));
+  const w = who(room);
+  const lines: { id: number; text: string }[] = [];
+  for (let i = log.length - 1; i >= 0 && lines.length < TICKER_LINES; i--) {
+    const text = formatEvent(log[i].event, w);
+    if (text) lines.unshift({ id: log[i].id, text });
+  }
+  if (!lines.length) return null;
+  return (
+    <button className="ticker" onClick={onOpen} aria-label={t.board.log}>
+      {lines.map((l) => (
+        <span key={l.id}>{l.text}</span>
+      ))}
+    </button>
+  );
+}
+
+export function Chat({ room, shown = true }: { room: RoomView; shown?: boolean }) {
   const chat = useStore((s) => s.chat);
   const [text, setText] = useState('');
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => stickToBottom(box.current), [chat.length]);
+  const scroll = useNewest(chat[chat.length - 1], shown);
   return (
     <section className="panel chat">
       <h3>{t.board.chat}</h3>
-      <div className="scroll" ref={box}>
+      <div className="scroll" {...scroll}>
         {chat.map((m, i) => (
-          <div key={i} className="chat-line">
-            <strong>{m.spectator ? t.spectator : nameOf(room, m.from)}:</strong> {m.text ?? m.emote}
+          <div key={m.id ?? i} className="chat-line">
+            <strong>{m.name ?? (m.spectator ? t.spectator : nameOf(room, m.from))}:</strong> {m.text ?? m.emote}
           </div>
         ))}
       </div>
@@ -208,11 +258,6 @@ export function Toasts() {
       ))}
     </div>
   );
-}
-
-
-function stickToBottom(el: HTMLElement | null): void {
-  if (el) el.scrollTop = el.scrollHeight;
 }
 
 /** "−200 tỷ" / "+200 tỷ" next to a player's cash while the change is fresh. */

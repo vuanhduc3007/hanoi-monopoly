@@ -5,7 +5,7 @@ import { t } from '../i18n/vi';
 import { colorOf, currentPlayer, nameOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { store } from '../store';
-import { planFromEvents, stepMs, type Step } from '../three/path';
+import { ARREST_MS, planFromEvents, stepMs, type Step } from '../three/path';
 import { Token } from './Token';
 
 /** Tile centre and size, in px relative to the board. */
@@ -45,7 +45,7 @@ function pieceTop(a: Anchor, size: number, dy: number): number {
 }
 
 function stepDuration(s: Step, walks: number): number {
-  if (s.mode === 'pause') return s.ms ?? (s.arrest ? 1500 : 500);
+  if (s.mode === 'pause') return s.ms ?? (s.arrest ? ARREST_MS : 500);
   if (s.mode === 'hop') return HOP_MS;
   return stepMs(walks);
 }

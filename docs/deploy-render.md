@@ -34,7 +34,7 @@ Chỉ cần `git push`. Render tự build lại và thay bản mới (`autoDeplo
 
 | Biến | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `BOT_DELAY_MS` | `800` | Bot chờ bao lâu trước mỗi nước đi |
+| `BOT_DELAY_MS` | `800` | Máy chờ ít nhất bao lâu trước mỗi nước đi. Bàn cờ còn đang diễn thì máy chờ diễn xong. Đặt `0` là không chờ gì, chỉ dùng khi chạy thử |
 | `LOG_DIR` | (không) | Thư mục ghi nhật ký ván để phát lại (trên gói Free sẽ mất khi khởi động lại) |
 | `PORT` | do Render đặt | Không cần sửa |
 

@@ -52,7 +52,8 @@ export function addRecord(t: Totals, r: GameRecord): void {
   for (const p of r.result) {
     // Team games: a player wins with their team; the fair share is one team in `teams`.
     const won = r.teams ? (p.team === r.winnerTeam ? 1 : 0) : p.seat === r.winnerSeat ? 1 : 0;
-    for (const b of [bucket(t.characters, p.character ?? 'none'), bucket(t.seats, String(p.seat))]) {
+    const own = [p.character ?? 'none', ...(p.second ? [p.second] : [])].map((id) => bucket(t.characters, id));
+    for (const b of [...own, bucket(t.seats, String(p.seat))]) {
       b.games++;
       b.wins += won;
       b.expected += r.teams ? 1 / r.teams : 1 / r.players;

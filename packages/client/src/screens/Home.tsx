@@ -1,51 +1,133 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { TutorialSetting } from '../components/Coach';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n/vi';
-import { createRoom, joinRoom, savedName } from '../net/connection';
+import { D } from '../lib/gameData';
+import { createRoom, invitedRoom, joinRoom, leaveRoom, leftRoom, savedName, wakeServer } from '../net/connection';
 import { useStore } from '../store';
 
-/** S1 — create a room, join by code (or invite link ?room=CODE), how to play. */
+const CODE_LENGTH = D.config.room.roomCodeLength;
+const SOLO_BOTS = D.config.room.soloBots ?? 3;
+/** Connecting takes longer than this: the server is waking up, so say it. */
+const SLOW_MS = 4000;
+
+/** S1 — create a room, play against the computer, join by code or invite link, how to play. */
 export function Home() {
   const conn = useStore((s) => s.conn);
-  const invite = new URLSearchParams(location.search).get('room') ?? '';
+  const error = useStore((s) => s.error);
+  const [invite] = useState(invitedRoom);
   const [name, setName] = useState(savedName());
-  const [code, setCode] = useState(invite.toUpperCase());
+  const [code, setCode] = useState(invite);
   const [donate, setDonate] = useState(false);
+  const [slow, setSlow] = useState(false);
   const busy = conn === 'connecting' || conn === 'reconnecting';
+  // A friend's invitation comes first, until that room was left or turns out to be gone.
+  const invited = !!invite && invite !== leftRoom() && error !== 'ROOM_NOT_FOUND';
+
+  useEffect(wakeServer, []);
+  useEffect(() => {
+    setSlow(false);
+    if (conn !== 'connecting') return;
+    const id = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(id);
+  }, [conn]);
+
+  const create = (bots = 0) => void createRoom(name, bots);
+  const join = (spectator = false) => void joinRoom(code, name, spectator);
+  const ready = code.length === CODE_LENGTH;
+  const submit = (go: () => void) => (e: FormEvent) => {
+    e.preventDefault();
+    if (!busy) go();
+  };
+
+  const nameField = (
+    <label>
+      {t.home.yourName}
+      <input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} autoFocus />
+    </label>
+  );
+  const joinButtons = (
+    <div className="buttons">
+      <button type="submit" className="primary" disabled={busy || !ready}>
+        {t.home.join}
+      </button>
+      <button type="button" disabled={busy || !ready} onClick={() => join(true)}>
+        {t.home.watch}
+      </button>
+    </div>
+  );
+  const solo = (
+    <button type="button" disabled={busy} onClick={() => create(SOLO_BOTS)}>
+      {t.home.solo}
+    </button>
+  );
   return (
     <main className="home">
       <h1>{t.appTitle}</h1>
       <p className="tagline">{t.tagline}</p>
       <div className="panel home-form">
-        <label>
-          {t.home.yourName}
-          <input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} autoFocus />
-        </label>
-        <button className="primary" disabled={busy} onClick={() => createRoom(name)}>
-          {t.home.create}
-        </button>
-        <div className="divider" />
-        <label>
-          {t.home.joinCode}
-          <input
-            value={code}
-            maxLength={6}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            className="code-input"
-            placeholder="ABC234"
-          />
-        </label>
-        <div className="buttons">
-          <button className="primary" disabled={busy || code.length < 6} onClick={() => joinRoom(code, name)}>
-            {t.home.join}
-          </button>
-          <button disabled={busy || code.length < 6} onClick={() => joinRoom(code, name, true)}>
-            {t.home.watch}
-          </button>
-        </div>
+        {error && (
+          <p className="home-error" role="alert">
+            {t.errors[error] ?? t.errors.CONNECT}
+          </p>
+        )}
+        {invited ? (
+          <>
+            <form className="home-form" onSubmit={submit(() => join())}>
+              <p className="invited">
+                {t.home.invited} <strong>{invite}</strong>
+              </p>
+              {nameField}
+              {joinButtons}
+            </form>
+            <div className="divider" />
+            <p className="muted home-hint">{t.home.otherwise}</p>
+            <div className="buttons">
+              <button disabled={busy} onClick={() => create()}>
+                {t.home.create}
+              </button>
+              {solo}
+            </div>
+          </>
+        ) : (
+          <>
+            <form className="home-form" onSubmit={submit(() => create())}>
+              {nameField}
+              <div className="buttons">
+                <button type="submit" className="primary" disabled={busy}>
+                  {t.home.create}
+                </button>
+                {solo}
+              </div>
+              <p className="muted home-hint">{t.home.soloHint(SOLO_BOTS)}</p>
+            </form>
+            <div className="divider" />
+            <form className="home-form" onSubmit={submit(() => ready && join())}>
+              <label>
+                {t.home.joinTitle}
+                <input
+                  value={code}
+                  maxLength={CODE_LENGTH}
+                  onChange={(e) => setCode(e.target.value.trim().toUpperCase())}
+                  className="code-input"
+                  placeholder="ABC234"
+                  aria-label={t.home.joinCode}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                />
+              </label>
+              <p className="muted home-hint">{t.home.joinHint}</p>
+              {joinButtons}
+            </form>
+          </>
+        )}
+        {conn === 'connecting' && (
+          <div className="home-wait" role="status">
+            <span>{slow ? t.home.waking : t.home.connecting}</span>
+            <button onClick={() => void leaveRoom()}>{t.home.giveUp}</button>
+          </div>
+        )}
         <TutorialSetting label={t.tutorial.homeToggle} />
-        {busy && <p className="muted">{conn === 'reconnecting' ? t.home.reconnecting : t.home.connecting}</p>}
       </div>
       <details className="panel howto">
         <summary>{t.home.howTo}</summary>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { TutorialSetting } from '../components/Coach';
 import { D } from '../lib/gameData';
 import { Chat } from '../components/Side';
@@ -13,14 +13,14 @@ import { GameOver } from './GameOver';
 import { MuteButton } from '../sound/MuteButton';
 import { charName, t } from '../i18n/vi';
 import { colorOf, nameOf } from '../lib/selectors';
-import { copyText, inviteLink, leaveRoom, send } from '../net/connection';
+import { InviteButtons } from '../components/Invite';
+import { leaveRoom, send } from '../net/connection';
 import type { RoomSettings, RoomView, SeatView } from '../net/protocol';
 
 /** S2 — players, room settings, ready, chat. */
 export function Lobby({ room }: { room: RoomView }) {
   const mySeat = room.seats.find((s) => s.id === room.you);
   const host = !!mySeat?.host;
-  const [copied, setCopied] = useState(false);
   const [kicking, setKicking] = useState<string | null>(null);
   const lastResult = useStore((s) => s.lastResult);
   const view = useViewMode();
@@ -29,12 +29,16 @@ export function Lobby({ room }: { room: RoomView }) {
     if (view === '3d' && hasWebGL()) void import('../three/Board3D');
   }, [view]);
   const kickSeat = room.seats.find((x) => x.id === kicking && !x.host);
-  const link = inviteLink(room.code);
   const s = room.settings;
   const teamCount = s.teams ?? 0;
-  const teamSizes = Array.from({ length: teamCount }, (_, i) => room.seats.filter((x) => x.team === i).length);
+  const dualMax = D.config.room.dualMaxPlayers;
+  // Who would play if the game started now, as the server sees it: whoever lost the
+  // connection before getting ready does not hold the table up.
+  const players = room.seats.filter((x) => x.connected || x.ready || x.host);
+  const teamSizes = Array.from({ length: teamCount }, (_, i) => players.filter((x) => x.team === i).length);
   const teamsOk = !teamCount || (Math.min(...teamSizes) >= 1 && Math.max(...teamSizes) - Math.min(...teamSizes) <= 1);
-  const allReady = room.seats.length >= D.config.room.minPlayers && room.seats.every((x) => x.host || x.ready) && teamsOk;
+  const enough = players.length >= D.config.room.minPlayers;
+  const allReady = enough && players.every((x) => x.host || x.ready || !x.connected) && teamsOk;
   const set = (patch: Partial<RoomSettings>) => send('setConfig', patch);
   const seatRow = (seat: SeatView) => (
     <div key={seat.id} className="player">
@@ -45,6 +49,7 @@ export function Lobby({ room }: { room: RoomView }) {
         </span>
         {seat.id === room.you && <span className="tag">{t.you}</span>}
         {seat.host && <span className="tag">{t.host}</span>}
+        {seat.bot && <span className="tag tag-bot">{t.computer}</span>}
         {!seat.connected && <span className="tag">{t.board.disconnected}</span>}
         {seat.learner && (
           <span className="tag tag-learner" title={t.tutorial.learnerTitle}>
@@ -54,8 +59,8 @@ export function Lobby({ room }: { room: RoomView }) {
       </span>
       <span className={`ready-state ${seat.host || seat.ready ? 'ok' : 'muted'}`}>{seat.host || seat.ready ? t.lobby.ready : t.lobby.notReady}</span>
       {host && seat.id !== room.you && (
-        <button className="kick" onClick={() => setKicking(seat.id)}>
-          {t.lobby.kick}
+        <button className="kick" onClick={() => (seat.bot ? send('kick', { seat: seat.id }) : setKicking(seat.id))}>
+          {seat.bot || !seat.connected ? t.lobby.removeBot : t.lobby.kick}
         </button>
       )}
     </div>
@@ -67,15 +72,7 @@ export function Lobby({ room }: { room: RoomView }) {
         <h1>{t.lobby.title}</h1>
         <div className="code">
           {t.lobby.code}: <strong>{room.code}</strong>
-          <button
-            onClick={() => {
-              void copyText(link);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-          >
-            {copied ? t.lobby.copied : t.lobby.copyLink}
-          </button>
+          <InviteButtons code={room.code} />
         </div>
         <MuteButton />
         <button onClick={() => void leaveRoom()}>{t.lobby.leave}</button>
@@ -106,6 +103,13 @@ export function Lobby({ room }: { room: RoomView }) {
               {!teamsOk && <p className="warn">{t.lobby.unevenTeams}</p>}
             </div>
           )}
+          {host && room.seats.length < s.maxPlayers && (
+            <button className="add-bot" onClick={() => send('addBot')}>
+              {t.lobby.addBot}
+            </button>
+          )}
+          {!enough && <p className="muted">{t.lobby.alone}</p>}
+          {room.seats.some((x) => !x.connected) && <p className="muted">{t.lobby.absent}</p>}
           {room.spectators > 0 && <p className="muted">{t.lobby.spectators(room.spectators)}</p>}
           {mySeat && <Rename current={mySeat.name ?? ''} />}
           {mySeat && <TutorialSetting label={t.tutorial.lobbyToggle} />}
@@ -161,10 +165,27 @@ export function Lobby({ room }: { room: RoomView }) {
             </Setting>
           )}
           {s.characters && s.draft === 'random' && <p className="muted setting-hint">{t.lobby.draftHint}</p>}
-          {(['characters', 'scholarshipFund', 'buildingLimit', 'allowSpectators'] as const).map((k) => (
-            <Setting key={k} label={t.lobby[k]}>
-              <input type="checkbox" disabled={!host} checked={s[k]} onChange={(e) => set({ [k]: e.target.checked })} />
-            </Setting>
+          {(['characters', 'scholarshipFund', 'buildingLimit', 'landRush', 'allowSpectators'] as const).map((k) => (
+            <Fragment key={k}>
+              <Setting label={t.lobby[k]}>
+                <input type="checkbox" disabled={!host} checked={!!s[k]} onChange={(e) => set({ [k]: e.target.checked })} />
+              </Setting>
+              {k === 'characters' && s.characters && (
+                <>
+                  <Setting label={t.lobby.dual(dualMax)}>
+                    <input type="checkbox" disabled={!host} checked={!!s.dual} onChange={(e) => set({ dual: e.target.checked })} />
+                  </Setting>
+                  {s.dual && (
+                    <p className="muted setting-hint">
+                      {room.seats.length > dualMax ? t.lobby.dualTooMany(room.seats.length) : t.lobby.dualHint}
+                    </p>
+                  )}
+                </>
+              )}
+              {k === 'landRush' && s.landRush && D.economy.landRush && (
+                <p className="muted setting-hint">{t.lobby.landRushHint(D.economy.landRush)}</p>
+              )}
+            </Fragment>
           ))}
           <Setting label={t.lobby.maxPlayers}>
             <select disabled={!host} value={s.maxPlayers} onChange={(e) => set({ maxPlayers: Number(e.target.value) })}>
@@ -186,8 +207,11 @@ export function Lobby({ room }: { room: RoomView }) {
         <Chat room={room} />
       </div>
       {kickSeat && (
-        <Modal title={t.lobby.kickTitle(nameOf(room, kickSeat.id))} onClose={() => setKicking(null)}>
-          <p>{t.lobby.kickBody}</p>
+        <Modal
+          title={(kickSeat.connected ? t.lobby.kickTitle : t.lobby.freeTitle)(nameOf(room, kickSeat.id))}
+          onClose={() => setKicking(null)}
+        >
+          <p>{kickSeat.connected ? t.lobby.kickBody : t.lobby.freeBody}</p>
           <div className="buttons">
             <button onClick={() => setKicking(null)}>{t.lobby.kickCancel}</button>
             <button
@@ -197,7 +221,7 @@ export function Lobby({ room }: { room: RoomView }) {
                 setKicking(null);
               }}
             >
-              {t.lobby.kickConfirm}
+              {kickSeat.connected ? t.lobby.kickConfirm : t.lobby.freeConfirm}
             </button>
           </div>
         </Modal>

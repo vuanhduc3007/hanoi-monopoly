@@ -33,6 +33,8 @@ export function momentsFrom(events: GameEvent[], startKey = 0): Moment[] {
 }
 
 const SHOW_MS = 2400;
+/** Several houses in a row: each makes way for the next one. */
+const HURRY_MS = 800;
 
 /** Pop-up in the middle of the board with a turning 3D model when land is bought or built on. */
 export function Celebration({ state, room }: { state: PublicState; room: RoomView }) {
@@ -56,13 +58,23 @@ export function Celebration({ state, room }: { state: PublicState; room: RoomVie
     });
   }, []);
 
+  // It waits for the piece to arrive, and leaves for good when the next one sets off.
   const settled = useAnimSettled();
-  const current = settled ? queue[0] : undefined;
+  const [current, setCurrent] = useState<(Moment & { at: number }) | null>(null);
+  useEffect(() => {
+    if (!settled) setCurrent(null);
+  }, [settled]);
+  useEffect(() => {
+    if (!settled || current || !queue.length) return;
+    setCurrent({ ...queue[0], at: Date.now() });
+    setQueue((q) => q.slice(1));
+  }, [settled, current, queue]);
+  const hurry = queue.length > 0;
   useEffect(() => {
     if (!current) return;
-    const id = setTimeout(() => setQueue((q) => q.slice(1)), SHOW_MS);
+    const id = setTimeout(() => setCurrent(null), current.at + (hurry ? HURRY_MS : SHOW_MS) - Date.now());
     return () => clearTimeout(id);
-  }, [current?.key]);
+  }, [current, hurry]);
 
   if (!current) return null;
   const who = nameOf(room, current.player);
@@ -74,7 +86,7 @@ export function Celebration({ state, room }: { state: PublicState; room: RoomVie
       : current.kind === 'hotel' ? t.celebrate.hotel(who, tile) : t.celebrate.house(who, tile);
   const group = D.ownables[current.propertyId]?.group;
   return (
-    <div className="celebration" key={current.key} role="status" onClick={() => setQueue((q) => q.slice(1))}>
+    <div className="celebration" key={current.key} role="status" onClick={() => setCurrent(null)}>
       {group && <div className="celebration-band" style={{ background: D.groups[group].color }} />}
       <Model3D
         id={`${current.key}`}

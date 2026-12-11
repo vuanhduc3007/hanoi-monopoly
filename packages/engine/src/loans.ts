@@ -11,9 +11,9 @@
  * (sell, mortgage, or go bankrupt to the lender). Teammates never lend to each other: they
  * pass money with a trade.
  */
-import { trait } from './characters';
 import { activePlayers, emit, fail, getPlayer, opponentsOf, teammates, type Ctx } from './ctx';
 import { randomInt } from './rng';
+import { trait } from './roles';
 import type { Effect, PayTask, PlayerId, PlayerState } from './types';
 
 const up = (x: number) => Math.ceil(x - 1e-9);

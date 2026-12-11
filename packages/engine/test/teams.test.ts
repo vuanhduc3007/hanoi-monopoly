@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyAction,
+  auctionStartBid,
   botAction,
   botActionFor,
   botAcceptsTrade,
@@ -100,6 +101,17 @@ describe('team games: one shared wallet', () => {
     expect(g.cash('p1')).toBe(2 * solo);
     expect(g.cash('p3')).toBe(2 * solo);
     expect(g.s.teamCash).toEqual({ 0: 2 * solo, 1: 2 * solo });
+  });
+
+  it('auction: the team never raises its own bid, players and bots alike', () => {
+    const g = teams([null, null, null, null], [0, 1, 0, 1]).setCurrent('p1').at('p1', 0);
+    g.roll('p1', 1, 2);
+    g.do({ type: 'declineBuy', player: 'p1' });
+    const first = auctionStartBid(D, 'P02');
+    g.do({ type: 'bid', player: 'p1', amount: first });
+    expect(() => g.do({ type: 'bid', player: 'p3', amount: first + 10 })).toThrow(/highest bid/);
+    expect(botActionFor(g.s, 'p3', g.d)).toBeNull();
+    expect(botActionFor(g.s, 'p2', g.d)).toMatchObject({ type: 'bid', amount: first + 10 });
   });
 
   it('what one member pays or earns changes the wallet for the whole team', () => {
@@ -230,10 +242,11 @@ describe('team games: bots', () => {
 
   it("a bot never takes a gift-grab, and accepts a swap that completes its team's group", () => {
     const g = teams([null, null, null, null], [0, 1, 0, 1]).give('p3', ['P03']).give('p1', ['P05']).give('p2', ['P04', 'P01']);
-    const grab = { id: 2, from: 'p2', to: 'p1', offer: { properties: [] }, request: { properties: ['P05'] } } as never;
+    const bundle = (...properties: string[]) => ({ cash: 0, properties, jailCards: [] });
+    const grab = { id: 'TR2', from: 'p2', to: 'p1', offer: bundle(), request: bundle('P05'), unmortgage: [] };
     expect(botAcceptsTrade(g.s, 'p1', grab, g.d)).toBe(false);
     // P04 completes P03 + P04 + P05 with the teammate's P03.
-    const swap = { id: 3, from: 'p2', to: 'p1', offer: { properties: ['P04'] }, request: { properties: [] } } as never;
+    const swap = { id: 'TR3', from: 'p2', to: 'p1', offer: bundle('P04'), request: bundle(), unmortgage: [] };
     expect(botAcceptsTrade(g.s, 'p1', swap, g.d)).toBe(true);
   });
 

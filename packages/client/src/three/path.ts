@@ -28,9 +28,11 @@ export function slotOffset(i: number, n: number): { dx: number; dy: number } {
   return { dx: Math.cos(a) * r, dy: Math.sin(a) * r * 0.7 };
 }
 
-/** Per-step duration so long walks stay under ~1.6 s. */
+const PLAY = D.config.animation;
+
+/** Per-step duration; a long walk speeds up to fit `walkMaxMs`. */
 export function stepMs(steps: number): number {
-  return Math.max(70, Math.min(230, 1600 / Math.max(1, steps)));
+  return Math.min(PLAY.stepMs, PLAY.walkMaxMs / Math.max(1, steps));
 }
 
 /** Small overshoot ease for buildings popping up. */
@@ -42,8 +44,12 @@ export function easeOutBack(t: number): number {
 
 // ---------------------------------------------------------------- choreography
 
-/** How long the dice take to fall and settle before anyone moves. */
-export const DICE_MS = 1100;
+/** How long the dice take to fall and settle before anyone moves (3D board). */
+export const DICE_MS = PLAY.diceMs;
+/** Going straight to a tile (jail, Mở cổng, time turning back) on the 3D board. */
+export const HOP_MS = PLAY.hopMs;
+/** CSGT's whistle before the piece goes to jail. */
+export const ARREST_MS = PLAY.arrestMs;
 
 /** One step of a piece's choreography. */
 export interface Step {
@@ -54,9 +60,27 @@ export interface Step {
   arrest?: boolean;
 }
 
+export interface TimedStep extends Step {
+  ms: number;
+}
+
+/** Each step with its own length, settled once: the walk does not slow down as it nears its end. */
+export function timed(steps: Step[]): TimedStep[] {
+  const walk = stepMs(steps.filter((s) => s.mode === 'walk').length);
+  const ms = (s: Step) => (s.mode === 'walk' ? walk : s.mode === 'hop' ? HOP_MS : s.arrest ? ARREST_MS : 500);
+  return steps.map((s) => ({ ...s, ms: s.ms ?? ms(s) }));
+}
+
 interface EventLike {
   type: string;
   [key: string]: unknown;
+}
+
+const MOVEMENT_ROLLS = ['normal', 'jail', 'reroll'];
+
+/** The throw that moves a piece, if these events have one (not the dice of a card or a bill). */
+export function movementRoll<E extends EventLike>(events: E[]): E | undefined {
+  return events.filter((e) => e.type === 'diceRolled' && MOVEMENT_ROLLS.includes(String(e.purpose))).at(-1);
 }
 
 /**
@@ -71,14 +95,11 @@ export function planFromEvents(
 ): { dice?: number[]; steps: Record<string, Step[]> } {
   const pos = { ...positions };
   const steps: Record<string, Step[]> = {};
-  let dice: number[] | undefined;
+  const dice = movementRoll(events)?.dice as number[] | undefined;
   const push = (id: string, ...s: Step[]) => (steps[id] ??= []).push(...s);
   for (const e of events) {
     const id = e.player as string;
     switch (e.type) {
-      case 'diceRolled':
-        if (e.purpose === 'normal' || e.purpose === 'jail' || e.purpose === 'reroll') dice = e.dice as number[];
-        break;
       case 'moved': {
         const from = (e.from as number) ?? pos[id];
         const to = e.to as number;

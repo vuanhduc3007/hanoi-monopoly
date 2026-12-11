@@ -39,8 +39,9 @@ import {
   useUpSkill,
   postRollOptions,
   requireSkill,
-  skillOf,
+  salaryFor,
   startingCash,
+  taxAmount,
 } from './characters';
 import {
   activePlayers,
@@ -65,7 +66,18 @@ import {
 import { dataFor, defaultData, type GameData } from './data';
 import { addActiveEffect, singleDieActive } from './effects';
 import { borrow, forcedLoan, loanOffer, type LoanOffer } from './loans';
-import { checkTeamSurrender, declareBankruptcy, execPay, finishGame, payTask, settleDebt, score, surrender, voteTeamSurrender } from './money';
+import {
+  checkTeamSurrender,
+  declareBankruptcy,
+  execPay,
+  finishGame,
+  liquidationValue,
+  payTask,
+  settleDebt,
+  score,
+  surrender,
+  voteTeamSurrender,
+} from './money';
 import {
   bid,
   buy,
@@ -80,7 +92,8 @@ import {
   execOfferBuy,
   leaveJail,
 } from './movement';
-import { execRent } from './rent';
+import { execRent, landRushFactor, landRushSteps, listedRent } from './rent';
+import { rolesOf, skillOf } from './roles';
 import { openSicbo, placeBet, resolveGamble, timeoutBet } from './sicbo';
 import { randomInt, rollDice, shuffle } from './rng';
 import type {
@@ -101,6 +114,8 @@ export interface NewPlayer {
   id: PlayerId;
   name?: string;
   character?: string | null;
+  /** Song nhân vật: a second character. Everybody has one, or nobody. */
+  second?: string | null;
   /** Team games: every player has a team number, at least two different ones. */
   team?: number;
 }
@@ -120,6 +135,7 @@ export function defaultConfig(d: GameData, mode?: GameConfig['mode']): GameConfi
     characters: def.characters,
     scholarshipFund: def.scholarshipFund[m],
     buildingLimit: def.buildingLimit,
+    landRush: def.landRush[m],
   };
 }
 
@@ -137,36 +153,38 @@ export function createGame(opts: CreateGameOptions, data?: GameData): ActionResu
     if (teams.some((t) => !Number.isInteger(t))) fail('Every player needs a team');
     if (new Set(teams).size < 2) fail('Need at least two teams');
   }
-  const chars = opts.players.map((p) => p.character ?? null).filter((x): x is string => !!x);
-  if (config.characters) {
-    if (new Set(chars).size !== chars.length) fail('Characters must be unique');
-    for (const ch of chars) if (!d.characters[ch]) fail(`Unknown character ${ch}`);
-  }
+  const dual = config.characters && opts.players.some((p) => p.second);
+  const picks = opts.players.map((p) =>
+    config.characters ? [p.character, p.second].filter((x): x is string => !!x) : [],
+  );
+  const chars = picks.flat();
+  if (new Set(chars).size !== chars.length) fail('Characters must be unique');
+  for (const ch of chars) if (!d.characters[ch]) fail(`Unknown character ${ch}`);
+  if (dual && picks.some((x) => x.length !== 2)) fail('Everybody plays two characters, or nobody does');
+  const table = { mode: config.mode, teams: opts.players.some((p) => p.team !== undefined), dual };
   const s: GameState = {
     seed: opts.seed >>> 0,
     rng: opts.seed >>> 0,
     config,
-    players: opts.players.map((p) => ({
+    players: opts.players.map((p, i) => ({
       id: p.id,
       name: p.name ?? p.id,
-      character: config.characters ? p.character ?? null : null,
-      cash: startingCash(d, p.character ?? null, config.characters, opts.players.length, {
-        mode: config.mode,
-        teams: opts.players.some((x) => x.team !== undefined),
-      }),
+      character: picks[i][0] ?? null,
+      cash: startingCash(d, picks[i], opts.players.length, table),
       position: 0,
       inJail: false,
       jailTurns: 0,
       jailCards: [],
       bankrupt: false,
       skillUsed: false,
+      ...(picks[i][1] ? { second: { character: picks[i][1], skillUsed: false } } : {}),
       goPasses: 0,
       lapAdjustUsed: false,
       adjustUses: 0,
       doublesCount: 0,
       ...(p.team !== undefined ? { team: p.team } : {}),
     })),
-    turn: { current: 0, number: 1, phase: 'roll', dice: null, extraRoll: false },
+    turn: { current: 0, number: 1, round: 1, phase: 'roll', dice: null, extraRoll: false },
     ownables: Object.fromEntries(
       Object.keys(d.ownables).map((id) => [id, { owner: null, mortgaged: false, level: 0 }]),
     ),
@@ -354,16 +372,26 @@ function advanceTurn(c: Ctx): void {
     if (own.redeem?.owner === ending && own.redeem.since < c.s.turn.number) own.redeem.turns += 1;
   }
   const n = c.s.players.length;
-  let idx = c.s.turn.current;
+  const last = c.s.turn.current;
+  let idx = last;
   for (let i = 0; i < n; i++) {
     idx = (idx + 1) % n;
     if (!c.s.players[idx].bankrupt) break;
   }
   c.s.turn.current = idx;
   c.s.turn.number += 1;
+  if (idx <= last) nextRound(c);
   delete c.s.turn.offeredTo;
   delete c.s.turn.mortgageBuys;
   startTurn(c);
+}
+
+/** The turn is back at the top of the table. Sốt đất is announced when it raises the rents. */
+function nextRound(c: Ctx): void {
+  const before = landRushFactor(c);
+  c.s.turn.round += 1;
+  const factor = landRushFactor(c);
+  if (factor !== before) emit(c, 'landRush', { factor, round: c.s.turn.round });
 }
 
 // ---------------------------------------------------------------- rolling
@@ -439,14 +467,16 @@ function requirePostRoll(c: Ctx, p: PlayerState) {
 // ---------------------------------------------------------------- skills
 
 function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' }>): void {
-  const sk = skillOf(c, p);
-  if (!sk) fail('No skill');
+  const roles = rolesOf(c, p);
+  const role = a.skill === undefined ? roles[0] : roles.find((r) => r.def.skill.type === a.skill);
+  if (!role) fail('No such skill');
+  const sk = role.def.skill;
   requireSkill(c, p, sk.type);
   const pend = c.s.pending;
   switch (sk.type) {
     case 'reroll': {
       const pr = requirePostRoll(c, p);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       const dice = rollDice(c.s, pr.dice.length);
       c.s.turn.dice = dice;
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
@@ -461,7 +491,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
     }
     case 'rent_discount': {
       if (pend?.type !== 'payRent' || pend.player !== p.id || !pend.discount) fail('No rent payment to discount');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       const amount = Math.ceil(pend.raw * (1 - (sk.rate as number)) - 1e-9);
       c.s.pending = null;
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, from: pend.task.amount, to: amount });
@@ -481,10 +511,10 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       // Lên sóng gây quỹ: until his next turn, opponents' taxes, fees and fines go to him.
       requireTurn(c, p.id);
       requireFree(c);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
       addActiveEffect(c, {
-        source: { kind: 'skill', character: p.character! },
+        source: { kind: 'skill', character: role.id },
         activator: p.id,
         effect: { type: 'stream_fundraiser' },
         exempt: [],
@@ -499,7 +529,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       if (!target || target.id === p.id || target.bankrupt || teammates(c, p.id, target.id)) fail('Choose an opponent');
       const amount = auditAmount(sk, target.cash);
       if (amount <= 0) fail('Nothing to collect');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       target.cash -= amount;
       p.cash += amount;
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: target.id, amount });
@@ -511,10 +541,10 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       requireFree(c);
       const target = a.target ? getPlayer(c, a.target) : null;
       if (!target || target.id === p.id || target.bankrupt || teammates(c, p.id, target.id)) fail('Choose an opponent');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: target.id });
       addActiveEffect(c, {
-        source: { kind: 'skill', character: p.character! },
+        source: { kind: 'skill', character: role.id },
         activator: p.id,
         effect: { type: 'block_rent', target: target.id },
         exempt: [],
@@ -525,10 +555,10 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       requireTurn(c, p.id);
       requireFree(c);
       if (!a.group || groupProperties(c, a.group).length === 0) fail('Choose a colour group');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, group: a.group });
       addActiveEffect(c, {
-        source: { kind: 'skill', character: p.character! },
+        source: { kind: 'skill', character: role.id },
         activator: p.id,
         effect: { type: 'rent_multiplier', groups: [a.group], multiplier: sk.multiplier },
         exempt: [],
@@ -538,7 +568,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
     case 'host_sicbo': {
       requireTurn(c, p.id);
       requireFree(c);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
       openSicbo(c, p, sk);
       return;
@@ -547,7 +577,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       if (!a.propertyId || !c.s.ownables[a.propertyId]) fail('Choose a property to build on');
       const why = buildBlock(c, p, a.propertyId, 0, partialFreeBuild(c, p));
       if (why) fail(`Cannot build: ${why}`);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: a.propertyId });
       build(c, p, a.propertyId, true);
       return;
@@ -562,7 +592,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       const from = own.owner;
       const why = mortgageBuyBlock(c, p, id, { priceRate: rate });
       if (why) fail(`Cannot buy this mortgaged property: ${why}`);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, from, amount: mortgageSplit(c, id, rate).price });
       buyMortgaged(c, p, id, { priceRate: rate });
       return;
@@ -570,7 +600,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
     case 'collect_contribution': {
       requireTurn(c, p.id);
       requireFree(c);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
       const tasks: Task[] = [];
       const others = opponentsOf(c, p);
@@ -591,7 +621,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       const n = c.d.board.length;
       const to = a.position;
       if (to === undefined || !Number.isInteger(to) || to < 0 || to >= n || to === p.position) fail('Choose another tile');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       c.s.turn.extraRoll = false;
       c.s.turn.phase = 'end';
       c.s.turn.dice = null;
@@ -609,7 +639,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       if (sk.completesGroup === false && flashCompletesGroup(c, p, id)) fail('Flash sale cannot complete a colour group');
       const price = flashSalePrice(c, sk, id);
       if (p.cash < price) fail('Not enough cash');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       p.cash -= price;
       c.s.ownables[id].owner = p.id;
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, amount: price });
@@ -625,7 +655,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       if (!id || c.s.ownables[id]?.owner !== p.id || c.d.ownables[id].kind !== 'property') fail('Choose one of your properties');
       const raises = p.rentBoosts?.[id] ?? 0;
       if (raises >= (sk.maxPerTile as number)) fail('This tile cannot be raised further');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       (p.rentBoosts ??= {})[id] = raises + 1;
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, raises: raises + 1 });
       return;
@@ -637,7 +667,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       if (!from || !to || !c.s.ownables[from] || !c.s.ownables[to]) fail('Choose where the house goes from and to');
       const why = moveHouseBlock(c, p, from, to);
       if (why) fail(`Cannot move the house: ${why}`);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       c.s.ownables[from].level -= 1;
       c.s.ownables[to].level += 1;
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, from, propertyId: to });
@@ -646,7 +676,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
     case 'forced_loan': {
       requireTurn(c, p.id);
       requireFree(c);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       const q = forcedLoan(c, p, sk);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: q.id, amount: sk.amount });
       return;
@@ -660,7 +690,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       if (p.inJail) fail('Not from jail');
       const q = portalTargets(c, p).find((x) => x.id === a.target);
       if (!q) fail('Choose an opponent to swap with (not in jail, not on your tile)');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       const beforeRoll = c.s.turn.phase === 'roll';
       if (beforeRoll) {
         c.s.turn.extraRoll = false;
@@ -692,7 +722,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       const own = c.s.ownables[id!];
       const seller = getPlayer(c, own.owner!);
       const cost = buyoutPrice(c, sk, id!);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       p.cash -= cost;
       seller.cash += cost;
       own.owner = p.id;
@@ -704,7 +734,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       // empty the bank gives `fallbackAmount`.
       requireTurn(c, p.id);
       requireFree(c);
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       const fromFund = c.s.config.scholarshipFund ? Math.min(c.s.fund, sk.maxAmount as number) : 0;
       const amount = fromFund > 0 ? fromFund : (sk.fallbackAmount as number);
       if (fromFund > 0) c.s.fund -= fromFund;
@@ -716,7 +746,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       requireTurn(c, p.id);
       requireFree(c);
       if (!p.inJail || c.s.turn.phase !== 'roll') fail('Not in jail');
-      useUpSkill(c, p);
+      useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
       leaveJail(c, p, 'skill');
       return;
@@ -773,7 +803,7 @@ export function buyoutBlock(c: Ctx, p: PlayerState, id: string): string | null {
     : Object.keys(c.s.ownables).filter((x) => c.d.ownables[x].kind === def.kind && ownedBySide(c, x, owner));
   if (same.length > 1) return 'notLone';
   if (def.group && groupProperties(c, def.group).some((x) => c.s.ownables[x].level > 0)) return 'buildings';
-  const sk = skillOf(c, p);
+  const sk = skillOf(c, p, 'buyout');
   if (sk?.completesGroup === false && flashCompletesGroup(c, p, id)) return 'completesGroup';
   if (!sk || p.cash < buyoutPrice(c, sk, id)) return 'noCash';
   return null;
@@ -983,7 +1013,7 @@ export function mortgageOffer(
 ): { block: MortgageBuyBlock | null; price: number; toBank: number; toOwner: number } {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   const p = getPlayer(c, playerId);
-  const rate = viaSkill ? (skillOf(c, p)?.priceRate as number) : undefined;
+  const rate = viaSkill ? (skillOf(c, p, 'buy_mortgaged')?.priceRate as number) : undefined;
   return {
     block: mortgageBuyBlock(c, p, propertyId, rate === undefined ? undefined : { priceRate: rate }),
     ...mortgageSplit(c, propertyId, rate ?? c.d.economy.mortgageSale?.priceRate ?? 1),
@@ -1010,6 +1040,49 @@ export function whyCantRewind(
 ): RewindBlock | null {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   return rewindBlock(c, getPlayer(c, playerId));
+}
+
+/** The most cash this player's side could put together by selling buildings and mortgaging. */
+export function raisableCash(state: GameState | PublicLike, playerId: PlayerId, data?: GameData): number {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return liquidationValue(c, getPlayer(c, playerId));
+}
+
+/** Sốt đất: the factor on every rent now, and the round it next goes up; null in a game without it. */
+export function landRush(
+  state: Pick<GameState, 'turn' | 'config'>,
+  data?: GameData,
+): { factor: number; next: { round: number; factor: number } } | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const rule = c.d.economy.landRush;
+  if (!state.config.landRush || !rule) return null;
+  const steps = landRushSteps(c);
+  return {
+    factor: landRushFactor(c),
+    next: { round: rule.fromRound + steps * rule.everyRounds, factor: landRushFactor(c, steps + 1) },
+  };
+}
+
+/**
+ * What an owned tile asks of an opponent who lands on it, as the state stands: ⏳ cards and
+ * discounts left out. Utilities: per point on the dice.
+ */
+export function listedRentOf(state: StateLike, propertyId: string, data?: GameData): number {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const owner = state.ownables[propertyId].owner;
+  return owner ? Math.ceil(listedRent(c, owner, propertyId, {}, 1) - 1e-9) : 0;
+}
+
+/** What passing GO pays this player, as the state stands (their characters and the board). */
+export function salaryOf(state: StateLike, playerId: PlayerId, data?: GameData): number {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return salaryFor(c, getPlayer(c, playerId));
+}
+
+/** What a tax tile asks of this player. */
+export function taxOf(state: StateLike, playerId: PlayerId, taxRef: string, data?: GameData): number {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return taxAmount(c, getPlayer(c, playerId), taxRef);
 }
 
 /** Net worth as the quick mode scores it (cash + land at list price, mortgaged at half + buildings). */
@@ -1050,7 +1123,7 @@ export function loanOfferFor(state: StateLike, debtorId: PlayerId, data?: GameDa
 export function whyCantFlashSale(state: StateLike, playerId: PlayerId, propertyId: string, data?: GameData): string | null {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   const p = getPlayer(c, playerId);
-  const sk = skillOf(c, p);
+  const sk = skillOf(c, p, 'flash_sale');
   if (!c.s.ownables[propertyId] || c.s.ownables[propertyId].owner) return 'owned';
   if (!canOwn(c, p, propertyId)) return 'forbidden';
   if (sk?.completesGroup === false && flashCompletesGroup(c, p, propertyId)) return 'completesGroup';
@@ -1067,7 +1140,7 @@ export function whyCantBuyout(state: StateLike, playerId: PlayerId, propertyId: 
 /** Mua đứt price of `propertyId` for this player's skill. */
 export function buyoutPriceFor(state: StateLike, playerId: PlayerId, propertyId: string, data?: GameData): number {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
-  const sk = skillOf(c, getPlayer(c, playerId));
+  const sk = skillOf(c, getPlayer(c, playerId), 'buyout');
   return sk ? buyoutPrice(c, sk, propertyId) : 0;
 }
 

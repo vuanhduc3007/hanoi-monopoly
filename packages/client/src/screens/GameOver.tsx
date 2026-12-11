@@ -1,4 +1,5 @@
-import { charName, money, t, teamName, tileName } from '../i18n/vi';
+import { charactersOf } from '@hanoi-monopoly/engine';
+import { charNames, money, t, teamName, tileName } from '../i18n/vi';
 import { TeamTag } from '../components/TeamTag';
 import { colorOf, nameOf } from '../lib/selectors';
 import { leaveRoom } from '../net/connection';
@@ -8,8 +9,10 @@ import { Token } from '../components/Token';
 import { TEAM_COLORS } from '../lib/board';
 
 /** S9 — ranking, stats (most profitable tile, total rent paid), play again. */
-export function GameOver({ room }: { room: RoomView }) {
+export function GameOver({ room: now }: { room: RoomView }) {
   const last = useStore((s) => s.lastResult);
+  // Names and colours as they were in the game: people may have left the lobby since.
+  const room = last?.room ?? now;
   const over = useStore((s) => s.gameOver) ?? last?.over;
   const state = useStore((s) => s.game?.state) ?? last?.state ?? undefined;
   const ranking = over?.ranking ?? state?.ranking ?? [];
@@ -46,9 +49,9 @@ export function GameOver({ room }: { room: RoomView }) {
                 <tr key={r.player}>
                   <td>{i + 1}</td>
                   <td>
-                    <Token character={p?.character ?? null} name={nameOf(room, r.player)} color={colorOf(room, r.player)} size={26} />{' '}
+                    <Token character={p?.character ?? null} second={p?.second?.character} name={nameOf(room, r.player)} color={colorOf(room, r.player)} size={30} />{' '}
                     {nameOf(room, r.player)} <TeamTag team={p?.team} short />{' '}
-                    <span className="muted">{p?.character ? charName(p.character) : ''}</span>
+                    <span className="muted">{p?.character ? charNames(charactersOf(p)) : ''}</span>
                   </td>
                   <td>{p?.bankrupt ? t.over.bankruptAt : money(r.score)}</td>
                   {stats && <td>{money(stats.rentPaid[r.player] ?? 0)}</td>}
@@ -65,7 +68,7 @@ export function GameOver({ room }: { room: RoomView }) {
         )}
         <div className="buttons">
           {/* The room is back in its lobby: close the results to set up the next game. */}
-          <button className="primary" disabled={room.phase !== 'lobby'} onClick={() => store.set({ lastResult: null })}>
+          <button className="primary" disabled={now.phase !== 'lobby'} onClick={() => store.set({ lastResult: null })}>
             {t.over.toLobby}
           </button>
           <button onClick={() => void leaveRoom()}>{t.over.home}</button>

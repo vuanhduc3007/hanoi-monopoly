@@ -8,6 +8,7 @@ import {
   gambleWorst,
   loanOfferFor,
   portalTargetsFor,
+  raisableCash,
   whyCantBuild,
   whyCantFreeBuild,
   whyCantMoveHouse,
@@ -18,10 +19,12 @@ import {
 } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { cardName, describeCard, groupName, money, sicboName, t, tileName } from '../i18n/vi';
-import { hasTrait, isMyTurn, me, nameOf, ownedBy, skillOf, teammates, unmortgageCost, waitingFor } from '../lib/selectors';
+import { isMyTurn, me, nameOf, ownedBy, readySkill, skillsOf, teammates, traitOf, unmortgageCost, waitingFor, type OwnSkill } from '../lib/selectors';
 import { act, send } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { useAnimSettled } from '../store';
+import { ConfirmButton } from './Confirm';
+import { LandAdvice } from './LandAdvice';
 
 interface Props {
   state: PublicState;
@@ -63,7 +66,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
     );
   }
 
-  if (pend?.type === 'auction') return <Auction state={state} room={room} />;
+  if (pend?.type === 'auction') return <Auction key={pend.propertyId} state={state} room={room} />;
 
   if (pend?.type === 'sicboBet') return <SicboBet state={state} room={room} />;
   const mine = !!self && waiting === self.id && !self.bankrupt;
@@ -79,7 +82,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
   switch (pend?.type) {
     case 'buy': {
       // Con bạc may buy on a bet (Liều ăn nhiều) when a lost bet is still affordable.
-      const rule = hasTrait(self.character, 'gamble_payment');
+      const rule = traitOf(self, 'gamble_payment');
       const canBet =
         !!rule &&
         (rule.kinds as string[]).includes('buy') &&
@@ -87,7 +90,8 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
         self.cash >= gambleWorst(rule, pend.price);
       body = (
         <>
-          <p>{t.act.buyPrompt(tileName(pend.propertyId))}</p>
+          <p className="buy-prompt">{t.act.buyPrompt(tileName(pend.propertyId))}</p>
+          <LandAdvice id={pend.propertyId} state={state} room={room} playerId={self.id} price={pend.price} />
           <div className="buttons">
             <button className="primary" data-coach="buy" disabled={self.cash < pend.price} onClick={() => act({ type: 'buy' })}>
               {t.act.buy(money(pend.price))}
@@ -106,7 +110,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
       break;
     }
     case 'gamble': {
-      const rule = hasTrait(self.character, 'gamble_payment');
+      const rule = traitOf(self, 'gamble_payment');
       body = (
         <>
           <p className="rent-due">{t.act.gamblePrompt(money(pend.task.amount), reasonOf(pend.task.reason))}</p>
@@ -124,17 +128,17 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
     }
     case 'postRoll': {
       const sum = pend.dice.reduce((a, b) => a + b, 0);
-      const adjust = hasTrait(self.character, 'adjust_roll');
+      const adjust = traitOf(self, 'adjust_roll');
       const canAdjust = !!adjust && !self.lapAdjustUsed && self.adjustUses < ((adjust.maxUses as number) ?? Infinity);
       const dirs: number[] = (adjust?.directions as number[]) ?? [1, -1];
-      const canReroll = skillOf(self.character)?.type === 'reroll' && !self.skillUsed;
+      const canReroll = !!readySkill(self, 'reroll');
       body = (
         <>
           <p>{t.act.postRoll(sum)}</p>
           <div className="buttons">
             {canAdjust && dirs.includes(-1) && <button onClick={() => act({ type: 'adjustStep', delta: -1 })}>{t.act.stepMinus}</button>}
             {canAdjust && dirs.includes(1) && <button onClick={() => act({ type: 'adjustStep', delta: 1 })}>{t.act.stepPlus}</button>}
-            {canReroll && <button onClick={() => act({ type: 'useSkill' })}>{t.act.reroll}</button>}
+            {canReroll && <button onClick={() => act({ type: 'useSkill', skill: 'reroll' })}>{t.act.reroll}</button>}
             <button className="primary" onClick={() => act({ type: 'confirmRoll' })}>
               {t.act.confirm}
             </button>
@@ -160,6 +164,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
       break;
     case 'payRent': {
       const owner = state.ownables[pend.propertyId]?.owner;
+      const off = pend.discount ? ((readySkill(self, 'rent_discount')?.rate as number) ?? 0) : 0;
       body = (
         <>
           <p className="rent-due">
@@ -170,7 +175,9 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
               {t.act.payRent(money(pend.task.amount))}
             </button>
             {pend.discount && (
-              <button data-coach="skill" onClick={() => act({ type: 'useSkill' })}>{t.act.rentDiscountUse(money(Math.ceil(pend.raw * (1 - ((skillOf(self.character)?.rate as number) ?? 0)) - 1e-9)))}</button>
+              <button data-coach="skill" onClick={() => act({ type: 'useSkill', skill: 'rent_discount' })}>
+                {t.act.rentDiscountUse(money(Math.ceil(pend.raw * (1 - off) - 1e-9)))}
+              </button>
             )}
             {/* Short of cash: raise it right here (sell, mortgage, trade) before choosing. */}
             {self.cash < pend.task.amount && (
@@ -193,7 +200,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
           <p>{t.act.eventCancel(cardName(pend.cardId))}</p>
           <p className="muted">{describeCard(pend.cardId)}</p>
           <div className="buttons">
-            <button className="primary" onClick={() => act({ type: 'useSkill' })}>
+            <button className="primary" onClick={() => act({ type: 'useSkill', skill: 'cancel_event_for_self' })}>
               {t.act.useSkill}
             </button>
             <button onClick={() => act({ type: 'declineSkill' })}>{t.act.skip}</button>
@@ -203,6 +210,10 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
       break;
     case 'liquidation': {
       const loan = loanOfferFor(state, self.id, D);
+      // "Declare bankruptcy" first sells and mortgages whatever is needed (GDD 4.10): say which
+      // of the two endings this click has.
+      const canPay = raisableCash(state, self.id, D) >= pend.task.amount;
+      const giveUp = () => act({ type: 'declareBankruptcy' });
       body = (
         <>
           {pend.task.kind === 'rent' && D.ownables[pend.task.reason] && (
@@ -222,9 +233,32 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
             <button className="primary" disabled={self.cash < pend.task.amount} onClick={() => act({ type: 'payDebt' })}>
               {t.act.payDebt}
             </button>
-            <button className="danger" onClick={() => act({ type: 'declareBankruptcy' })}>
-              {t.act.bankrupt}
-            </button>
+            {canPay ? (
+              self.cash < pend.task.amount && (
+                <ConfirmButton
+                  className=""
+                  label={t.act.autoRaise}
+                  title={t.act.autoRaiseTitle}
+                  body={[t.act.autoRaiseBody]}
+                  yes={t.act.autoRaiseConfirm}
+                  no={t.act.notYet}
+                  onYes={giveUp}
+                />
+              )
+            ) : (
+              <ConfirmButton
+                label={t.act.bankrupt}
+                title={t.act.bankruptTitle}
+                body={[
+                  t.act.bankruptBody,
+                  t.act.bankruptTrade,
+                  ...(traitOf(self, 'bailout') || traitOf(self, 'revive') ? [t.act.bankruptSaved] : []),
+                ]}
+                yes={t.act.bankruptConfirm}
+                no={t.act.notYet}
+                onYes={giveUp}
+              />
+            )}
           </div>
         </>
       );
@@ -268,10 +302,11 @@ function TurnActions({
   const self = me(room, state)!;
   const roll = state.turn.phase === 'roll';
   if (!isMyTurn(room, state)) return null;
-  const sk = skillOf(self.character);
-  const ready = state.config.characters && !self.skillUsed;
   // Du lịch replaces the roll.
-  const canTravel = roll && !self.inJail && ready && sk?.type === 'travel';
+  const travel = readySkill(self, 'travel');
+  const canTravel = roll && !self.inJail && !!travel;
+  const flash = readySkill(self, 'flash_sale');
+  const jailbreak = readySkill(self, 'free_jail_exit');
   if (pick === 'travel' && canTravel) {
     return (
       <>
@@ -282,10 +317,10 @@ function TurnActions({
       </>
     );
   }
-  if (pick === 'flash' && ready && sk?.type === 'flash_sale') {
+  if (pick === 'flash' && flash) {
     return (
       <>
-        <p className="travel-hint">{sk.completesGroup === false ? t.act.flashPickNoComplete : t.act.flashPick}</p>
+        <p className="travel-hint">{flash.completesGroup === false ? t.act.flashPickNoComplete : t.act.flashPick}</p>
         <div className="buttons">
           <button onClick={() => setPick(null)}>{t.act.flashCancel}</button>
         </div>
@@ -302,9 +337,7 @@ function TurnActions({
               {t.act.payFine(money(D.economy.jailFine))}
             </button>
             {self.jailCards.length > 0 && <button onClick={() => act({ type: 'useJailCard' })}>{t.act.useJailCard}</button>}
-            {skillOf(self.character)?.type === 'free_jail_exit' && !self.skillUsed && (
-              <button onClick={() => act({ type: 'useSkill' })}>{skillOf(self.character)!.name}</button>
-            )}
+            {jailbreak && <button onClick={() => act({ type: 'useSkill', skill: 'free_jail_exit' })}>{jailbreak.name}</button>}
           </>
         )}
         {roll ? (
@@ -314,7 +347,7 @@ function TurnActions({
         ) : null}
         {canTravel && (
           <button data-coach="skill" onClick={() => setPick('travel')}>
-            ✈ {sk!.name}
+            ✈ {travel.name}
           </button>
         )}
         {!roll && (
@@ -323,20 +356,22 @@ function TurnActions({
           </button>
         )}
       </div>
-      <TurnSkill state={state} room={room} setPick={setPick} />
+      {skillsOf(self).map((own) => (
+        <TurnSkill key={own.character} own={own} state={state} room={room} setPick={setPick} />
+      ))}
     </>
   );
 }
 
-/** Bóc phốt (choose an opponent) and Tung tin quy hoạch (choose a group) during one's own turn. */
-function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomView; setPick: (mode: PickMode) => void }) {
+/** One of the player's skills during their own turn: the button, and whatever it has to ask (a target, a tile…). */
+function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: PublicState; room: RoomView; setPick: (mode: PickMode) => void }) {
   const self = me(room, state)!;
-  const skill = skillOf(self.character);
+  const { skill } = own;
+  const use = (how: { target?: string; group?: string; propertyId?: string; from?: string } = {}) => act({ type: 'useSkill', skill: skill.type, ...how });
   const [open, setOpen] = useState(false);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
-  if (!skill || !state.config.characters) return null;
-  if (self.skillUsed) {
-    return self.skillCooldown ? <p className="muted skill-cooldown">{t.act.skillCooldown(skill.name, self.skillCooldown)}</p> : null;
+  if (own.used) {
+    return own.cooldown ? <p className="muted skill-cooldown">{t.act.skillCooldown(skill.name, own.cooldown)}</p> : null;
   }
   if (state.pending) return null;
   if (skill.type === 'forced_loan') {
@@ -345,7 +380,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
     const anyone = state.players.some((p) => p.id !== self.id && !p.bankrupt && !teammates(state, self.id, p.id));
     return (
       <div className="skill">
-        <button data-coach="skill" disabled={self.cash < amount || !anyone} onClick={() => act({ type: 'useSkill' })}>
+        <button data-coach="skill" disabled={self.cash < amount || !anyone} onClick={() => use()}>
           {t.act.skills}: {t.act.forcedLoan(money(amount), money(owed))}
         </button>
       </div>
@@ -365,7 +400,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
             {targets.map((id) => {
               const q = state.players.find((x) => x.id === id)!;
               return (
-                <button key={id} onClick={() => (setOpen(false), act({ type: 'useSkill', target: id }))}>
+                <button key={id} onClick={() => (setOpen(false), use({ target: id }))}>
                   {nameOf(room, id)} · {D.board[q.position].name}
                 </button>
               );
@@ -402,7 +437,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
                   key={id}
                   disabled={n >= max}
                   style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
-                  onClick={() => act({ type: 'useSkill', propertyId: id })}
+                  onClick={() => use({ propertyId: id })}
                 >
                   {tileName(id)}
                   {n > 0 && ` · ${t.act.raised(n, max)}`}
@@ -442,7 +477,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
               tileButton(id, () => {
                 setMoveFrom(null);
                 setOpen(false);
-                act({ type: 'useSkill', from: moveFrom, propertyId: id });
+                use({ from: moveFrom, propertyId: id });
               }),
             )}
             <button className="link" onClick={() => setMoveFrom(null)}>
@@ -458,7 +493,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
     const amount = fromFund > 0 ? fromFund : (skill.fallbackAmount as number);
     return (
       <div className="skill">
-        <button data-coach="skill" onClick={() => act({ type: 'useSkill' })}>
+        <button data-coach="skill" onClick={() => use()}>
           {t.act.skills}: {t.act.scholarship(skill.name, money(amount), fromFund > 0)}
         </button>
       </div>
@@ -478,7 +513,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
               <button
                 key={id}
                 style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
-                onClick={() => act({ type: 'useSkill', propertyId: id })}
+                onClick={() => use({ propertyId: id })}
               >
                 {tileName(id)} · {nameOf(room, state.ownables[id].owner)} · {money(buyoutPriceFor(state, self.id, id, D))}
               </button>
@@ -494,7 +529,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
     const why = whyCantRewind(state, self.id, D);
     return (
       <div className="skill">
-        <button data-coach="skill" disabled={!!why} onClick={() => act({ type: 'useSkill' })}>
+        <button data-coach="skill" disabled={!!why} onClick={() => use()}>
           {t.act.skills}: {skill.name}
         </button>
         {why && why !== 'notReady' && <span className="muted"> {t.act.rewindWhy[why]}</span>}
@@ -515,7 +550,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
             {opponents.map((p) => {
               const amount = auditAmount(skill, p.cash);
               return (
-                <button key={p.id} disabled={amount <= 0} onClick={() => act({ type: 'useSkill', target: p.id })}>
+                <button key={p.id} disabled={amount <= 0} onClick={() => use({ target: p.id })}>
                   {nameOf(room, p.id)} · {money(amount)}
                 </button>
               );
@@ -529,7 +564,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
   if (skill.type === 'host_sicbo' || skill.type === 'collect_contribution' || skill.type === 'stream_fundraiser') {
     return (
       <div className="skill">
-        <button data-coach="skill" onClick={() => act({ type: 'useSkill' })}>
+        <button data-coach="skill" onClick={() => use()}>
           {t.act.skills}: {skill.name}
         </button>
       </div>
@@ -560,7 +595,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
                 key={id}
                 style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
                 disabled={skill.type === 'buy_mortgaged' && mortgageOffer(state, self.id, id, true, D).block !== null}
-                onClick={() => act({ type: 'useSkill', propertyId: id })}
+                onClick={() => use({ propertyId: id })}
               >
                 {tileName(id)}
                 {skill.type === 'buy_mortgaged' && ` · ${money(mortgageOffer(state, self.id, id, true, D).price)}`}
@@ -582,7 +617,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
         <div className="buttons">
           <span className="muted">{t.act.chooseTarget}</span>
           {opponents.map((p) => (
-            <button key={p.id} onClick={() => act({ type: 'useSkill', target: p.id })}>
+            <button key={p.id} onClick={() => use({ target: p.id })}>
               {nameOf(room, p.id)}
             </button>
           ))}
@@ -592,7 +627,7 @@ function TurnSkill({ state, room, setPick }: { state: PublicState; room: RoomVie
         <div className="buttons">
           <span className="muted">{t.act.chooseGroup}</span>
           {Object.keys(D.groups).map((g) => (
-            <button key={g} onClick={() => act({ type: 'useSkill', group: g })} style={{ borderColor: D.groups[g].color }}>
+            <button key={g} onClick={() => use({ group: g })} style={{ borderColor: D.groups[g].color }}>
               {groupName(g)}
             </button>
           ))}
@@ -683,15 +718,22 @@ function Auction({ state, room }: { state: PublicState; room: RoomView }) {
   const start = auctionStartBid(D, pend.propertyId);
   const min = pend.highBidder ? pend.highBid + minIncrement : start;
   const [amount, setAmount] = useState(min);
+  const [passed, setPassed] = useState(false);
   const eligible = !!self && pend.eligible.includes(self.id) && !self.bankrupt;
   const value = Math.max(amount, min);
+  // Whoever leads (or whose teammate does: one wallet) has nothing to raise.
+  const leads = pend.highBidder !== null && pend.highBidder === self?.id;
+  const teamLeads = !!self && !!pend.highBidder && teammates(state, self.id, pend.highBidder);
   return (
     <section className="panel decision" data-coach="auction">
       <p>
         <strong>{t.act.auction(tileName(pend.propertyId))}</strong> · {money(D.ownables[pend.propertyId].price)}
       </p>
       <p>{pend.highBidder ? t.act.highBid(money(pend.highBid), nameOf(room, pend.highBidder)) : t.act.noBidFrom(money(start))}</p>
-      {eligible && (
+      {leads && <p className="ok">{t.act.leading}</p>}
+      {teamLeads && <p className="ok">{t.act.teamLeading(nameOf(room, pend.highBidder))}</p>}
+      {eligible && !leads && !teamLeads && passed && <p className="muted">{t.act.passed}</p>}
+      {eligible && !leads && !teamLeads && !passed && (
         <div className="buttons">
           {[0, 40, 90].map((extra) => (
             <button key={extra} disabled={min + extra > self!.cash} onClick={() => act({ type: 'bid', amount: min + extra })}>
@@ -709,8 +751,18 @@ function Auction({ state, room }: { state: PublicState; room: RoomView }) {
           <button className="primary" disabled={value > self!.cash} onClick={() => act({ type: 'bid', amount: value })}>
             {t.act.bid}
           </button>
+          <button
+            onClick={() => {
+              setPassed(true);
+              send('pass');
+            }}
+          >
+            {t.act.pass}
+          </button>
         </div>
       )}
+      {/* Last: the clock is short, so on a phone the buttons must not be below the fold. */}
+      {eligible && <LandAdvice id={pend.propertyId} state={state} room={room} playerId={self!.id} />}
     </section>
   );
 }

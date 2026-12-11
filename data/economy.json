@@ -24,6 +24,11 @@
     "graceTurns": 1,
     "perTurn": 1
   },
+  "landRush": {
+    "fromRound": 25,
+    "everyRounds": 10,
+    "step": 1
+  },
   "monopolyBaseRentMultiplier": 2,
   "buildingLimit": {
     "houses": 48,
@@ -48,7 +53,9 @@
     "floorRate": 0.5,
     "minIncrement": 10,
     "timerSec": 10,
-    "resetSec": 5
+    "resetSec": 5,
+    "settledSec": 1.5,
+    "botStepRate": 0.1
   },
   "roundingRule": "percentages round up unless stated (tax inspection rounds down to tens)"
 }

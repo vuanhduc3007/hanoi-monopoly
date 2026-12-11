@@ -94,7 +94,7 @@ describe('bot policy (GDD 7.4)', () => {
   it('Giải hạn when it saves enough cash (EV10)', () => {
     const g = G.create([null, 'C06']);
     g.draw('p1', 'EV10');
-    expect(botAction(g.s)).toEqual({ type: 'useSkill', player: 'p2' });
+    expect(botAction(g.s)).toEqual({ type: 'useSkill', player: 'p2', skill: 'cancel_event_for_self' });
   });
 
   it('Nghiện Tarot keeps the better card', () => {
@@ -125,6 +125,37 @@ describe('botActionFor / actorOf / publicView', () => {
     expect(botActionFor(g.s, 'p2')).toEqual({ type: 'bid', player: 'p2', amount: 60 });
     g.s.pending.highBid = 60;
     expect(botActionFor(g.s, 'p3')).toBeNull(); // 70 > list price 60
+  });
+
+  it('raises dear land by a share of its price (a dozen 10 tỷ bids keep people waiting), within its means', () => {
+    const { minIncrement, botStepRate } = D.economy.auction;
+    const [id, { price }] = Object.entries(D.ownables).sort((a, b) => b[1].price - a[1].price)[0];
+    const step = Math.floor((price * botStepRate) / minIncrement) * minIncrement;
+    expect(step).toBeGreaterThan(minIncrement);
+    const g = G.create([null, null, null]);
+    const bid = (highBid: number, cash: number) => {
+      g.setCash('p2', cash);
+      g.s.pending = { type: 'auction', propertyId: id, highBid, highBidder: 'p1', eligible: ['p1', 'p2', 'p3'] };
+      const a = botActionFor(g.s, 'p2');
+      if (a) expect(() => new G(structuredClone(g.s), g.d).do(a)).not.toThrow();
+      return a?.type === 'bid' ? a.amount : null;
+    };
+    expect(bid(200, 2000)).toBe(200 + step);
+    expect(bid(price - minIncrement, 2000)).toBe(price); // never above the list price
+    expect(bid(200, 200 + minIncrement + 5)).toBe(200 + minIncrement); // nor above its cash
+    expect(bid(200, 200 + minIncrement - 1)).toBeNull();
+  });
+
+  it('turns down an offer that can no longer go through (it accepted, was refused, and the table waited)', () => {
+    const g = G.create([null, null]).give('p2', ['P03']).give('p1', ['P04', 'P05']);
+    const offer = { cash: 0, properties: ['P04', 'P05'], jailCards: [] };
+    g.do({ type: 'proposeTrade', player: 'p1', to: 'p2', offer, request: { cash: 100, properties: [], jailCards: [] } });
+    expect(botActionFor(g.s, 'p2')).toMatchObject({ type: 'respondTrade', accept: true });
+    g.s.ownables.P04.level = 1; // the sender built there in the meantime
+    const a = botActionFor(g.s, 'p2')!;
+    expect(a).toMatchObject({ type: 'respondTrade', accept: false });
+    g.do(a);
+    expect(g.s.trades).toEqual([]);
   });
 
   it('publicView hides deck order, RNG and seed until the game is over', async () => {

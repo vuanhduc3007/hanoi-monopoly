@@ -4,6 +4,8 @@ import type { Action, GameEvent, PublicState } from '@hanoi-monopoly/engine';
 export interface ClockInfo {
   kind: string;
   deadline: number;
+  /** The server's clock when it sent this (older servers do not say). */
+  now?: number;
   /** Giao dịch open: the clock is stopped at `deadline - now`. */
   paused?: boolean;
   /** Tài sản already added its extra time. */
@@ -13,9 +15,13 @@ export interface ClockInfo {
 export interface SeatView {
   id: string;
   name: string | null;
+  /** A computer player taken in at the lobby: its number at this table (the client names it). */
+  bot?: number | null;
   host: boolean;
   ready: boolean;
   character: string | null;
+  /** Song nhân vật: the second character. */
+  second?: string | null;
   connected: boolean;
   control: 'human' | 'bot';
   botReason: 'disconnect' | 'afk' | 'left' | null;
@@ -31,12 +37,16 @@ export interface RoomSettings {
   characters: boolean;
   scholarshipFund: boolean;
   buildingLimit: boolean;
+  /** Sốt đất: rents rise from a certain round on. */
+  landRush?: boolean;
   maxPlayers: number;
   allowSpectators: boolean;
   /** Number of teams; 0 = no teams. */
   teams: number;
   /** 'pick': choose in reverse turn order; 'random': characters drawn for everyone. */
   draft: 'pick' | 'random';
+  /** Song nhân vật: two characters each (only at tables up to `dualMaxPlayers`). */
+  dual?: boolean;
 }
 
 export interface RoomView {
@@ -46,9 +56,12 @@ export interface RoomView {
   you: string | null;
   seats: SeatView[];
   spectators: number;
-  picking: { order: string[]; current: string; available: string[]; clock: ClockInfo | null } | null;
+  /** `order`: who picks when; everybody comes up twice in Song nhân vật. `index`: the pick being made. */
+  picking: { order: string[]; index?: number; current: string; available: string[]; clock: ClockInfo | null } | null;
   /** Quick mode: when the game ends on time (server clock, ms). */
   quickEndsAt?: number | null;
+  /** The server's clock when it sent this. */
+  now?: number;
 }
 
 export interface GameMsg {
@@ -77,6 +90,10 @@ export interface ChatMsg {
   text?: string;
   emote?: string;
   at: number;
+  /** Added on arrival: a key, the sender's name (they may leave later), this device's time. */
+  id?: number;
+  name?: string;
+  shownAt?: number;
 }
 
 /** An engine action without `player` — the server fills it in. */

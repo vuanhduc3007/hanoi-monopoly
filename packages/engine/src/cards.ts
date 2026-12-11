@@ -3,7 +3,7 @@
  * Every card payment goes through `cardPay` (Idol ×1.5, bank → Quỹ).
  */
 import { blockRewind } from './timeRewind';
-import { cardPayMultiplier, eventCancelCandidate, eventPercent, onDrawCard, useUpSkill } from './characters';
+import { cardPayMultiplier, eventCancelCandidate, eventPercent, onDrawCard, ownAmount, useUpSkill } from './characters';
 import {
   activePlayers,
   countBuildings,
@@ -19,6 +19,7 @@ import {
 import { addActiveEffect, isImmune } from './effects';
 import { cardPay, gain } from './money';
 import { rollDie } from './rng';
+import { charactersOf } from './roles';
 import type { DeckName, Effect, PlayerId, PlayerState, Task } from './types';
 
 const DECK_OF_REF: Record<string, DeckName> = { CH: 'chance', CD: 'community', EV: 'event' };
@@ -95,7 +96,7 @@ export function resolveEventCancel(c: Ctx, used: boolean): void {
   const exempt: PlayerId[] = [];
   if (used) {
     const tarot = getPlayer(c, pend.player);
-    useUpSkill(c, tarot);
+    useUpSkill(c, tarot, 'cancel_event_for_self');
     exempt.push(tarot.id);
     emit(c, 'skillUsed', { player: tarot.id, skill: 'cancel_event_for_self', cardId: pend.cardId });
   }
@@ -142,7 +143,7 @@ function ownerOf(c: Ctx, id: string): PlayerState | null {
 /** The active player playing `character`, if characters are on and someone has it. */
 function characterAtTable(a: EffectArgs, character: string): PlayerState | undefined {
   if (!a.c.s.config.characters) return undefined;
-  return playersFrom(a.c, a.drawer.id).find((p) => p.character === character);
+  return playersFrom(a.c, a.drawer.id).find((p) => charactersOf(p).includes(character));
 }
 
 function fallback(a: EffectArgs): void {
@@ -310,13 +311,8 @@ const handlers: Record<string, Handler> = {
     emit(c, 'fundDeposit', { amount: effect.amount, reason: 'bank' });
   },
   all_pay_character: (a) => {
-    const target = a.c.s.config.characters
-      ? playersFrom(a.c, a.drawer.id).find((p) => p.character === a.effect.character)
-      : undefined;
-    if (!target) {
-      pushFront(a.c, { t: 'effect', player: a.drawer.id, cardId: a.cardId, effect: a.effect.fallback, exempt: a.exempt });
-      return;
-    }
+    const target = characterAtTable(a, a.effect.character);
+    if (!target) return fallback(a);
     const tasks = affected(a)
       .filter((p) => p.id !== target.id && !teammates(a.c, p.id, target.id))
       .map((p) => cardPay(a.c, p, { kind: 'player', id: target.id }, a.effect.amount, a.cardId));
@@ -324,11 +320,7 @@ const handlers: Record<string, Handler> = {
   },
   all_pay: (a) => {
     const to = a.effect.to === 'fund' ? { kind: 'fund' as const } : { kind: 'bank' as const };
-    const tasks = affected(a).map((p) => {
-      const override = a.c.s.config.characters && p.character ? a.effect.overrides?.[p.character] : undefined;
-      return cardPay(a.c, p, to, override ?? a.effect.amount, a.cardId);
-    });
-    pushFront(a.c, ...tasks);
+    pushFront(a.c, ...affected(a).map((p) => cardPay(a.c, p, to, ownAmount(a.c, p, a.effect) ?? a.effect.amount, a.cardId)));
   },
   drawer_gain: (a) => {
     if (!a.exempt.includes(a.drawer.id)) gain(a.c, a.drawer, a.effect.amount, a.cardId);

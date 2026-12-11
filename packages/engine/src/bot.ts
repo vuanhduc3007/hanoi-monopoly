@@ -10,9 +10,18 @@
  * - Rejects trades unless they complete one of its colour groups.
  */
 import { auctionStartBid } from './movement';
-import { proposeBlock } from './assets';
 import { rewindBlock } from './timeRewind';
-import { buildBlock, buildError, mortgageBuyBlock, mortgageSplit, moveHouseBlock, partialFreeBuild, unmortgageCost } from './assets';
+import {
+  buildBlock,
+  buildError,
+  mortgageBuyBlock,
+  mortgageSplit,
+  moveHouseBlock,
+  partialFreeBuild,
+  proposeBlock,
+  tradePossible,
+  unmortgageCost,
+} from './assets';
 import {
   adjustRule,
   buildCostFor,
@@ -22,10 +31,7 @@ import {
   postRollOptions,
   purchasePrice,
   salaryFor,
-  skillAvailable,
-  skillOf,
   taxAmount,
-  trait,
 } from './characters';
 import {
   activePlayers,
@@ -39,13 +45,15 @@ import {
   ownedBy,
   ownedBySide,
   ownsFullGroup,
+  teammates,
 } from './ctx';
 import { dataFor, type GameData } from './data';
 import { applyActionInPlace, buyoutBlock, buyoutPrice, portalTargets } from './engine';
 import { loanOffer } from './loans';
 import { quoteRent } from './rent';
+import { rolesOf, skillAvailable, trait } from './roles';
 import { gambleRule, gambleWorst, sicboStake } from './sicbo';
-import type { Action, GameState, PlayerState, Trade } from './types';
+import type { Action, Effect, GameState, PlayerState, Trade } from './types';
 
 export interface BotOptions {
   /** Cash to keep after buying at list price. */
@@ -82,6 +90,8 @@ export const BOT_DEFAULTS: BotOptions = {
   eventCancelFrom: 60,
   adjustMinGain: 25,
 };
+
+type SkillUse = Extract<Action, { type: 'useSkill' }>;
 
 const clone = (s: GameState): GameState => JSON.parse(JSON.stringify(s));
 
@@ -138,10 +148,15 @@ export function botActionFor(
   const pend = s.pending;
   if (pend?.type === 'auction') {
     if (!pend.eligible.includes(playerId) || pend.highBidder === playerId) return null;
-    const { minIncrement } = d.economy.auction;
+    if (pend.highBidder && teammates(c, pend.highBidder, playerId)) return null;
+    const { minIncrement, botStepRate } = d.economy.auction;
+    const { price } = d.ownables[pend.propertyId];
     const minBid = pend.highBidder ? pend.highBid + minIncrement : auctionStartBid(d, pend.propertyId);
-    const value = Math.min(d.ownables[pend.propertyId].price, me.cash);
-    return value >= minBid ? { type: 'bid', player: playerId, amount: minBid } : null;
+    const value = Math.min(price, me.cash);
+    if (value < minBid) return null;
+    // In steps worth the wait: 10 tỷ at a time, computers took a dozen bids to agree on a price.
+    const target = pend.highBidder ? Math.min(value, pend.highBid + price * botStepRate) : minBid;
+    return { type: 'bid', player: playerId, amount: Math.max(minBid, Math.floor(target / minIncrement) * minIncrement) };
   }
   if (pend?.type === 'sicboBet') {
     return pend.waiting.includes(playerId) ? { type: 'placeBet', player: playerId, pick: botPick(s, playerId) } : null;
@@ -169,7 +184,7 @@ export function botActionFor(
         return { type: 'revealCard', player: playerId };
       case 'payRent': {
         const worth = pend.discount && (pend.task.amount >= o.rentDiscountFrom || pend.task.amount > me.cash);
-        return { type: worth ? 'useSkill' : 'payRent', player: playerId };
+        return worth ? { type: 'useSkill', player: playerId, skill: 'rent_discount' } : { type: 'payRent', player: playerId };
       }
       case 'eventCancel':
         return eventCancelAction(c, playerId, pend.cardId, o);
@@ -190,7 +205,7 @@ export function botActionFor(
 
 function beforeRoll(c: Ctx, p: PlayerState): Action {
   if (p.inJail) {
-    if (skillAvailable(c, p, 'free_jail_exit')) return { type: 'useSkill', player: p.id };
+    if (skillAvailable(c, p, 'free_jail_exit')) return { type: 'useSkill', player: p.id, skill: 'free_jail_exit' };
     if (p.jailCards.length > 0) return { type: 'useJailCard', player: p.id };
     const unowned = Object.values(c.s.ownables).filter((x) => !x.owner).length;
     if (unowned >= 10 && p.cash >= c.d.economy.jailFine + 300) return { type: 'payJailFine', player: p.id };
@@ -209,72 +224,81 @@ function botPick(s: GameState, playerId: string): 'tai' | 'xiu' {
   return (s.turn.number + seat + s.nextUid) % 2 === 0 ? 'tai' : 'xiu';
 }
 
-/** Bóc phốt / Tung tin quy hoạch / Mở sòng / Họp tổ / Bắt đáy at the start of the turn when worth it. */
+/** The first of the bot's skills that is ready and worth using at the start of the turn. */
 function turnStartSkill(c: Ctx, p: PlayerState): Action | null {
-  const sk = skillOf(c, p);
-  if (sk && skillAvailable(c, p, sk.type)) {
-    const opponents = opponentsOf(c, p);
-    if (sk.type === 'collect_contribution' && opponents.length > 0) return { type: 'useSkill', player: p.id };
-    if (sk.type === 'host_sicbo' && opponents.length > 0 && p.cash >= sicboStake(sk, opponents.length) * opponents.length) {
-      return { type: 'useSkill', player: p.id };
-    }
-    if (sk.type === 'buy_mortgaged') {
-      const pick = bestMortgagedBuy(c, p, 300, { priceRate: sk.priceRate as number });
-      if (pick) return { type: 'useSkill', player: p.id, propertyId: pick };
-    }
-    if (sk.type === 'travel') {
-      const to = bestTravel(c, p);
-      if (to !== null) return { type: 'useSkill', player: p.id, position: to };
-    }
-    if (sk.type === 'flash_sale') {
-      const pick = bestUnowned(c, p, (id) => flashSalePrice(c, sk, id), undefined, sk.completesGroup === false);
-      if (pick) return { type: 'useSkill', player: p.id, propertyId: c.d.board[pick.pos].ref };
-    }
-    if (sk.type === 'raise_rent') {
-      const pick = bestRaise(c, p, sk.maxPerTile as number);
-      if (pick) return { type: 'useSkill', player: p.id, propertyId: pick };
-    }
-    if (sk.type === 'forced_loan' && opponents.length > 0 && p.cash - (sk.amount as number) >= 300) {
-      return { type: 'useSkill', player: p.id };
-    }
-    // Mở cổng gives up the roll (and its trip round the board): only for a clearly better tile.
-    if (sk.type === 'scholarship') return { type: 'useSkill', player: p.id };
-    // Lên sóng gây quỹ: a round of everyone's taxes and fines — on whenever it is ready.
-    if (sk.type === 'stream_fundraiser' && opponents.length > 0) return { type: 'useSkill', player: p.id };
-    // Truy thu: the richest opponent, when it is worth a turn.
-    if (sk.type === 'tax_audit') {
-      const best = opponents.map((q) => ({ q, amount: auditAmount(sk, q.cash) })).sort((a, b) => b.amount - a.amount)[0];
-      if (best && best.amount >= 40) return { type: 'useSkill', player: p.id, target: best.q.id };
-    }
-    if (sk.type === 'buyout') {
-      const pick = bestBuyout(c, p, (id) => buyoutPrice(c, sk, id));
-      if (pick) return { type: 'useSkill', player: p.id, propertyId: pick };
-    }
-    if (sk.type === 'portal') {
-      const pick = bestPortal(c, p);
-      if (pick && pick.value >= rollWorth(c, p) + 60) return { type: 'useSkill', player: p.id, target: pick.target };
-    }
-  }
-  if (skillAvailable(c, p, 'block_rent')) {
-    let best: { id: string; levels: number } | null = null;
-    for (const opp of opponentsOf(c, p)) {
-      const levels = ownedBy(c, opp.id).reduce((a, id) => a + c.s.ownables[id].level, 0);
-      if (levels >= 6 && (!best || levels > best.levels)) best = { id: opp.id, levels };
-    }
-    if (best) return { type: 'useSkill', player: p.id, target: best.id };
-  }
-  if (skillAvailable(c, p, 'rent_multiplier')) {
-    let best: { group: string; rent: number } | null = null;
-    for (const [group, g] of Object.entries(c.d.groups)) {
-      if (!ownsFullGroup(c, p.id, group)) continue;
-      const levels = g.properties.map((id) => c.s.ownables[id].level);
-      if (Math.min(...levels) < 2) continue;
-      const rent = g.properties.reduce((a, id) => a + rentAtLevel(c, id), 0);
-      if (!best || rent > best.rent) best = { group, rent };
-    }
-    if (best) return { type: 'useSkill', player: p.id, group: best.group };
+  for (const { def, slot } of rolesOf(c, p)) {
+    const use = slot.skillUsed ? null : startWith(c, p, def.skill);
+    if (use) return { type: 'useSkill', player: p.id, skill: def.skill.type, ...use };
   }
   return null;
+}
+
+/** How to use this skill before rolling (target, tile…), or null when it is not worth it now. */
+function startWith(c: Ctx, p: PlayerState, sk: Effect): Pick<SkillUse, 'target' | 'group' | 'propertyId' | 'position'> | null {
+  const opponents = opponentsOf(c, p);
+  switch (sk.type) {
+    case 'collect_contribution':
+    // Lên sóng gây quỹ: a round of everyone's taxes and fines — on whenever it is ready.
+    case 'stream_fundraiser':
+      return opponents.length > 0 ? {} : null;
+    case 'scholarship':
+      return {};
+    case 'host_sicbo':
+      return opponents.length > 0 && p.cash >= sicboStake(sk, opponents.length) * opponents.length ? {} : null;
+    case 'forced_loan':
+      return opponents.length > 0 && p.cash - (sk.amount as number) >= 300 ? {} : null;
+    case 'buy_mortgaged': {
+      const pick = bestMortgagedBuy(c, p, 300, { priceRate: sk.priceRate as number });
+      return pick ? { propertyId: pick } : null;
+    }
+    case 'travel': {
+      const to = bestTravel(c, p);
+      return to === null ? null : { position: to };
+    }
+    case 'flash_sale': {
+      const pick = bestUnowned(c, p, (id) => flashSalePrice(c, sk, id), undefined, sk.completesGroup === false);
+      return pick ? { propertyId: c.d.board[pick.pos].ref } : null;
+    }
+    case 'raise_rent': {
+      const pick = bestRaise(c, p, sk.maxPerTile as number);
+      return pick ? { propertyId: pick } : null;
+    }
+    case 'buyout': {
+      const pick = bestBuyout(c, p, (id) => buyoutPrice(c, sk, id));
+      return pick ? { propertyId: pick } : null;
+    }
+    case 'tax_audit': {
+      // Truy thu: the richest opponent, when it is worth a turn.
+      const best = opponents.map((q) => ({ q, amount: auditAmount(sk, q.cash) })).sort((a, b) => b.amount - a.amount)[0];
+      return best && best.amount >= 40 ? { target: best.q.id } : null;
+    }
+    case 'portal': {
+      // Mở cổng gives up the roll (and its trip round the board): only for a clearly better tile.
+      const pick = bestPortal(c, p);
+      return pick && pick.value >= rollWorth(c, p) + 60 ? { target: pick.target } : null;
+    }
+    case 'block_rent': {
+      let best: { id: string; levels: number } | null = null;
+      for (const opp of opponents) {
+        const levels = ownedBy(c, opp.id).reduce((a, id) => a + c.s.ownables[id].level, 0);
+        if (levels >= 6 && (!best || levels > best.levels)) best = { id: opp.id, levels };
+      }
+      return best && { target: best.id };
+    }
+    case 'rent_multiplier': {
+      let best: { group: string; rent: number } | null = null;
+      for (const [group, g] of Object.entries(c.d.groups)) {
+        if (!ownsFullGroup(c, p.id, group)) continue;
+        const levels = g.properties.map((id) => c.s.ownables[id].level);
+        if (Math.min(...levels) < 2) continue;
+        const rent = g.properties.reduce((a, id) => a + rentAtLevel(c, id), 0);
+        if (!best || rent > best.rent) best = { group, rent };
+      }
+      return best && { group: best.group };
+    }
+    default:
+      return null;
+  }
 }
 
 /**
@@ -440,12 +464,12 @@ function rentAtLevel(c: Ctx, id: string): number {
 function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
   // Nghịch chuyển quang âm: undo a turn that cost a lot (a big rent, a tax) and roll again.
   if (p.turnStart && rewindBlock(c, p) === null && p.turnStart.cash - p.cash >= REWIND_LOSS) {
-    return { type: 'useSkill', player: p.id };
+    return { type: 'useSkill', player: p.id, skill: 'rewind' };
   }
   // Mở cổng after the roll: a free second landing, worth it for a clearly good swap.
   if (skillAvailable(c, p, 'portal') && !p.inJail) {
     const pick = bestPortal(c, p);
-    if (pick && pick.value >= 120) return { type: 'useSkill', player: p.id, target: pick.target };
+    if (pick && pick.value >= 120) return { type: 'useSkill', player: p.id, skill: 'portal', target: pick.target };
   }
   // Unmortgage what opponents could buy after this turn first, then what completes a group,
   // then the cheapest.
@@ -479,13 +503,13 @@ function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
   // Thầy phong thủy: move a house where it earns more.
   if (skillAvailable(c, p, 'move_house')) {
     const mv = bestHouseMove(c, p, 30);
-    if (mv) return { type: 'useSkill', player: p.id, from: mv.from, propertyId: mv.to };
+    if (mv) return { type: 'useSkill', player: p.id, skill: 'move_house', from: mv.from, propertyId: mv.to };
   }
   // Thợ xây: the free house goes on the priciest tile that may take one.
   if (skillAvailable(c, p, 'free_build')) {
     for (const id of candidates) {
       if (c.s.ownables[id].level < o.maxHouses && buildBlock(c, p, id, 0, partialFreeBuild(c, p)) === null) {
-        return { type: 'useSkill', player: p.id, propertyId: id };
+        return { type: 'useSkill', player: p.id, skill: 'free_build', propertyId: id };
       }
     }
   }
@@ -564,7 +588,7 @@ function postRollAction(c: Ctx, p: PlayerState, dice: number[], context: 'normal
   const n = c.d.board.length;
   if (context === 'jail' && !doubles && p.jailTurns + 1 < jailMaxTurns(c)) {
     return skillAvailable(c, p, 'reroll') && p.cash < 200
-      ? { type: 'useSkill', player: p.id }
+      ? { type: 'useSkill', player: p.id, skill: 'reroll' }
       : { type: 'confirmRoll', player: p.id };
   }
   const rule = adjustRule(c, p);
@@ -576,7 +600,7 @@ function postRollAction(c: Ctx, p: PlayerState, dice: number[], context: 'normal
     const value = landingValue(c, p, (p.position + sum + delta + n) % n, sum) - rule!.cost;
     if (value - stay >= o.adjustMinGain && value > best.value) best = { delta, value };
   }
-  if (best.value <= -200 && skillAvailable(c, p, 'reroll')) return { type: 'useSkill', player: p.id };
+  if (best.value <= -200 && skillAvailable(c, p, 'reroll')) return { type: 'useSkill', player: p.id, skill: 'reroll' };
   if (best.delta !== 0) return { type: 'adjustStep', player: p.id, delta: best.delta };
   return { type: 'confirmRoll', player: p.id };
 }
@@ -603,6 +627,7 @@ function chooseCardAction(c: Ctx, playerId: string, options: string[]): Action {
 function eventCancelAction(c: Ctx, playerId: string, cardId: string, o: BotOptions): Action {
   const p = getPlayer(c, playerId);
   const card = c.d.cards[cardId];
+  const useIt: Action = { type: 'useSkill', player: playerId, skill: 'cancel_event_for_self' };
   let saved: number;
   if (card.kind === 'duration') {
     // Only the build freeze clearly hurts a bot that is about to build.
@@ -612,12 +637,12 @@ function eventCancelAction(c: Ctx, playerId: string, cardId: string, o: BotOptio
     saved = card.effect.type === 'build_freeze' && canBuild ? o.eventCancelFrom : 0;
   } else {
     const use = clone(c.s);
-    applyActionInPlace(use, { type: 'useSkill', player: playerId }, c.d);
+    applyActionInPlace(use, useIt, c.d);
     const decline = clone(c.s);
     applyActionInPlace(decline, { type: 'declineSkill', player: playerId }, c.d);
     saved = outcomeValue(use, playerId) - outcomeValue(decline, playerId);
   }
-  return { type: saved >= o.eventCancelFrom ? 'useSkill' : 'declineSkill', player: playerId };
+  return saved >= o.eventCancelFrom ? useIt : { type: 'declineSkill', player: playerId };
 }
 
 // ---------------------------------------------------------------- trades
@@ -714,8 +739,8 @@ type PublicLikeTrade = Pick<GameState, 'players' | 'ownables' | 'config' | 'stat
  */
 export function botAcceptsTrade(s: GameState, playerId: string, trade: Trade, data?: GameData): boolean {
   const d = data ?? dataFor(s.config.board);
-  if (trade.to !== playerId) return false;
   const c: Ctx = { s, ev: [], d };
+  if (trade.to !== playerId || !tradePossible(c, trade)) return false;
   const side = Object.keys(c.s.ownables).filter((id) => ownedBySide(c, id, playerId));
   const after = new Set([...side.filter((id) => !trade.request.properties.includes(id)), ...trade.offer.properties]);
   return Object.entries(d.groups).some(

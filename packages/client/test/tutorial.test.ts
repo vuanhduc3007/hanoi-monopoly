@@ -31,8 +31,8 @@ describe('tutorial tips', () => {
       const text = t.tutorial.tips[x.id];
       expect(text, x.id).toBeTypeOf('function');
       // Fill every parameter a tip may use with something printable.
-      const sample = { tile: 'P01', group: Object.keys(D.groups)[0], character: 'C01', owner: 'A', from: 'B', host: 'C' };
-      const out = text({ fine: 50, turns: 3, rate: 50, interest: 10, hotelAt: 4, cash: 5, ...(x.when(c) ?? {}), ...sample, price: 60, amount: 10, cost: 50 });
+      const sample = { tile: 'P01', group: Object.keys(D.groups)[0], characters: 'C01,C04', owner: 'A', from: 'B', host: 'C' };
+      const out = text({ fine: 50, turns: 3, round: 25, factor: 2, every: 10, rate: 50, interest: 10, hotelAt: 4, cash: 5, ...(x.when(c) ?? {}), ...sample, price: 60, amount: 10, cost: 50 });
       expect(out.title.length, x.id).toBeGreaterThan(0);
       expect(out.body.join(' '), x.id).not.toMatch(/undefined|NaN/);
     }
@@ -44,6 +44,15 @@ describe('tutorial tips', () => {
     expect(tip(ctx(s))).toBe('welcome');
     expect(tip(ctx(s), ['welcome'])).toBe('roll');
     expect(tip(ctx(s, 'u2'), ['welcome'])).toBe('waiting');
+  });
+
+  it('the welcome names the salary this player really gets: characters and bigger boards change it', () => {
+    const welcome = (character: string | null, board: 'standard' | 'extended') => {
+      const { state } = createGame({ players: [{ id: 'u1', character }, { id: 'u2' }], seed: 3, config: { board } });
+      return nextTip(ctx(state), 'game', new Set())!.params as { salary: number };
+    };
+    expect(welcome(null, 'standard').salary).toBe(D.economy.goSalary);
+    expect(welcome('C01', 'standard').salary).toBeGreaterThan(D.economy.goSalary);
   });
 
   it('a buy decision comes before everything else and says whether you can afford it', () => {

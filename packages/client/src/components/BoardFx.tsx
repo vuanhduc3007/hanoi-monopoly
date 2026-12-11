@@ -13,7 +13,7 @@ import { act } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { play } from '../sound/sound';
 import { store, useAnimSettled, useStore, type MoneyChange } from '../store';
-import { DICE_MS } from '../three/path';
+import { DICE_MS, movementRoll } from '../three/path';
 
 // ---------------------------------------------------------------- cards
 
@@ -21,6 +21,7 @@ const FACE_UP_MS = 3600;
 
 export function CardDraw({ state, room }: { state: PublicState; room: RoomView }) {
   const settled = useAnimSettled();
+  const game = useStore((s) => s.game);
   const lastCard = useStore((s) => s.lastCard);
   const [flipping, setFlipping] = useState(false);
   const [shownAt, setShownAt] = useState(0);
@@ -35,6 +36,11 @@ export function CardDraw({ state, room }: { state: PublicState; room: RoomView }
     const id = setTimeout(() => setNow(Date.now()), FACE_UP_MS + 50);
     return () => clearTimeout(id);
   }, [lastCard?.at]);
+  // The next throw needs the middle of the board.
+  useEffect(() => {
+    const events = game?.events ?? [];
+    if (movementRoll(events) && !events.some((e) => e.type === 'cardDrawn')) setShownAt(0);
+  }, [game]);
 
   if (pend?.type === 'revealCard') {
     if (!settled) return null;
@@ -108,6 +114,32 @@ export function ArrestBanner({ room }: { room: RoomView }) {
       <div className="arrest-lights" aria-hidden />
       <strong>{t.arrest.title}</strong>
       <span>{t.arrest.body(nameOf(room, visible.player))}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Sốt đất
+
+const LAND_RUSH_MS = 4000;
+
+/** Rents have just gone up: said once, in big type. */
+export function LandRushBanner() {
+  const game = useStore((s) => s.game);
+  const [shown, setShown] = useState<{ factor: number; at: number } | null>(null);
+  useEffect(() => {
+    const e = game?.events.find((x) => x.type === 'landRush');
+    if (e) setShown({ factor: e.factor as number, at: Date.now() });
+  }, [game]);
+  useEffect(() => {
+    if (!shown) return;
+    const hide = setTimeout(() => setShown(null), LAND_RUSH_MS);
+    return () => clearTimeout(hide);
+  }, [shown?.at]);
+  if (!shown) return null;
+  return (
+    <div className="arrest land-rush" role="status" key={shown.at}>
+      <strong>{t.landRush.title(shown.factor)}</strong>
+      <span>{t.landRush.body}</span>
     </div>
   );
 }
@@ -299,16 +331,16 @@ export function SicboResult({ room }: { room: RoomView }) {
 /** "Lan tung 3 + 4 = 7" in big type once the dice have landed (no misreading the 3D dice). */
 export function DiceResult({ room }: { room: RoomView }) {
   const game = useStore((s) => s.game);
-  const board3d = useStore((s) => s.board3d);
   const [shown, setShown] = useState<{ player: string; dice: number[]; at: number } | null>(null);
+  const landing = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => {
-    const roll = [...(game?.events ?? [])]
-      .reverse()
-      .find((e) => e.type === 'diceRolled' && ['normal', 'jail', 'reroll'].includes(String(e.purpose)));
-    if (!roll) return;
-    const show = setTimeout(() => setShown({ player: roll.player as string, dice: roll.dice as number[], at: Date.now() }), board3d ? DICE_MS : 0);
-    return () => clearTimeout(show);
-  }, [game, board3d]);
+    const roll = movementRoll(game?.events ?? []);
+    if (!roll) return; // not a throw: the dice still in the air land all the same
+    clearTimeout(landing.current);
+    const show = () => setShown({ player: roll.player as string, dice: roll.dice as number[], at: Date.now() });
+    landing.current = setTimeout(show, store.get().board3d ? DICE_MS : 0);
+  }, [game]);
+  useEffect(() => () => clearTimeout(landing.current), []);
   useEffect(() => {
     if (!shown) return;
     const hide = setTimeout(() => setShown(null), RESULT_MS);

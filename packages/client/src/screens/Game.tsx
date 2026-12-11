@@ -1,18 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActiveEffects } from '../components/ActiveEffects';
 import { Assets } from '../components/Assets';
 import { Characters } from '../components/Characters';
 import { Coach, TutorialButton } from '../components/Coach';
 import { Board } from '../components/Board';
 import { Decision, type PickMode } from '../components/Decision';
-import { Chat, Clock, Log, PlayerList } from '../components/Side';
+import { Bubbles, EmotePicker } from '../components/Emotes';
+import { MoneyStrip } from '../components/MoneyStrip';
+import { Chat, Clock, Log, PlayerList, Ticker } from '../components/Side';
 import { TileDetail } from '../components/TileDetail';
 import { Trade, type TradeDraft } from '../components/Trade';
+import { ConfirmButton } from '../components/Confirm';
+import { useCopyInvitation } from '../components/Invite';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n/vi';
 import { D } from '../lib/gameData';
 import { whyCantFlashSale, type PublicState } from '@hanoi-monopoly/engine';
+import { keepInSight } from '../lib/inSight';
 import { isMyTurn, me, nameOf, offersFor, teammates } from '../lib/selectors';
-import { act, copyText, inviteLink, leaveRoom, send } from '../net/connection';
+import { act, leaveRoom, send } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { useStore } from '../store';
 import { GameOver } from './GameOver';
@@ -33,19 +39,11 @@ function ViewToggle() {
   );
 }
 
-/** Room code for coming back later; a click copies the invite link. */
+/** Room code for coming back later; a click copies the invitation. */
 function RoomCode({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopyInvitation(code);
   return (
-    <button
-      className="room-code"
-      title={t.lobby.copyLink}
-      onClick={() => {
-        void copyText(inviteLink(code));
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-    >
+    <button className="room-code" title={t.lobby.copyLink} onClick={copy}>
       {copied ? t.lobby.copied : (
         <>
           <span className="room-code-label">{t.board.roomCode} </span>
@@ -83,6 +81,30 @@ function TeamSurrenderVote({ state, room, selfId }: { state: PublicState; room: 
         <button onClick={() => act({ type: 'teamSurrender', agree: false })}>{mine ? t.surrender.withdraw : t.surrender.decline}</button>
       </div>
     </div>
+  );
+}
+
+/** Rời phòng: asks first while there is a game to lose. */
+function LeaveButton({ room, playing }: { room: RoomView; playing: boolean }) {
+  const leave = () => void leaveRoom();
+  if (!playing) {
+    return (
+      <button className="link" onClick={leave}>
+        {t.lobby.leave}
+      </button>
+    );
+  }
+  const others = room.seats.some((x) => x.id !== room.you && !x.bot && x.botReason !== 'left');
+  return (
+    <ConfirmButton
+      className="link"
+      label={t.lobby.leave}
+      title={t.leave.title}
+      body={[others ? t.leave.body(room.code) : t.leave.bodyAlone]}
+      yes={t.leave.confirm}
+      no={t.leave.stay}
+      onYes={leave}
+    />
   );
 }
 
@@ -141,11 +163,23 @@ function SurrenderButton({ state, selfId }: { state: PublicState; selfId: string
   );
 }
 
+/** What the game asks, with the tip about it: scrolled into view on small screens. */
+function Asking({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => keepInSight(box.current!), []);
+  return (
+    <div className="asking" ref={box}>
+      {children}
+    </div>
+  );
+}
+
 /** S4 layout: board on the left, panels on the right (drawer on mobile). */
 export function Game({ room }: { room: RoomView }) {
   const game = useStore((s) => s.game);
   const clock = useStore((s) => s.clock);
   const over = useStore((s) => s.gameOver);
+  const offline = useStore((s) => s.conn === 'reconnecting');
   const [tile, setTile] = useState<number | null>(null);
   const [pick, setPick] = useState<PickMode>(null);
   const [panel, setPanel] = useState<'assets' | 'trade' | null>(null);
@@ -186,12 +220,12 @@ export function Game({ room }: { room: RoomView }) {
     if (pick === 'travel') {
       if (pos === self!.position) return;
       setPick(null);
-      return act({ type: 'useSkill', position: pos });
+      return act({ type: 'useSkill', skill: 'travel', position: pos });
     }
     const ref = D.board[pos].ref;
     if (!ref || whyCantFlashSale(state, self!.id, ref, D) !== null) return setTile(pos);
     setPick(null);
-    act({ type: 'useSkill', propertyId: ref });
+    act({ type: 'useSkill', skill: 'flash_sale', propertyId: ref });
   };
   return (
     <main className="game">
@@ -211,8 +245,11 @@ export function Game({ room }: { room: RoomView }) {
             +
           </button>
         </div>
+        <EmotePicker />
+        <Bubbles room={room} />
       </div>
-      <aside className="side">
+      <aside className={`side${offline ? ' offline' : ''}`}>
+        <MoneyStrip state={state} room={room} />
         <div className="side-top">
           <div className="side-status">
             <RoomCode code={room.code} />
@@ -222,9 +259,7 @@ export function Game({ room }: { room: RoomView }) {
             <TutorialButton />
             <MuteButton />
             {playing && state.status === 'playing' && <SurrenderButton state={state} selfId={self!.id} />}
-            <button className="link" onClick={() => void leaveRoom()}>
-              {t.lobby.leave}
-            </button>
+            <LeaveButton room={room} playing={playing && state.status === 'playing'} />
           </div>
           {/* Fixed three-column row: the buttons never move, whatever the clock says. */}
           <div className="side-actions" data-coach="actions">
@@ -240,23 +275,32 @@ export function Game({ room }: { room: RoomView }) {
             </button>
           </div>
         </div>
-        {playing && <TeamSurrenderVote state={state} room={room} selfId={self!.id} />}
-        {playing && <Coach state={state} room={room} scope="game" />}
-        <Decision
-          state={state}
-          room={room}
-          openAssets={() => setPanel('assets')}
-          openTrade={() => setPanel('trade')}
-          pick={picking ? pick : null}
-          setPick={setPick}
-        />
+        <Asking>
+          {playing && <TeamSurrenderVote state={state} room={room} selfId={self!.id} />}
+          {playing && <Coach state={state} room={room} scope="game" />}
+          <Decision
+            state={state}
+            room={room}
+            openAssets={() => setPanel('assets')}
+            openTrade={() => setPanel('trade')}
+            pick={picking ? pick : null}
+            setPick={setPick}
+          />
+        </Asking>
+        {state.activeEffects.length > 0 && (
+          <div className="effects-strip">
+            <span className="label">{t.board.active}</span>
+            <ActiveEffects state={state} room={room} />
+          </div>
+        )}
+        {!drawer && <Ticker state={state} room={room} onOpen={() => setDrawer(true)} />}
         <button className="drawer-toggle" onClick={() => setDrawer(!drawer)} aria-expanded={drawer}>
           {drawer ? t.mobile.less : t.mobile.more}
         </button>
         <div className={`drawer${drawer ? ' open' : ''}`}>
           <PlayerList state={state} room={room} />
-          <Log state={state} room={room} />
-          <Chat room={room} />
+          <Log state={state} room={room} shown={drawer} />
+          <Chat room={room} shown={drawer} />
         </div>
       </aside>
       {tile !== null && (

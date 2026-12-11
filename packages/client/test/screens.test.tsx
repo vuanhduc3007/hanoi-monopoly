@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { applyAction, createGame, defaultData, publicView, type GameState } from '@hanoi-monopoly/engine';
+import { applyAction, createGame, defaultData, publicView, salaryOf, taxOf, type GameState } from '@hanoi-monopoly/engine';
 import { App } from '../src/App';
-import { money, t } from '../src/i18n/vi';
+import { charName, money, t } from '../src/i18n/vi';
 import { D } from '../src/lib/gameData';
 import type { RoomView } from '../src/net/protocol';
 import { receiveGame, store } from '../src/store';
@@ -12,6 +12,10 @@ vi.mock('../src/net/connection', () => ({
   send: (type: string, payload: unknown) => sent.push({ type, payload }),
   act: (action: unknown) => sent.push({ type: 'action', payload: { action } }),
   reconnect: async () => false,
+  retryNow: () => undefined,
+  wakeServer: () => undefined,
+  invitedRoom: () => '',
+  leftRoom: () => '',
   leaveRoom: async () => undefined,
   createRoom: async () => undefined,
   joinRoom: async () => undefined,
@@ -79,12 +83,47 @@ describe('screens', () => {
     expect(sent).toContainEqual({ type: 'start', payload: undefined });
   });
 
-  it('S3 pick: one card per character', () => {
-    store.set({
-      room: { ...seats(2), phase: 'picking', picking: { order: ['u2', 'u1'], current: 'u1', available: ['C01', 'C02'], clock: null } },
-    });
+  it('S3 pick: every character at a glance, each with a line of its own; one is read and picked', () => {
+    const r = seats(2);
+    r.seats[1].character = 'C03';
+    store.set({ room: { ...r, phase: 'picking', picking: { order: ['u2', 'u1'], current: 'u1', available: ['C01', 'C02'], clock: null } } });
     render(<App />);
-    expect(screen.getAllByText(t.pick.choose)).toHaveLength(Object.keys(defaultData.characters).length);
+    const cards = document.querySelectorAll('.pick-card');
+    const ids = Object.keys(defaultData.characters);
+    expect(cards).toHaveLength(ids.length);
+    for (const id of ids) expect(t.pick.taglines[id], id).toBeTruthy();
+    expect(new Set(ids.map((id) => t.pick.taglines[id])).size).toBe(ids.length);
+    fireEvent.click(screen.getByText(charName('C02')));
+    fireEvent.click(screen.getByText(t.pick.choose(charName('C02'))));
+    expect(sent).toContainEqual({ type: 'pick', payload: { character: 'C02' } });
+    // Taken: says by whom, cannot be picked.
+    fireEvent.click(screen.getAllByText(charName('C03')).at(-1)!);
+    expect(screen.getAllByText(t.pick.taken('Người 2'))).toHaveLength(2);
+    expect(document.querySelector('.pick-choose button')).toBeNull();
+  });
+
+  it('S3 pick: moving the mouse over the others on the way to the button does not change who gets picked', () => {
+    store.set({ room: { ...seats(2), phase: 'picking', picking: { order: ['u2', 'u1'], current: 'u1', available: ['C01', 'C02', 'C05'], clock: null } } });
+    render(<App />);
+    fireEvent.click(screen.getByText(charName('C02')));
+    const other = screen.getByText(charName('C05')).closest('.pick-card')!;
+    fireEvent.mouseEnter(other);
+    fireEvent.mouseOver(other);
+    fireEvent.click(document.querySelector('.pick-choose button')!);
+    expect(sent).toContainEqual({ type: 'pick', payload: { character: 'C02' } });
+  });
+
+  it('S3 pick on a phone: the grid first; a tap opens the details over it, × closes them', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('900px'), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    store.set({ room: { ...seats(2), phase: 'picking', picking: { order: ['u2', 'u1'], current: 'u2', available: ['C01', 'C02'], clock: null } } });
+    render(<App />);
+    expect(document.querySelector('.pick-detail')).toBeNull();
+    fireEvent.click(screen.getByText(charName('C02')));
+    const button = screen.getByText(t.pick.choose(charName('C02'))) as HTMLButtonElement;
+    expect(button.disabled).toBe(true); // Người 2 is choosing
+    fireEvent.click(screen.getByLabelText(t.tile.close));
+    expect(document.querySelector('.pick-detail')).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it('S3 pick: the player on the clock can pick at random; Bốc thăm hides the choose buttons', () => {
@@ -99,7 +138,7 @@ describe('screens', () => {
     render(<App />);
     expect(screen.queryByText(new RegExp(t.pick.random))).toBeNull();
     expect(screen.getByText(t.pick.drawing('Người 1'))).toBeTruthy();
-    for (const b of screen.getAllByText(t.pick.choose)) expect((b as HTMLButtonElement).disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('.pick-choose button')!.disabled).toBe(true);
   });
 
   it('S2 lobby with teams: seats listed per team, join another team, host shuffles; uneven teams block start', () => {
@@ -133,12 +172,52 @@ describe('screens', () => {
     expect(screen.getAllByText(money(D.ownables.P22.rent!.hotel)).length).toBeGreaterThan(0);
   });
 
+  it('S5 every tile that cannot be bought says what happens there, in the player’s own numbers', () => {
+    playing((s) => {
+      s.players[0].character = 'C01';
+      s.players[1].character = 'C02';
+      s.fund = 345;
+    });
+    render(<App />);
+    const read = (ref: string) => {
+      const tile = D.board.find((x) => x.ref === ref)!;
+      fireEvent.click(screen.getAllByTitle(tile.name)[0]);
+      const text = screen.getByRole('dialog', { name: tile.name }).textContent!.replace(tile.name, '');
+      fireEvent.click(screen.getByLabelText(t.tile.close));
+      return text;
+    };
+    const s = store.get().game!.state;
+    expect(read('GO')).toContain(t.tile.go(money(salaryOf(s, 'u1'))));
+    expect(read('TAX1')).toContain(t.tile.tax(money(taxOf(s, 'u1', 'TAX1')), true));
+    expect(read('CH')).toContain(t.tile.card('Cơ hội'));
+    expect(read('EV')).toContain(t.tile.card('Hanoi Event'));
+    expect(read('PARK')).toContain(t.tile.park(money(345)));
+    expect(read('JAIL')).toContain(money(D.economy.jailFine));
+    expect(read('GOTOJAIL')).toContain(D.board.find((x) => x.ref === 'JAIL')!.name);
+    for (const x of D.board.filter((y) => !D.ownables[y.ref])) expect(read(x.ref).length, x.ref).toBeGreaterThan(20);
+    // Nô lệ tư bản pays nothing for parking (as C08 in this seat before).
+    const free = D.characters.C08.passives.find((x) => x.type === 'tax_override');
+    if (free?.amount === 0) {
+      cleanup();
+      playing();
+      render(<App />);
+      expect(read(String(free.tax))).toContain(t.tile.taxFree);
+      playing((s2) => void (s2.players[1].character = 'C02'));
+    }
+    // Ninja Lead is not arrested there.
+    cleanup();
+    store.set({ room: seats(2, 'u2') });
+    render(<App />);
+    expect(read('GOTOJAIL')).toContain(t.tile.goToJailImmune);
+  });
+
   it('S6 buy decision', () => {
     const s = playing((st) => {
       st.riggedDice = [1, 2];
     });
     const r = applyAction(s, { type: 'roll', player: 'u1' });
     receiveGame({ state: publicView(r.state), events: r.events, clock: null });
+    store.set({ animUntil: 0 });
     render(<App />);
     fireEvent.click(screen.getByText(t.act.buy('60 tỷ')));
     expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'buy' } } });
@@ -247,7 +326,7 @@ describe('screens', () => {
     fireEvent.click(screen.getByText(`${t.act.skills}: ${t.act.portal('Mở cổng')}`));
     expect(screen.getByText(t.act.portalPick)).toBeTruthy();
     fireEvent.click(screen.getByText(new RegExp(`^Người 2 · `)));
-    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', target: 'u2' } } });
+    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'portal', target: 'u2' } } });
     cleanup();
     const g = createGame({ players: [{ id: 'u1', character: 'C15' }, { id: 'u2', character: 'C05' }], seed: 3 }).state;
     for (const id of ['P01', 'P02']) g.ownables[id] = { owner: 'u1', mortgaged: false, level: 2 };
@@ -259,7 +338,7 @@ describe('screens', () => {
     fireEvent.click(pickFirst().find((b) => b.textContent?.startsWith('Đông Anh'))!);
     expect(screen.getByText(t.act.moveTo('Đông Anh'))).toBeTruthy();
     fireEvent.click(pickFirst().find((b) => b.textContent?.startsWith('Hoàng Mai'))!);
-    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', from: 'P01', propertyId: 'P03' } } });
+    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'move_house', from: 'P01', propertyId: 'P03' } } });
   });
 
   it('Thánh săn sale: Flash sale picks an unowned tile on the board', () => {
@@ -274,7 +353,7 @@ describe('screens', () => {
     expect(sent.some((m) => m.type === 'action')).toBe(false);
     fireEvent.click(screen.getByLabelText(t.tile.close));
     fireEvent.click(screen.getByTitle('Hồ Gươm'));
-    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', propertyId: 'P22' } } });
+    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'flash_sale', propertyId: 'P22' } } });
   });
 
   it('Thiếu gia Vin: Mua đứt lists only lone opponent tiles; SVBK: Săn học bổng is one click', () => {
@@ -296,7 +375,7 @@ describe('screens', () => {
     receiveGame({ state: publicView(g), events: [], clock: null });
     render(<App />);
     fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: Săn học bổng`)));
-    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill' } } });
+    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'scholarship' } } });
   });
 
   it('the character sheet says when a mode uses its own numbers', () => {
@@ -572,7 +651,7 @@ describe('screens', () => {
     const s = playing();
     const r = applyAction(s, { type: 'endGame' });
     const over = { winner: r.state.winner, ranking: r.state.ranking, seed: 3, stats: { rentPaid: {}, rentEarned: {}, rentByTile: { P22: 50 } } };
-    store.set({ room: { ...seats(2), phase: 'lobby' }, game: null, lastResult: { over, state: publicView(r.state) } });
+    store.set({ room: { ...seats(2), phase: 'lobby' }, game: null, lastResult: { over, state: publicView(r.state), room: seats(2) } });
     render(<App />);
     expect(screen.getByRole('dialog', { name: t.over.title })).toBeTruthy();
     expect(screen.getByText(t.lobby.title)).toBeTruthy();

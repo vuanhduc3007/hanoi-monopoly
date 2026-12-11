@@ -1,7 +1,7 @@
 import { Client, type Room } from 'colyseus.js';
 import { tutorial } from '../lib/tutorialStore';
-import { pushToast, receiveGame, store } from '../store';
-import type { ChatMsg, ClientAction, ClockInfo, GameOverMsg, RoomView } from './protocol';
+import { pushToast, receiveChat, receiveGame, store } from '../store';
+import type { ChatMsg, ClientAction, ClockInfo, GameMsg, GameOverMsg, RoomView } from './protocol';
 
 const ROOM_NAME = 'hanoi';
 const TOKEN_KEY = 'hanoi-monopoly:reconnect';
@@ -12,9 +12,6 @@ const SECRET_KEY = 'hanoi-monopoly:secret';
 const LAST_KEY = 'hanoi-monopoly:last';
 /** Room code → seat secret for recent rooms, so re-entering a code in a new tab takes the seat back. */
 const SEATS_KEY = 'hanoi-monopoly:seats';
-/** Colyseus close code for a deliberate leave. */
-const CONSENTED = 4000;
-
 /**
  * Game server address: VITE_SERVER_URL if set; in a production build the
  * page's own origin (the server also serves the client, e.g. on Render);
@@ -26,12 +23,41 @@ export function serverUrl(env: { VITE_SERVER_URL?: string; PROD?: boolean } = im
   return env.PROD ? `${ws}://${loc.host}` : `${ws}://${loc.hostname}:2567`;
 }
 
+interface PublicEnv {
+  VITE_SERVER_URL?: string;
+  PROD?: boolean;
+  VITE_PUBLIC_URL?: string;
+  VITE_PUBLIC_SERVER?: string;
+}
+
 /**
- * Invite link for a room: VITE_PUBLIC_URL if set (the itch.io build, whose
- * own address cannot carry a room code), else the current page.
+ * Invite link for a room. Rooms on the public server are shared as the public page
+ * (VITE_PUBLIC_URL, the itch.io page); a copy of the game running anywhere else shares
+ * its own address, because that is where the room is.
  */
-export function inviteLink(code: string, env: { VITE_PUBLIC_URL?: string } = import.meta.env, loc: Location = location): string {
-  return `${env.VITE_PUBLIC_URL || `${loc.origin}${loc.pathname}`}?room=${code}`;
+export function inviteLink(code: string, env: PublicEnv = import.meta.env, loc: Location = location): string {
+  const shared = !!env.VITE_PUBLIC_URL && new URL(serverUrl(env, loc)).host === env.VITE_PUBLIC_SERVER;
+  return `${shared ? env.VITE_PUBLIC_URL : `${loc.origin}${loc.pathname}`}?room=${code}`;
+}
+
+/** Room codes as the server makes them (no 0/O, 1/I). */
+const ROOM_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+
+/**
+ * Room code the player was invited to, or ''. itch.io shows the game in a frame and does
+ * not hand the page's ?room= over, but most browsers (Chrome, Edge, Android) tell a frame
+ * the full address of the page around it; Firefox only names the site, and probably Safari (not tried).
+ */
+export function invitedRoom(href: string = location.href, referrer: string = document.referrer): string {
+  for (const from of [href, referrer]) {
+    try {
+      const code = (new URL(from).searchParams.get('room') ?? '').trim().toUpperCase();
+      if (ROOM_CODE.test(code)) return code;
+    } catch {
+      /* not an address */
+    }
+  }
+  return '';
 }
 
 /**
@@ -166,7 +192,15 @@ function saveName(name: string): void {
   }
 }
 
-function attach(r: Room, secret: string = mySecret()): void {
+/**
+ * Server times as this device's clock sees them: a computer that runs some minutes fast
+ * or slow would otherwise show every countdown as over (or far too long).
+ */
+function localClock(c: ClockInfo | null): ClockInfo | null {
+  return c?.now === undefined ? c : { ...c, deadline: c.deadline + Date.now() - c.now };
+}
+
+function attach(r: Room, secret: string): void {
   room = r;
   storage()?.setItem(TOKEN_KEY, r.reconnectionToken);
   storage()?.setItem(SECRET_KEY, secret);
@@ -179,9 +213,14 @@ function attach(r: Room, secret: string = mySecret()): void {
     }
     store.set({ role: m.role });
   });
-  r.onMessage('room', (m: RoomView) =>
+  r.onMessage('room', (raw: RoomView) => {
+    const m: RoomView = {
+      ...raw,
+      picking: raw.picking && { ...raw.picking, clock: localClock(raw.picking.clock) },
+      quickEndsAt: raw.quickEndsAt && raw.now !== undefined ? raw.quickEndsAt + Date.now() - raw.now : raw.quickEndsAt,
+    };
     store.set((s) =>
-      m.phase === 'lobby' && s.room?.phase !== 'lobby'
+      m.phase === 'lobby' && s.room && s.room.phase !== 'lobby'
         ? {
             room: m,
             game: null,
@@ -190,130 +229,240 @@ function attach(r: Room, secret: string = mySecret()): void {
             gameOver: null,
             turnOrder: null,
             lastCard: null,
-            // A game just ended: keep its results to show over the lobby.
-            lastResult: s.gameOver ? { over: s.gameOver, state: s.game?.state ?? null } : null,
+            // A game just ended: keep its results to show over the lobby, with the table as it was.
+            lastResult: s.gameOver ? { over: s.gameOver, state: s.game?.state ?? null, room: s.room } : null,
           }
         : m.phase !== 'lobby' && s.lastResult
           ? { room: m, lastResult: null }
           : { room: m },
-    ),
-  );
-  r.onMessage('game', receiveGame);
-  r.onMessage('clock', (m: { clock: ClockInfo | null }) => store.set({ clock: m.clock }));
+    );
+  });
+  r.onMessage('game', (m: GameMsg) => receiveGame({ ...m, clock: localClock(m.clock) }));
+  r.onMessage('clock', (m: { clock: ClockInfo | null }) => store.set({ clock: localClock(m.clock) }));
   r.onMessage('turnOrder', (m: { order: string[]; rolls: Record<string, number[][]> }) => store.set({ turnOrder: m }));
   r.onMessage('picked', () => undefined);
   r.onMessage('botTakeover', () => undefined);
   r.onMessage('humanBack', () => undefined);
   r.onMessage('gameOver', (m: GameOverMsg) => store.set({ gameOver: m }));
-  r.onMessage('chat', (m: ChatMsg) => store.set((s) => ({ chat: [...s.chat, m].slice(-100) })));
-  r.onMessage('emote', (m: ChatMsg) => store.set((s) => ({ chat: [...s.chat, m].slice(-100) })));
+  r.onMessage('chat', (m: ChatMsg) => receiveChat(m));
+  r.onMessage('emote', (m: ChatMsg) => receiveChat(m));
   r.onMessage('error', (m: { code: string; message?: string }) => pushToast(m.code, m.message));
-  r.onMessage('kicked', () => {
-    // The host removed us: back to the home screen, and no reconnection attempts.
+  // Out for good, and no coming back by itself: the host removed us, or the seat was
+  // opened in another tab.
+  const out = (why: string) => {
     if (room !== r) return;
     room = null;
-    forget();
+    stop();
+    if (why === 'KICKED') forget();
+    else storage()?.removeItem(TOKEN_KEY);
     store.reset();
-    pushToast('KICKED');
-  });
-  r.onLeave((code: number) => {
+    store.set({ conn: 'error', error: why });
+  };
+  r.onMessage('kicked', () => out('KICKED'));
+  r.onMessage('replaced', () => out('REPLACED'));
+  r.onLeave(() => {
+    // Whatever the close code: we did not hang up, so try to get back. (A server that
+    // restarts closes its rooms with the same code as a deliberate leave.)
     if (room !== r) return;
     room = null;
-    if (code === CONSENTED) return;
-    store.set({ conn: 'reconnecting' });
     void reconnect();
   });
-  store.set({ conn: 'connected' });
+  store.set({ conn: 'connected', error: null });
 }
 
-function failed(e: unknown): void {
-  store.set({ conn: 'error' });
-  const msg = String((e as Error)?.message ?? e);
-  pushToast(/^[A-Z_]+$/.test(msg) ? msg : 'CONNECT');
-}
+// ---------------------------------------------------------------- getting in
 
-export async function createRoom(name: string): Promise<void> {
-  saveName(name);
-  store.set({ conn: 'connecting' });
-  try {
-    attach(await getClient().create(ROOM_NAME, { name, secret: mySecret() }));
-  } catch (e) {
-    failed(e);
-  }
-}
+/** A sleeping server (it dozes off when nobody plays) needs about a minute: keep knocking this long. */
+const KNOCK_MS = 120_000;
+/** A seat in a running game stays ours, so come back for this long after the last sign of life. */
+const RETRY_MS = 10 * 60_000;
+/** An unanswered try stops holding up the next one after this long. */
+const ENTER_TRY_MS = 45_000;
+const RETRY_TRY_MS = 10_000;
+const MAX_PAUSE_MS = 5_000;
 
-export async function joinRoom(code: string, name: string, spectator = false): Promise<void> {
-  saveName(name);
-  store.set({ conn: 'connecting' });
-  const id = code.trim().toUpperCase();
-  // Played in this room from this browser before (tab closed, phone restarted…)? Take that seat back.
-  const saved = seatSecrets()[id];
-  if (saved && saved !== mySecret() && !spectator) {
-    try {
-      attach(await getClient().joinById(id, { secret: saved, reclaim: true }), saved);
-      return;
-    } catch {
-      /* seat gone, or still open in another tab: join as usual */
-    }
-  }
-  try {
-    attach(await getClient().joinById(id, { name, spectator, secret: mySecret() }));
-  } catch (e) {
-    failed(e);
-  }
-}
-
+/** Goes up whenever older tries no longer count (the player left, or started something new). */
+let generation = 0;
+let giveUpAt = 0;
+/** Ends the wait before the next try. */
+let wake: (() => void) | null = null;
 let reconnecting: Promise<boolean> | null = null;
 
-/**
- * Resume a dropped session (also after a page reload). Only one attempt runs
- * at a time (React StrictMode mounts effects twice in development).
- */
-export function reconnect(attempts = 5): Promise<boolean> {
-  reconnecting ??= doReconnect(attempts).finally(() => {
-    reconnecting = null;
-  });
-  return reconnecting;
+function stop(): void {
+  generation++;
+  reconnecting = null;
+  wake?.();
 }
 
-async function doReconnect(attempts: number): Promise<boolean> {
+function pause(tries: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(id);
+      wake = null;
+      resolve();
+    };
+    const id = setTimeout(done, Math.min(MAX_PAUSE_MS, 700 * (tries + 1)));
+    wake = done;
+  });
+}
+
+/** Try again now instead of waiting for the next turn: the page is looked at again, or the network is back. */
+export function retryNow(): void {
+  giveUpAt = Math.max(giveUpAt, Date.now() + KNOCK_MS);
+  wake?.();
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', retryNow);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && retryNow());
+}
+
+/**
+ * One try at getting in. An answer that comes after `ms` still counts, unless the player
+ * has left or another try was faster: then that connection is hung up.
+ */
+function tryOnce(gen: number, secret: string, ms: number, ask: () => Promise<Room>): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('no answer')), ms);
+    ask()
+      .then((r) => {
+        if (gen === generation && !room) attach(r, secret);
+        else void r.leave(gen !== generation);
+        resolve();
+      }, reject)
+      .finally(() => clearTimeout(timer));
+  });
+}
+
+/** Why we did not get in: the room's own answer (ROOM_FULL, KICKED…), no such room, or no answer at all. */
+function reasonOf(e: unknown): string {
+  const { code, message } = (e ?? {}) as { code?: unknown; message?: unknown };
+  const text = String(message ?? '');
+  if (/^[A-Z_]+$/.test(text)) return text;
+  if (text.includes('is locked')) return 'ROOM_FULL';
+  return code === 4212 ? 'ROOM_NOT_FOUND' : 'CONNECT';
+}
+
+/** Knocks until the server answers, refuses, or stays silent for too long. */
+async function enter(ask: (gen: number) => Promise<void>): Promise<void> {
+  stop();
+  const gen = generation;
+  store.set({ conn: 'connecting', error: null });
+  giveUpAt = Date.now() + KNOCK_MS;
+  for (let i = 0; gen === generation && !room; i++) {
+    try {
+      await ask(gen);
+    } catch (e) {
+      if (gen !== generation || room) return;
+      const why = reasonOf(e);
+      if (why !== 'CONNECT' || Date.now() >= giveUpAt) return store.set({ conn: 'error', error: why });
+      await pause(i);
+    }
+  }
+}
+
+/** Open a room; `bots` computer players sit down right away (Chơi với máy). */
+export function createRoom(name: string, bots = 0): Promise<void> {
+  saveName(name);
+  const secret = mySecret();
+  return enter((gen) =>
+    tryOnce(gen, secret, ENTER_TRY_MS, () => getClient().create(ROOM_NAME, { name, secret, ...(bots > 0 ? { bots } : {}) })),
+  );
+}
+
+export function joinRoom(code: string, name: string, spectator = false): Promise<void> {
+  saveName(name);
+  const id = code.trim().toUpperCase();
+  const secret = mySecret();
+  // Played in this room from this browser before (tab closed, phone restarted…)? Take that seat back.
+  const saved = seatSecrets()[id];
+  return enter(async (gen) => {
+    if (saved && saved !== secret && !spectator) {
+      try {
+        return await tryOnce(gen, saved, ENTER_TRY_MS, () => getClient().joinById(id, { secret: saved, reclaim: true }));
+      } catch (e) {
+        if (reasonOf(e) === 'CONNECT') throw e;
+        /* seat gone, or still open in another tab: join as usual */
+      }
+    }
+    await tryOnce(gen, secret, ENTER_TRY_MS, () => getClient().joinById(id, { name, spectator, secret }));
+  });
+}
+
+/** The server goes to sleep when nobody plays: wake it while the player is still on the home screen. */
+export function wakeServer(): void {
+  const url = new URL(serverUrl().replace(/^ws/, 'http'));
+  if (url.host !== location.host) void fetch(`${url.origin}/health`, { mode: 'no-cors' }).catch(() => undefined);
+}
+
+// ---------------------------------------------------------------- coming back
+
+/**
+ * Resume a dropped session (also after a page reload). Only one loop runs at a time
+ * (React StrictMode mounts effects twice in development).
+ */
+export function reconnect(): Promise<boolean> {
+  if (reconnecting) return reconnecting;
+  const loop = comeBack().finally(() => {
+    if (reconnecting === loop) reconnecting = null;
+  });
+  reconnecting = loop;
+  return loop;
+}
+
+async function comeBack(): Promise<boolean> {
   const token = storage()?.getItem(TOKEN_KEY);
   const target = resumeTarget();
-  if ((!token && !target) || store.get().conn === 'connected') return !!(token || target);
-  store.set({ conn: 'reconnecting' });
-  for (let i = 0; i < attempts; i++) {
+  if (room || !target) return !!room;
+  const gen = ++generation;
+  // Nobody needs to hear that yesterday's room is gone, only that the one on this screen is.
+  const wasHere = !!token || !!store.get().room;
+  store.set({ conn: 'reconnecting', error: null });
+  giveUpAt = Date.now() + RETRY_MS;
+  for (let i = 0; gen === generation && !room; i++) {
     // 1. Colyseus reconnection token (works when the server already saw the old socket close).
     if (token) {
       try {
-        attach(await getClient().reconnect(token));
-        return true;
+        await tryOnce(gen, target.secret, RETRY_TRY_MS, () => getClient().reconnect(token));
+        continue;
       } catch {
         /* fall through */
       }
+      if (gen !== generation || room) break;
     }
-    // 2. Take the seat back with this player's secret. Behind a proxy (Render) the
-    //    old socket can look alive for a while, which blocks plain reconnection.
-    if (target) {
-      try {
-        attach(await getClient().joinById(target.code, { secret: target.secret, resume: true }), target.secret);
-        return true;
-      } catch (e) {
-        if (String((e as Error)?.message ?? e).includes('NO_SEAT')) break;
+    // 2. Take the seat back with this player's secret. Behind a proxy (Render) the old
+    //    socket can look alive for a while, which blocks plain reconnection. The name is
+    //    for a lobby that gave the seat away meanwhile: it seats the player again.
+    try {
+      await tryOnce(gen, target.secret, RETRY_TRY_MS, () =>
+        getClient().joinById(target.code, { secret: target.secret, resume: true, name: savedName() }),
+      );
+    } catch (e) {
+      if (gen !== generation || room) break;
+      const why = reasonOf(e);
+      if (why !== 'CONNECT' || Date.now() >= giveUpAt) {
+        const gone = why === 'NO_SEAT' || why === 'ROOM_NOT_FOUND';
+        if (why !== 'CONNECT') forget();
+        store.reset();
+        if (wasHere || !gone) store.set({ conn: 'error', error: gone ? 'ROOM_GONE' : why });
+        return false;
       }
+      await pause(i);
     }
-    if (store.get().conn === 'connected') return true;
-    await new Promise((r) => setTimeout(r, 700 * (i + 1)));
   }
-  if (room || store.get().conn === 'connected') return true;
-  forget();
-  store.reset();
-  return false;
+  return !!room;
 }
 
+/** The room left last in this page: its invitation is over. */
+let left = '';
+export const leftRoom = (): string => left;
+
+/** Back to the home screen: out of the room, or no longer trying to get in. */
 export async function leaveRoom(): Promise<void> {
+  left = room?.roomId ?? store.get().room?.code ?? left;
   forget();
   const r = room;
   room = null;
+  stop();
   store.reset();
   await r?.leave(true);
 }

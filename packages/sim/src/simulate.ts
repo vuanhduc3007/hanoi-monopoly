@@ -16,6 +16,8 @@ export interface BatchOptions {
   pool?: string[];
   /** Team games: number of teams (seats alternate); 0 = none. */
   teams?: number;
+  /** Song nhân vật: everyone plays two characters. */
+  dual?: boolean;
   maxRounds: number;
   quickRounds: number;
   bot?: Partial<BotOptions>;
@@ -28,7 +30,7 @@ export interface DataPatch {
   economy?: Partial<GameData['economy']>;
   /** Override fields of characters.json → rules (e.g. skillCooldownRounds). */
   rules?: Partial<GameData['characterRules']>;
-  characters?: Record<string, Partial<Pick<CharacterDef, 'passives' | 'drawbacks' | 'skill' | 'byTableSize'>>>;
+  characters?: Record<string, Partial<Pick<CharacterDef, 'passives' | 'drawbacks' | 'skill' | 'byTableSize' | 'byMode'>>>;
 }
 
 export function patchedData(patch?: DataPatch, base: GameData = defaultData): GameData {
@@ -67,6 +69,7 @@ export function simulateRange(o: BatchOptions, from: number, to: number): Totals
         characters: o.characters,
         pool: o.pool,
         teams: o.teams,
+        dual: o.dual,
         maxRounds: o.maxRounds,
         quickRounds: o.quickRounds,
         bot: o.bot,

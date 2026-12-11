@@ -19,7 +19,9 @@ export interface SimGameOptions {
   /** Quick: rounds standing in for the 60-minute clock. */
   quickRounds: number;
   bot?: Partial<BotOptions>;
-  /** Force these characters (in seat order); otherwise random distinct ones. */
+  /** Song nhân vật: everyone plays two characters. */
+  dual?: boolean;
+  /** Force these characters (in seat order, then the second ones); otherwise random distinct ones. */
   lineup?: string[];
   /** Only deal these characters (default: all). */
   pool?: string[];
@@ -32,6 +34,8 @@ export type EndReason = 'lastStanding' | 'quickBankrupt' | 'roundLimit';
 export interface PlayerRecord {
   seat: number;
   character: string | null;
+  /** Song nhân vật: the second character. */
+  second?: string;
   rank: number;
   score: number;
   bankruptAtTurn: number | null;
@@ -83,11 +87,12 @@ export function runGame(o: SimGameOptions, d: GameData = defaultData): GameRecor
     const j = Math.floor(rand() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  const lineup = o.characters ? (o.lineup ?? pool.slice(0, o.players)) : [];
+  const lineup = o.characters ? (o.lineup ?? pool.slice(0, o.players * (o.dual ? 2 : 1))) : [];
   const teams = o.teams ?? 0;
   const players = Array.from({ length: o.players }, (_, i) => ({
     id: `s${i}`,
     character: lineup[i] ?? null,
+    ...(o.dual ? { second: lineup[o.players + i] } : {}),
     ...(teams > 1 ? { team: i % teams } : {}),
   }));
 
@@ -168,6 +173,7 @@ export function runGame(o: SimGameOptions, d: GameData = defaultData): GameRecor
   rec.result = s.players.map((p, seat) => ({
     seat,
     character: p.character,
+    ...(p.second ? { second: p.second.character } : {}),
     rank: ranking.findIndex((r) => r.player === p.id) + 1,
     score: ranking.find((r) => r.player === p.id)?.score ?? 0,
     bankruptAtTurn: bankruptAt.get(p.id) ?? null,

@@ -8,63 +8,24 @@ import { activePlayers, emit, fail, hotelLevel, housesForHotel, opponentsOf, own
 import { characterFor, type GameData, type TableKind, type TileDef } from './data';
 import { expireEffectsOf, isImmune } from './effects';
 import { repayTasks } from './loans';
-import { recordFlow, snapshotTurn } from './timeRewind';
+import { charactersOf, combined, rolesOf, skillAvailable, skillOf, trait, traitsOf } from './roles';
+import { blockRewind, recordFlow, snapshotTurn } from './timeRewind';
 import type { DeckName, Effect, PayTask, PlayerState, Task } from './types';
 
 // ---------------------------------------------------------------- queries
 
-/** Passives + drawbacks of the player's character (empty if characters are off). */
-export function traits(c: Ctx, p: PlayerState): Effect[] {
-  if (!c.s.config.characters || !p.character) return [];
-  const def = characterFor(c.d, p.character, c.s.players.length, tableKind(c));
-  return [...def.passives, ...def.drawbacks];
-}
-
-export function trait(c: Ctx, p: PlayerState, type: string): Effect | undefined {
-  return traits(c, p).find((t) => t.type === type);
-}
-
-export function traitsOf(c: Ctx, p: PlayerState, type: string): Effect[] {
-  return traits(c, p).filter((t) => t.type === type);
-}
-
-export function skillOf(c: Ctx, p: PlayerState): (Effect & { name: string }) | undefined {
-  if (!c.s.config.characters || !p.character) return undefined;
-  return characterFor(c.d, p.character, c.s.players.length, tableKind(c)).skill;
-}
-
-/** The one-shot skill of this type is still available. */
-export function skillAvailable(c: Ctx, p: PlayerState, type: string): boolean {
-  const sk = skillOf(c, p);
-  return !!sk && sk.type === type && !p.skillUsed && !p.bankrupt;
-}
-
-/** Mode and team-ness of the game (characters can have their own numbers for them). */
-export function tableKind(c: Ctx): TableKind {
-  return { mode: c.s.config.mode, teams: c.s.players.some((p) => p.team !== undefined) };
-}
-
-export function startingCash(
-  d: GameData,
-  characterId: string | null,
-  charactersOn: boolean,
-  players: number,
-  table: TableKind = {},
-): number {
-  let cash = d.economy.startingCash;
-  if (charactersOn && characterId) {
-    const def = characterFor(d, characterId, players, table);
-    const t = [...def.passives, ...def.drawbacks].find((x) => x.type === 'starting_cash');
-    if (t) cash = t.value as number;
-  }
+export function startingCash(d: GameData, characters: string[], players: number, table: TableKind = {}): number {
+  const own = characters
+    .map((id) => characterFor(d, id, players, table))
+    .map((def) => [...def.passives, ...def.drawbacks].find((x) => x.type === 'starting_cash'))
+    .filter((t): t is Effect => !!t);
+  const cash = combined(d.economy.startingCash, own.map((t) => t.value as number));
   const mult = d.economy.startingCashMultiplier ?? 1;
   return mult === 1 ? cash : Math.ceil((cash * mult) / 10 - 1e-9) * 10;
 }
 
 export function salaryFor(c: Ctx, p: PlayerState): number {
-  let salary = c.d.economy.goSalary;
-  const override = trait(c, p, 'go_salary');
-  if (override) salary = override.value as number;
+  let salary = combined(c.d.economy.goSalary, traitsOf(c, p, 'go_salary').map((t) => t.value as number));
   // SVBK's Tốt nghiệp: a passive (it used to be the skill slot).
   const grad = trait(c, p, 'auto_salary_upgrade');
   if (grad && p.goPasses >= (grad.afterGoPasses as number)) salary = grad.value as number;
@@ -110,8 +71,8 @@ export function ownerRentFactor(c: Ctx, owner: PlayerState, propertyId: string):
   // Tăng giá phòng is for rooms: a hotel's rent is not raised (it would end the game alone).
   const hotel = c.s.ownables[propertyId].level >= hotelLevel(c);
   const raises = hotel ? 0 : (owner.rentBoosts?.[propertyId] ?? 0);
-  const sk = skillOf(c, owner);
-  if (raises > 0 && sk?.type === 'raise_rent') f *= 1 + raises * (sk.rate as number);
+  const sk = skillOf(c, owner, 'raise_rent');
+  if (raises > 0 && sk) f *= 1 + raises * (sk.rate as number);
   return f;
 }
 
@@ -132,13 +93,12 @@ export function maxLevel(c: Ctx, p: PlayerState): number {
 }
 
 export function cardPayMultiplier(c: Ctx, p: PlayerState): number {
-  const t = trait(c, p, 'card_payment_multiplier');
-  return t ? (t.value as number) : 1;
+  return traitsOf(c, p, 'card_payment_multiplier').reduce((m, t) => m * (t.value as number), 1);
 }
 
 export function taxAmount(c: Ctx, p: PlayerState, taxRef: string): number {
-  const t = traitsOf(c, p, 'tax_override').find((x) => x.tax === taxRef);
-  const base = t ? (t.amount as number) : c.d.economy.taxes[taxRef];
+  const own = traitsOf(c, p, 'tax_override').filter((x) => x.tax === taxRef);
+  const base = Math.max(0, combined(c.d.economy.taxes[taxRef], own.map((x) => x.amount as number)));
   // Cán bộ thuế pays his own taxes in full and then some (an example to the ward).
   const mult = trait(c, p, 'tax_multiplier');
   return mult ? Math.ceil(base * (mult.value as number) - 1e-9) : base;
@@ -154,13 +114,17 @@ export function auditAmount(sk: Effect, targetCash: number): number {
 export function eventPercent(c: Ctx, p: PlayerState, cardId: string, effect: Effect): number {
   const t = traitsOf(c, p, 'event_override').find((x) => x.card === cardId);
   if (t) return t.percent as number;
-  if (c.s.config.characters && p.character && effect.overrides?.[p.character] !== undefined) {
-    return effect.overrides[p.character] as number;
-  }
-  return effect.percent as number;
+  return (ownAmount(c, p, effect) ?? effect.percent) as number;
 }
 
-/** Tài xế Grab: options after a roll. */
+/** A card's own number for one of the player's characters (`overrides`), if it names any. */
+export function ownAmount(c: Ctx, p: PlayerState, effect: Effect): number | undefined {
+  if (!c.s.config.characters || !effect.overrides) return undefined;
+  return charactersOf(p)
+    .map((id) => effect.overrides[id] as number | undefined)
+    .find((x) => x !== undefined);
+}
+
 /**
  * Tài xế Grab ±1 settings from `adjust_roll`: optional `directions` (default
  * [1, -1]), optional `cost` paid into the Quỹ per use (default 0) and
@@ -192,26 +156,29 @@ export function postRollOptions(c: Ctx, p: PlayerState): { adjust: boolean; rero
 // ---------------------------------------------------------------- hooks
 
 /**
- * Consume the skill. With `skillCooldownRounds` > 0 it comes back after that many of
- * the player's own turns, unless the skill is marked `recharge: false`.
+ * Consume the skill of this type. With `skillCooldownRounds` > 0 it comes back after that
+ * many of the player's own turns, unless the skill is marked `recharge: false`.
  */
-export function useUpSkill(c: Ctx, p: PlayerState): void {
-  p.skillUsed = true;
-  const sk = skillOf(c, p);
-  if (sk?.recharge === false) return;
+export function useUpSkill(c: Ctx, p: PlayerState, type: string): void {
+  const { def, slot } = rolesOf(c, p).find((r) => r.def.skill.type === type)!;
+  slot.skillUsed = true;
+  // Song nhân vật: what the other skill did this turn cannot be turned back.
+  if (type !== 'rewind') blockRewind(c, p.id);
+  if (def.skill.recharge === false) return;
   // A skill may set its own `cooldownRounds`; otherwise the shared rule applies.
-  const rounds = (sk?.cooldownRounds as number | undefined) ?? c.d.characterRules.skillCooldownRounds ?? 0;
-  if (rounds > 0) p.skillCooldown = rounds;
+  const rounds = (def.skill.cooldownRounds as number | undefined) ?? c.d.characterRules.skillCooldownRounds ?? 0;
+  if (rounds > 0) slot.skillCooldown = rounds;
 }
 
 export function onTurnStart(c: Ctx, p: PlayerState): void {
   expireEffectsOf(c, p.id);
-  if (p.skillUsed && p.skillCooldown) {
-    p.skillCooldown -= 1;
-    if (p.skillCooldown === 0) {
-      p.skillUsed = false;
-      delete p.skillCooldown;
-      emit(c, 'skillReady', { player: p.id });
+  for (const { def, slot } of rolesOf(c, p)) {
+    if (!slot.skillUsed || !slot.skillCooldown) continue;
+    slot.skillCooldown -= 1;
+    if (slot.skillCooldown === 0) {
+      slot.skillUsed = false;
+      delete slot.skillCooldown;
+      emit(c, 'skillReady', { player: p.id, skill: def.skill.type });
     }
   }
   p.doublesCount = 0;
@@ -381,7 +348,7 @@ export function eventHarms(c: Ctx, effect: Effect, p: PlayerState, drawerId: str
     case 'composite':
       return (effect.effects as Effect[]).some((e) => eventHarms(c, e, p, drawerId, cardId));
     case 'all_pay_character': {
-      const target = activePlayers(c).find((x) => x.character === effect.character);
+      const target = activePlayers(c).find((x) => charactersOf(x).includes(effect.character));
       if (!target) return eventHarms(c, effect.fallback, p, drawerId, cardId);
       return target.id !== p.id;
     }

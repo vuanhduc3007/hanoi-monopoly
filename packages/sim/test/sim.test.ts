@@ -36,6 +36,17 @@ describe('runGame', () => {
     expect(sum.building.medianFirstHouse).toBeGreaterThan(0);
   });
 
+  it('Song nhân vật: two characters each, both counted in the balance table', () => {
+    const r = runGame({ seed: 9, players: 2, mode: 'classic', characters: true, dual: true, maxRounds: 200, quickRounds: 40 });
+    const all = r.result.flatMap((p) => [p.character, p.second]);
+    expect(new Set(all).size).toBe(4);
+    const forced = runGame({ seed: 1, players: 2, mode: 'classic', characters: true, dual: true, maxRounds: 5, quickRounds: 40, lineup: ['C07', 'C08', 'C01', 'C02'] });
+    expect(forced.result.map((p) => [p.character, p.second])).toEqual([['C07', 'C01'], ['C08', 'C02']]);
+    const t = simulateRange({ ...base, players: 2, dual: true }, 0, 10);
+    expect(Object.values(t.characters).reduce((a, b) => a + b.games, 0)).toBe(10 * 4);
+    expect(Object.values(t.characters).reduce((a, b) => a + b.wins, 0)).toBe(10 * 2);
+  });
+
   it('respects the round limit', () => {
     const r = runGame({ seed: 3, players: 6, mode: 'classic', characters: true, maxRounds: 5, quickRounds: 40 });
     expect(r.endedBy).toBe('roundLimit');

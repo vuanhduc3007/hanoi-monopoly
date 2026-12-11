@@ -158,6 +158,19 @@ describe('buying and auctions', () => {
     expect(g.cash('p1')).toBe(1440);
   });
 
+  it('the top bidder cannot bid against himself', () => {
+    const g = two();
+    g.roll('p1', 1, 2);
+    g.do({ type: 'declineBuy', player: 'p1' });
+    const first = auctionStartBid(D, 'P02');
+    g.do({ type: 'bid', player: 'p2', amount: first });
+    expect(() => g.do({ type: 'bid', player: 'p2', amount: first + 10 })).toThrow(/highest bid/);
+    g.do({ type: 'bid', player: 'p1', amount: first + 10 });
+    g.do({ type: 'bid', player: 'p2', amount: first + 20 });
+    g.do({ type: 'closeAuction' });
+    expect(g.owner('P02')).toBe('p2');
+  });
+
   it('declining starts an auction for everyone; the first bid is half the list price (rounded up to tens), step 10, ≤ cash', () => {
     const start = auctionStartBid(D, 'P02');
     expect(start).toBe(Math.ceil((D.ownables.P02.price * D.economy.auction.floorRate!) / 10) * 10);
@@ -168,8 +181,8 @@ describe('buying and auctions', () => {
     expect(() => g.do({ type: 'bid', player: 'p2', amount: 10 })).toThrow(new RegExp(`at least ${start}`));
     g.do({ type: 'bid', player: 'p2', amount: start });
     expect(() => g.do({ type: 'bid', player: 'p1', amount: start + 5 })).toThrow(new RegExp(`at least ${start + 10}`));
-    expect(() => g.do({ type: 'bid', player: 'p2', amount: start + 20 })).toThrow(/cash/);
     g.do({ type: 'bid', player: 'p1', amount: start + 10 });
+    expect(() => g.do({ type: 'bid', player: 'p2', amount: start + 20 })).toThrow(/cash/);
     g.do({ type: 'closeAuction' });
     expect(g.owner('P02')).toBe('p1');
     expect(g.cash('p1')).toBe(1500 - start - 10);

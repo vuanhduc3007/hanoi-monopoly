@@ -38,6 +38,20 @@ describe('lobby', () => {
     expect(ctl.settings).toMatchObject({ mode: 'quick', scholarshipFund: false });
   });
 
+  it('Sốt đất: on in Truyền thống, off in Nhanh, the host may say otherwise; the game and its replay follow', () => {
+    const { ctl, out } = harness();
+    ctl.join('s1', { bots: 1 });
+    expect(ctl.settings.landRush).toBe(true);
+    ctl.message('s1', 'setConfig', { mode: 'quick' });
+    expect(ctl.settings.landRush).toBe(false);
+    ctl.message('s1', 'setConfig', { landRush: 'yes' });
+    expect(out.errors('s1')).toEqual(['BAD_CONFIG']);
+    ctl.message('s1', 'setConfig', { landRush: true, characters: false });
+    ctl.message('s1', 'start', {});
+    expect(ctl.state!.config.landRush).toBe(true);
+    expect(ctl.log!.config.landRush).toBe(true);
+  });
+
   it('start needs 2+ players, all ready', () => {
     const { ctl, out } = harness();
     ctl.join('s1');
@@ -51,14 +65,89 @@ describe('lobby', () => {
     expect(ctl.phase).toBe('picking');
   });
 
-  it('lobby disconnect holds the seat briefly, then drops it', () => {
-    const { ctl } = harness();
+  it('a player who drops out of the lobby (phone switched to Zalo to send the link) keeps the seat for minutes', () => {
+    const released: string[] = [];
+    const { ctl, clock } = harness({ onReleased: (id) => released.push(id) });
+    ctl.join('s1', { secret: 'a'.repeat(32) });
+    expect(ctl.leave('s1', false)).toBe(true);
+    clock.advance(sec(T.lobbyHoldSec) - 1);
+    // Alone in the room and long gone: the room, its code and the seat are still there.
+    expect(ctl.seats).toMatchObject([{ id: 'u1', host: true, connected: false }]);
+    ctl.rejoin('s1');
+    clock.advance(sec(T.lobbyHoldSec) * 2);
+    expect(ctl.seats).toMatchObject([{ id: 'u1', host: true, connected: true }]);
+    // Never came back: the seat goes and the connection is let go, so the room can close.
+    ctl.leave('s1', false);
+    clock.advance(sec(T.lobbyHoldSec));
+    expect(ctl.seats).toHaveLength(0);
+    expect(released).toEqual(['s1']);
+  });
+
+  it('while the host is away someone else runs the lobby; the host takes it back on return', () => {
+    const { ctl, clock } = lobby(3, true);
+    ctl.leave('s1', false);
+    clock.advance(sec(T.hostAwaySec) - 1);
+    expect(ctl.seats.find((s) => s.host)!.id).toBe('u1');
+    clock.advance(1);
+    expect(ctl.seats.filter((s) => s.host).map((s) => s.id)).toEqual(['u2']);
+    ctl.rejoin('s1');
+    expect(ctl.seats.filter((s) => s.host).map((s) => s.id)).toEqual(['u1']);
+    // Alone when the host left: whoever comes in later can still run the lobby.
+    const b = harness();
+    b.ctl.join('s1');
+    b.ctl.leave('s1', false);
+    b.clock.advance(sec(T.hostAwaySec));
+    expect(b.ctl.seats.filter((s) => s.host).map((s) => s.id)).toEqual(['u1']);
+    b.ctl.join('s2');
+    expect(b.ctl.seats.filter((s) => s.host).map((s) => s.id)).toEqual(['u2']);
+    b.ctl.leave('s2', false);
+    b.ctl.rejoin('s1');
+    expect(b.ctl.seats.filter((s) => s.host).map((s) => s.id)).toEqual(['u1']);
+  });
+
+  it('the lobby changes hands also when that timer fires a hair early by the wall clock', () => {
+    const { ctl, clock } = harness();
     ctl.join('s1');
     ctl.join('s2');
-    expect(ctl.leave('s2', false)).toBe(20);
-    expect(ctl.seats[1].connected).toBe(false);
-    ctl.dropSeat('s2');
+    ctl.leave('s1', false);
+    const now = clock.now.bind(clock);
+    clock.now = () => now() - 1;
+    clock.advance(sec(T.hostAwaySec));
+    expect(ctl.seats.find((s) => s.host)!.sessionId).toBe('s2');
+  });
+
+  it('starting leaves out people who are gone and never got ready; ready ones are played by a bot until they return', () => {
+    const { ctl, out } = lobby(4);
+    ctl.message('s3', 'ready', { ready: false });
+    ctl.leave('s3', false);
+    ctl.leave('s4', false);
+    ctl.message('s1', 'start', {});
+    expect(out.errors('s1')).toEqual([]);
+    expect(ctl.seats.map((s) => s.id).sort()).toEqual(['u1', 'u2', 'u4']);
+    expect(ctl.seats.find((s) => s.id === 'u4')).toMatchObject({ control: 'bot', botReason: 'disconnect' });
+    ctl.rejoin('s4');
+    expect(ctl.seats.find((s) => s.id === 'u4')).toMatchObject({ control: 'human', connected: true });
+  });
+
+  it('coming back to a lobby after the seat is gone seats the player again instead of refusing', () => {
+    const { ctl, clock } = harness();
+    ctl.join('s1', { secret: 'a'.repeat(32) });
+    ctl.join('s2', { secret: 'b'.repeat(32), name: 'Lan' });
+    ctl.leave('s2', false);
+    clock.advance(sec(T.lobbyHoldSec));
     expect(ctl.seats).toHaveLength(1);
+    expect(ctl.join('s2b', { secret: 'b'.repeat(32), name: 'Lan', resume: true })).toBe('player');
+    expect(ctl.seats[1]).toMatchObject({ name: 'Lan', connected: true });
+  });
+
+  it('an absent player can be removed without being banned', () => {
+    const { ctl } = harness();
+    ctl.join('s1', { secret: 'a'.repeat(32) });
+    ctl.join('s2', { secret: 'b'.repeat(32) });
+    ctl.leave('s2', false);
+    ctl.message('s1', 'kick', { seat: 'u2' });
+    expect(ctl.seats).toHaveLength(1);
+    expect(ctl.join('s2b', { secret: 'b'.repeat(32) })).toBe('player');
   });
 });
 
@@ -181,14 +270,13 @@ describe('playing', () => {
     expect(h.ctl.seatBySession('s1')!.learner).toBe(false);
   });
 
-  it('roll clock: auto-roll after 15s, then the turn clock ends the turn', () => {
+  it('roll clock: auto-roll after 15s, then the turn ends by itself', () => {
     const h = started(2);
     const first = h.ctl.state!.turn.current;
     h.ctl.state!.riggedDice = [3, 4]; // → Cơ hội, no purchase decision
     h.clock.advance(sec(T.rollSec));
     expect(h.ctl.state!.turn.dice).toEqual([3, 4]);
-    expect(h.ctl.state!.turn.phase).toBe('end');
-    h.clock.advance(sec(T.turnSec));
+    h.clock.advance(sec(T.revealCardSec) + sec(T.idleEndTurnSec));
     expect(h.ctl.state!.turn.current).not.toBe(first);
   });
 
@@ -247,11 +335,45 @@ describe('playing', () => {
     expect(h.ctl.state!.trades).toHaveLength(0);
   });
 
-  it('3 timed-out turns in a row → a bot takes over for the rest of the game', () => {
+  it('a player who let a clock run out does not make the table wait out the whole turn', () => {
+    const h = started(2);
+    const first = h.ctl.state!.turn.current;
+    h.ctl.state!.riggedDice = [3, 4]; // → Cơ hội, no purchase decision
+    h.clock.advance(sec(T.rollSec));
+    h.clock.advance(sec(T.revealCardSec));
+    expect(h.ctl.state!.turn).toMatchObject({ current: first, phase: 'end' });
+    h.clock.advance(sec(T.idleEndTurnSec) - 1);
+    expect(h.ctl.state!.turn.current).toBe(first);
+    h.clock.advance(1);
+    expect(h.ctl.state!.turn.current).not.toBe(first);
+  });
+
+  it('touching anything during the turn shows the player is here: the normal turn clock is back', () => {
+    const h = started(2);
+    const first = h.ctl.state!.turn.current;
+    const cur = currentSession(h);
+    h.ctl.state!.riggedDice = [3, 4];
+    h.clock.advance(sec(T.rollSec) + sec(T.revealCardSec));
+    h.clock.advance(sec(T.idleEndTurnSec) - 1);
+    // A message the browser sends by itself proves nothing…
+    h.ctl.message(cur, 'thinking', { mode: null });
+    expect(h.ctl.clockInfo()!.deadline).toBe(h.clock.now() + 1);
+    // …saying or opening something does.
+    h.ctl.message(cur, 'chat', { text: 'tôi đây' });
+    expect(h.out.last('clock').clock.deadline).toBeGreaterThan(h.clock.now() + sec(T.turnSec) / 2);
+    h.clock.advance(sec(T.turnSec) / 2);
+    expect(h.ctl.state!.turn.current).toBe(first);
+    // Here but slow: letting the turn clock run out every time does not bring in a bot.
+    h.clock.advance(h.ctl.clockInfo()!.deadline - h.clock.now());
+    expect(h.ctl.state!.turn.current).not.toBe(first);
+    expect(h.ctl.seatBySession(cur)!.afkTurns).toBe(0);
+  });
+
+  it(`${T.afkTurnsBeforeBot} timed-out turns in a row → a bot takes over until the player is back`, () => {
     const h = started(2);
     const afk = h.ctl.seats.find((s) => s.id === h.ctl.state!.players[h.ctl.state!.turn.current].id)!;
     const otherSession = h.ctl.seats.find((s) => s !== afk)!.sessionId;
-    for (let turn = 0; turn < 3; turn++) {
+    for (let turn = 0; turn < T.afkTurnsBeforeBot; turn++) {
       // AFK player's turn: let every clock run out.
       while (h.ctl.seats.find((s) => s.id === afk.id)!.control === 'human' && currentSession(h) === afk.sessionId) {
         h.clock.advance(sec(T.turnSec));
@@ -288,7 +410,7 @@ describe('playing', () => {
   it('disconnect: bot after 60s, human again on reconnection', () => {
     const h = started(2);
     const s2 = h.ctl.seatBySession('s2')!;
-    expect(h.ctl.leave('s2', false)).toBe('forever');
+    expect(h.ctl.leave('s2', false)).toBe(true);
     h.clock.advance(sec(T.disconnectBotSec) - 1);
     expect(s2.control).toBe('human');
     h.clock.advance(1);
@@ -300,7 +422,7 @@ describe('playing', () => {
 
   it('leaving on purpose hands the seat to a bot right away', () => {
     const h = started(2);
-    expect(h.ctl.leave('s2', true)).toBe(0);
+    expect(h.ctl.leave('s2', true)).toBe(false);
     expect(h.ctl.seatBySession('s2')).toMatchObject({ control: 'bot', botReason: 'left' });
   });
 
@@ -381,12 +503,27 @@ describe('thinking time', () => {
     const cur = currentSession(h);
     h.ctl.message(cur, 'thinking', { mode: 'trade' });
     expect(h.out.last('clock').clock).toMatchObject({ paused: true });
-    h.clock.advance(sec(600));
+    h.clock.advance(sec(T.tradePauseMaxSec) - 1);
     expect(h.ctl.state!.turn.dice).toBeNull();
     h.ctl.message(cur, 'thinking', { mode: null });
     h.clock.advance(sec(T.rollSec) - 100);
     expect(h.ctl.state!.turn.dice).toBeNull();
     h.clock.advance(200);
+    expect(h.ctl.state!.turn.dice).not.toBeNull();
+  });
+
+  it('a player who leaves Giao dịch open and walks away cannot stop the table for good', () => {
+    const h = started(2);
+    const cur = currentSession(h);
+    h.ctl.message(cur, 'thinking', { mode: 'trade' });
+    h.clock.advance(sec(T.tradePauseMaxSec) - 1);
+    expect(h.ctl.clockInfo()).toMatchObject({ paused: true });
+    h.clock.advance(1);
+    expect(h.ctl.clockInfo()!.paused).toBeUndefined();
+    // Closing and opening it again does not buy another pause for the same decision.
+    h.ctl.message(cur, 'thinking', { mode: null });
+    h.ctl.message(cur, 'thinking', { mode: 'trade' });
+    h.clock.advance(sec(T.rollSec));
     expect(h.ctl.state!.turn.dice).not.toBeNull();
   });
 
@@ -426,7 +563,7 @@ describe('page reload', () => {
     expect(h.out.last('room', 's2-new').you).toBe('u2');
     expect(h.out.last('game', 's2-new')).toBeTruthy();
     // The old connection closing later changes nothing.
-    expect(h.ctl.leave('s2', false)).toBe(0);
+    expect(h.ctl.leave('s2', false)).toBe(false);
   });
 
   it('re-entering the room code (reclaim) takes back an empty seat but never one still open in another tab', () => {
@@ -598,6 +735,85 @@ describe('teams', () => {
     const over = h.out.last('gameOver');
     expect([0, 1]).toContain(over.winnerTeam);
     expect(replay(h.finished[0]).winnerTeam).toBe(over.winnerTeam);
+  });
+});
+
+describe('Song nhân vật', () => {
+  const picks = (h: ReturnType<typeof lobby>, ...chars: string[]) => {
+    for (const character of chars) {
+      const room = h.out.last('room', 's1');
+      h.ctl.message(h.ctl.seats.find((s) => s.id === room.picking.current)!.sessionId, 'pick', { character });
+    }
+  };
+
+  it('a second round of picks in turn order; both characters are in the game, its log and its replay', () => {
+    const h = lobby(2, true);
+    h.ctl.message('s1', 'setConfig', { dual: true });
+    h.ctl.message('s1', 'start', {});
+    const order = h.out.last('turnOrder').order as string[];
+    const [a, b] = order;
+    expect(h.out.last('room', 's1').picking).toMatchObject({ order: [b, a, a, b], index: 0, current: b });
+    picks(h, 'C01', 'C04');
+    // Nobody can take a character somebody has, be it their first or second.
+    const me = h.ctl.seats.find((s) => s.id === a)!.sessionId;
+    h.ctl.message(me, 'pick', { character: 'C04' });
+    expect(h.out.errors(me)).toEqual(['CHARACTER_TAKEN']);
+    expect(h.out.last('room', 's1').picking).toMatchObject({ index: 2, current: a });
+    picks(h, 'C07', 'C08');
+    expect(h.ctl.phase).toBe('playing');
+    const both = (id: string) => {
+      const p = h.ctl.state!.players.find((x) => x.id === id)!;
+      return [p.character, p.second!.character];
+    };
+    expect([both(a), both(b)]).toEqual([['C04', 'C07'], ['C01', 'C08']]);
+    expect(h.out.last('room', 's1').seats.map((s: any) => [s.id, s.second])).toEqual(expect.arrayContaining([[a, 'C07'], [b, 'C08']]));
+    // The player names the skill; played out by bots it ends, replays, and the next lobby starts clean.
+    h.ctl.message(me, 'action', { action: { type: 'useSkill', skill: 'scholarship' } });
+    expect(h.out.errors(me)).toEqual(['CHARACTER_TAKEN']);
+    expect(h.ctl.state!.players.find((x) => x.id === a)!.second!.skillUsed).toBe(true);
+    for (let i = 1; i <= 2; i++) h.ctl.leave(`s${i}`, true);
+    for (let i = 0; i < 4000 && h.ctl.phase === 'playing'; i++) h.clock.advance(sec(60));
+    const over = h.out.last('gameOver');
+    expect(h.finished[0].players.map((p) => p.second).sort()).toEqual(['C07', 'C08']);
+    expect(replay(h.finished[0]).winner).toBe(over.winner);
+    expect(h.ctl.seats.every((s) => s.second === null && s.character === null)).toBe(true);
+  });
+
+  it('is for small tables: with more players (or characters off) everybody plays one', () => {
+    const limit = D.config.room.dualMaxPlayers;
+    const full = lobby(limit + 1, true);
+    full.ctl.message('s1', 'setConfig', { dual: true });
+    full.ctl.message('s1', 'start', {});
+    expect(full.out.last('room', 's1').picking.order).toHaveLength(limit + 1);
+    const fits = lobby(limit, true);
+    fits.ctl.message('s1', 'setConfig', { dual: true });
+    fits.ctl.message('s1', 'start', {});
+    expect(fits.out.last('room', 's1').picking.order).toHaveLength(2 * limit);
+    const off = lobby(2, true);
+    off.ctl.message('s1', 'setConfig', { dual: true, characters: false });
+    off.ctl.message('s1', 'start', {});
+    expect(off.ctl.phase).toBe('playing');
+    expect(off.ctl.state!.players.every((p) => !p.character && !p.second)).toBe(true);
+  });
+
+  it('Bốc thăm draws two for everyone, and computer players pick twice', () => {
+    const drawn = lobby(3, true);
+    drawn.ctl.message('s1', 'setConfig', { dual: true, draft: 'random' });
+    drawn.ctl.message('s1', 'start', {});
+    drawn.clock.advance(sec(T.drawRevealSec) * 6);
+    expect(drawn.ctl.phase).toBe('playing');
+    expect(new Set(drawn.ctl.seats.flatMap((s) => [s.character, s.second])).size).toBe(6);
+
+    const { ctl, clock } = harness({ botDelayMs: 500 });
+    ctl.join('s1', { bots: 1 });
+    ctl.message('s1', 'setConfig', { dual: true });
+    ctl.message('s1', 'start', {});
+    for (let i = 0; i < 20 && ctl.phase === 'picking'; i++) {
+      ctl.message('s1', 'pick', { random: true });
+      clock.advance(500);
+    }
+    expect(ctl.phase).toBe('playing');
+    expect(new Set(ctl.state!.players.flatMap((p) => [p.character, p.second!.character])).size).toBe(4);
   });
 });
 

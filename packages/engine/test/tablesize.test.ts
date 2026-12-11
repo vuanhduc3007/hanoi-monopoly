@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { autoBoard, characterFor, createGame, dataFor, defaultData, largeData as L } from '../src';
+import { autoBoard, characterFor, createGame, dataFor, defaultData, largeData as L, modeOverrides, type GameData } from '../src';
 
 describe('character numbers by table size (byTableSize)', () => {
   it('the first matching override replaces passives / drawbacks and merges into the skill', () => {
     const withOverride = Object.values(defaultData.characters).filter((c) => c.byTableSize?.length);
     expect(withOverride.length).toBeGreaterThan(0);
+    // byTableSize on its own: what byMode adds on top has its own test below.
+    const d: GameData = {
+      ...defaultData,
+      characters: Object.fromEntries(Object.entries(defaultData.characters).map(([id, c]) => [id, { ...c, byMode: undefined }])),
+    };
     for (const ch of withOverride) {
       for (const o of ch.byTableSize!) {
         for (const n of o.players) {
-          const at = characterFor(defaultData, ch.id, n);
+          const at = characterFor(d, ch.id, n);
           const first = ch.byTableSize!.find((x) => x.players.includes(n))!;
           if (first.passives) expect(at.passives).toEqual(first.passives);
           if (first.drawbacks) expect(at.drawbacks).toEqual(first.drawbacks);
@@ -17,8 +22,28 @@ describe('character numbers by table size (byTableSize)', () => {
       }
       // A table size no override lists plays the base character.
       const plain = [2, 3, 4, 5, 6, 7, 8].find((n) => !ch.byTableSize!.some((o) => o.players.includes(n)));
-      if (plain !== undefined) expect(characterFor(defaultData, ch.id, plain)).toBe(defaultData.characters[ch.id]);
+      if (plain !== undefined) expect(characterFor(d, ch.id, plain)).toBe(d.characters[ch.id]);
     }
+  });
+
+  it('the kind of table (byMode) goes on top of that: every entry that fits, the last one wins', () => {
+    const tables = [{}, { mode: 'quick' as const }, { teams: true }, { mode: 'quick' as const, teams: true }, { dual: true }];
+    let checked = 0;
+    for (const ch of Object.values(defaultData.characters)) {
+      for (const table of tables) {
+        for (const n of [2, 3, 4, 6, 8]) {
+          const fits = modeOverrides(ch, n, table);
+          const at = characterFor(defaultData, ch.id, n, table);
+          const last = <K extends 'passives' | 'drawbacks'>(key: K) => fits.filter((m) => m[key]).at(-1)?.[key];
+          if (last('passives')) expect(at.passives, `${ch.id} ${n}`).toEqual(last('passives'));
+          if (last('drawbacks')) expect(at.drawbacks, `${ch.id} ${n}`).toEqual(last('drawbacks'));
+          const skill = Object.assign({}, ...fits.map((m) => m.skill ?? {}));
+          expect(at.skill, `${ch.id} ${n}`).toMatchObject(skill);
+          checked += fits.length;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('a real game uses the override for its own table size', () => {

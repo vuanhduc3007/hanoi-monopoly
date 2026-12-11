@@ -3,10 +3,13 @@
  * descriptions are generated from the JSON effect data, so numbers stay in
  * sync with data/*.json.
  */
-import { contributionShares, sicboStake, type Effect, type GameEvent } from '@hanoi-monopoly/engine';
+import { contributionShares, modeOverrides, sicboStake, type Effect, type GameEvent } from '@hanoi-monopoly/engine';
 import { charOf, D, tableKind, tableOpponents, tablePlayers } from '../lib/gameData';
 
 const nf = new Intl.NumberFormat('vi-VN');
+/** Building before the whole group is owned: 2 of 3 tiles (economy.json). */
+const EARLY = D.economy.earlyBuild!;
+export const number = (n: number) => nf.format(n);
 export const money = (n: number) => `${nf.format(n)} ${D.economy.currency}`;
 export const pct = (rate: number) => `${Math.round(rate * 100)}%`;
 
@@ -16,14 +19,24 @@ export const groupName = (g: string) => D.groups[g]?.name ?? g;
 type P = Record<string, string | number | boolean>;
 const n = (x: string | number | boolean | undefined) => Number(x ?? 0);
 export const charName = (id: string | null | undefined) => (id ? (D.characters[id]?.name ?? id) : 'Không nhân vật');
+/** "Cò đất", or "Cò đất + Thợ xây" in a Song nhân vật game. */
+export const charNames = (ids: string[]) => (ids.length ? ids.map(charName).join(' + ') : charName(null));
+/** A skill by its type (no two characters share one). */
+const skillName = (type: unknown) => Object.values(D.characters).find((c) => c.skill.type === type)?.skill.name ?? '';
 export const cardName = (id: string) => D.cards[id]?.name ?? id;
 
 export const t = {
   appTitle: 'Cờ Tỷ Phú Hà Nội',
   tagline: 'Từ ven đô vào Phố cổ — đất càng gần Hồ Gươm càng đắt.',
   defaultName: (n: number) => `Người chơi ${n}`,
+  /** Computer players, by their number at the table: names from folk tales. */
+  botName: (n: number) => {
+    const names = ['Chú Cuội', 'Cô Tấm', 'Thạch Sanh', 'Thánh Gióng', 'Chị Hằng', 'Trạng Quỳnh', 'Mai An Tiêm'];
+    return names[n - 1] ?? `Máy ${n}`;
+  },
   spectator: 'Khán giả',
   bot: 'Bot',
+  computer: 'Máy',
   host: 'Chủ phòng',
   you: 'Bạn',
 
@@ -31,19 +44,37 @@ export const t = {
   home: {
     yourName: 'Tên của bạn',
     create: 'Tạo phòng',
+    solo: '🤖 Chơi với máy',
+    soloHint: (bots: number) => `Không cần đợi ai: bạn và ${bots} máy, bấm Bắt đầu là chơi. Bạn bè vẫn vào được bằng mã phòng.`,
     joinCode: 'Mã phòng',
+    joinTitle: 'Hoặc vào phòng của bạn bè',
+    joinHint: 'Mã gồm 6 chữ và số, nằm trong lời mời bạn nhận được.',
     join: 'Vào phòng',
     watch: 'Xem',
+    invited: 'Bạn được mời vào phòng',
+    otherwise: 'Hoặc tự mở bàn',
     howTo: 'Cách chơi',
     howToText: [
       `Mỗi lượt tung 2 xúc xắc, đi theo số bước. Qua ${D.board[0].name} nhận lương.`,
       'Dừng ở ô chưa có chủ: mua theo giá in hoặc từ chối để đấu giá.',
-      'Sở hữu đủ nhóm màu để xây nhà, khách sạn và thu tiền thuê cao hơn.',
+      `Nhóm ${EARLY.minGroupSize} ô: có ${EARLY.minGroupSize - EARLY.missing}/${EARLY.minGroupSize} ô cùng màu là xây được nhà đầu tiên trên các ô đó. Có đủ nhóm thì xây tiếp, lên khách sạn, và thuê đất trống cũng gấp ${D.economy.monopolyBaseRentMultiplier}.`,
       'Thẻ Cơ hội, Cộng đồng và Hanoi Event có thể làm thay đổi cả bàn.',
       'Người cuối cùng không phá sản thắng (chế độ Nhanh: tài sản cao nhất khi hết giờ).',
     ],
     connecting: 'Đang kết nối…',
+    waking: 'Máy chủ đang thức dậy (nó ngủ khi không có ai chơi). Lần đầu mất khoảng 1 phút, bạn cứ để nguyên trang này.',
+    giveUp: 'Thôi, không đợi nữa',
     reconnecting: 'Mất kết nối, đang nối lại…',
+    retryNow: 'Thử lại ngay',
+    toHome: 'Về trang chủ',
+  },
+
+  leave: {
+    title: 'Rời phòng giữa ván?',
+    body: (code: string) => `Máy sẽ chơi thay bạn. Muốn chơi tiếp thì vào lại bằng mã ${code} trên đúng máy và trình duyệt này.`,
+    bodyAlone: 'Ván này không còn người nào khác, nên bạn rời đi là ván kết thúc luôn.',
+    stay: 'Ở lại',
+    confirm: 'Rời ván',
   },
 
   // S2
@@ -80,13 +111,25 @@ export const t = {
   lobby: {
     title: 'Phòng chờ',
     code: 'Mã phòng',
-    copyLink: 'Sao chép link mời',
+    copyLink: 'Sao chép lời mời',
     copied: 'Đã sao chép',
+    share: 'Gửi lời mời',
+    /** What a friend receives: the code too, because some browsers do not carry it over from the link. */
+    invitation: (code: string, link: string) =>
+      `Vào chơi Cờ Tỷ Phú Hà Nội với mình nhé!\n${link}\nMã phòng: ${code} (nếu trang chưa tự điền)`,
+    addBot: '🤖 Thêm máy',
+    alone: 'Cần ít nhất 2 người: gửi lời mời cho bạn bè, hoặc bấm Thêm máy để chơi ngay.',
+    removeBot: 'Bỏ',
     kick: 'Mời ra',
     kickTitle: (name: string) => `Mời ${name} ra khỏi phòng?`,
     kickBody: 'Người này sẽ rời phòng ngay và không vào lại phòng này được nữa.',
     kickConfirm: 'Mời ra',
     kickCancel: 'Thôi',
+    /** Someone who dropped out: the seat is freed, they may come back. */
+    freeTitle: (name: string) => `Bỏ ghế của ${name}?`,
+    freeBody: 'Người này đang mất kết nối. Bỏ ghế để chơi trước; họ vẫn vào lại phòng này được nếu ván chưa bắt đầu.',
+    freeConfirm: 'Bỏ ghế',
+    absent: 'Ván vẫn bắt đầu được khi có người mất kết nối: ai đã sẵn sàng thì máy chơi thay đến khi họ quay lại, ai chưa thì không có trong ván.',
     players: 'Người chơi',
     ready: 'Sẵn sàng',
     notReady: 'Chưa sẵn sàng',
@@ -98,8 +141,15 @@ export const t = {
     mode: 'Chế độ',
     modes: { classic: 'Truyền thống', quick: 'Nhanh' },
     characters: 'Nhân vật',
+    dual: (max: number) => `Song nhân vật (tối đa ${max} người)`,
+    dualHint: 'Mỗi người chọn 2 nhân vật: có đủ điểm mạnh, điểm yếu và dùng được cả hai kỹ năng.',
+    /** The table is too big for it right now. */
+    dualTooMany: (n: number) => `Đang có ${n} người (tính cả máy) nên ván này mỗi người vẫn chơi 1 nhân vật.`,
     scholarshipFund: 'Quỹ khuyến học',
     buildingLimit: 'Giới hạn số nhà / khách sạn của ngân hàng',
+    landRush: 'Sốt đất',
+    landRushHint: (r: { fromRound: number; everyRounds: number; step: number }) =>
+      `Từ vòng ${r.fromRound} mọi tiền thuê ×${1 + r.step}, rồi cứ ${r.everyRounds} vòng lại tăng thêm (×${1 + 2 * r.step}, ×${1 + 3 * r.step}…), để ván không kéo dài mãi.`,
     board: 'Bàn cờ',
     boards: {
       auto: 'Tự động theo số người',
@@ -130,18 +180,45 @@ export const t = {
   pick: {
     title: 'Chọn nhân vật',
     yourTurn: 'Đến lượt bạn chọn',
+    /** Song nhân vật: the first, then the second character. */
+    yourFirst: 'Đến lượt bạn chọn nhân vật thứ nhất',
+    yourSecond: (first: string) => `Chọn nhân vật thứ hai, đi cùng ${first}`,
     waiting: (name: string) => `${name} đang chọn…`,
     order: 'Thứ tự chọn',
     passive: 'Nội tại',
     drawback: 'Điểm yếu',
     skill: 'Kỹ năng',
     taken: (name: string) => `Đã chọn: ${name}`,
-    choose: 'Chọn',
+    choose: (name: string) => `Chọn ${name}`,
+    orders: 'Thứ tự chọn và thứ tự đi',
     turnOrder: 'Thứ tự lượt',
     turnOrderTeams: 'các đội đi xen kẽ, đội có người tung cao nhất đi trước',
     random: 'Chọn ngẫu nhiên',
     drawing: (name: string) => `Đang bốc thăm cho ${name}…`,
     drawTitle: 'Bốc thăm nhân vật',
+    /** What playing each character comes down to, in a few words (the numbers are in the details). */
+    taglines: {
+      C01: 'Mua đứt đất lẻ của đối thủ',
+      C02: 'Ăn vạ để giảm tiền thuê, né CSGT',
+      C03: 'Tung lại, chỉnh bước đi',
+      C04: 'Bóc phốt, chặn thu tiền thuê',
+      C05: 'Nhân đôi tiền thuê một nhóm',
+      C06: 'Chọn thẻ đẹp, hủy thẻ xấu',
+      C07: 'Xin học bổng từ Quỹ',
+      C08: 'Bay thẳng tới ô mình muốn',
+      C09: 'Mở sòng tài xỉu, làm nhà cái',
+      C10: 'Xây nhà không mất tiền',
+      C11: 'Bắt đáy đất thế chấp, ăn cổ tức',
+      C12: 'Thu quỹ cả khu phố',
+      C13: 'Mua đất từ xa, giá rẻ',
+      C14: 'Tăng tiền thuê mãi mãi',
+      C15: 'Dời nhà sang ô đắt hơn',
+      C16: 'Cho vay nóng, ăn lãi',
+      C17: 'Đổi chỗ với đối thủ',
+      C18: 'Hứng tiền phạt của cả bàn',
+      C19: 'Truy thu tiền mặt của đối thủ',
+      C20: 'Quay ngược thời gian',
+    } as Record<string, string>,
   },
 
   teams: {
@@ -182,7 +259,10 @@ export const t = {
     noEffects: 'Không có thẻ ⏳',
     decks: 'Bộ thẻ',
     dice: 'Xúc xắc',
-    turn: (n: number) => `Lượt ${n}`,
+    round: (n: number) => `Vòng ${n}`,
+    landRush: (factor: number, next: { round: number; factor: number }) =>
+      `Sốt đất: tiền thuê ×${factor} (×${next.factor} từ vòng ${next.round})`,
+    landRushSoon: (next: { round: number; factor: number }) => `Sốt đất từ vòng ${next.round}: tiền thuê ×${next.factor}`,
     turnOf: (name: string) => `Lượt của ${name}`,
     log: 'Nhật ký',
     chat: 'Trò chuyện',
@@ -199,8 +279,8 @@ export const t = {
     clockExtended: `(+${Math.round((D.config.timers.assetsExtraSec ?? 120) / 60)} phút suy nghĩ)`,
     seconds: (n: number) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n}s`),
     until: (name: string) => `đến lượt kế của ${name}`,
-    blockRent: 'đất của đối thủ không thu thuê',
-    groupRent: (groups: string, mult: number) => `thuê ${groups} x${mult}`,
+    blockRent: (who: string) => `Đất của ${who} không thu tiền thuê`,
+    fundraiser: (who: string) => `Thuế, phí, tiền phạt của đối thủ chảy vào túi ${who}`,
     deckNames: { chance: 'Cơ hội', community: 'Cộng đồng', event: 'Hanoi Event' },
   },
 
@@ -236,7 +316,19 @@ export const t = {
     buildings: 'Công trình',
     transportRent: (n: number) => `Sở hữu ${n} ô`,
     utilityRent: (n: number, mult: number) => `Sở hữu ${n} ô: ${mult} × tổng xúc xắc`,
+    landRush: (factor: number) => `Đang Sốt đất: tiền thuê dưới đây đã nhân ${factor}`,
     heritage: 'Di sản — không mua bán được',
+    /** Tiles nobody can own: what happens to whoever stops there. */
+    go: (salary: string) => `Mỗi lần đi qua hoặc dừng ở đây, bạn nhận lương ${salary}.`,
+    tax: (amount: string, toFund: boolean) => `Dừng ở đây phải nộp ${amount}${toFund ? ' vào Quỹ khuyến học' : ''}.`,
+    taxFree: 'Nhân vật của bạn được miễn khoản này.',
+    card: (deck: string) => `Dừng ở đây thì rút 1 thẻ ${deck}.`,
+    jail: (fine: string, turns: number) =>
+      `Đi ngang hoặc dừng ở đây thì không sao. Bị bắt vào thì phải nộp phạt ${fine}, dùng thẻ Giấy tờ xe hoặc tung đôi mới ra được; sau ${turns} lượt thì buộc phải nộp phạt.`,
+    goToJail: (jail: string) => `Dừng ở đây thì bị bắt, vào thẳng ${jail} và không được nhận lương.`,
+    goToJailImmune: 'Nhân vật của bạn không bị bắt ở đây.',
+    park: (fund: string) => `Dừng đúng ô này nhận hết Quỹ khuyến học (đang có ${fund}). Đi ngang thì không được.`,
+    parkOff: 'Chỗ nghỉ chân: không mất tiền, không được tiền.',
     close: 'Đóng',
   },
 
@@ -252,6 +344,10 @@ export const t = {
     noBid: 'Chưa ai trả giá',
     noBidFrom: (start: string) => `Chưa ai trả giá · giá khởi điểm ${start} (nửa giá đất)`,
     bid: 'Trả giá',
+    pass: 'Không trả giá',
+    passed: 'Bạn không trả giá ô này. Đang chờ người khác…',
+    leading: 'Bạn đang dẫn giá. Chờ xem có ai trả cao hơn không…',
+    teamLeading: (who: string) => `Đội bạn đang dẫn giá (${who}). Chờ xem có ai trả cao hơn không…`,
     payFine: (fine: string) => `Nộp phạt ${fine}`,
     useJailCard: 'Dùng Giấy tờ xe',
     jailPrompt: 'Bạn đang ở Bãi giữ xe',
@@ -275,6 +371,18 @@ export const t = {
       `Bạn cần trả ${amount} nhưng chỉ có ${cash}. Bán nhà, thế chấp (nút Tài sản) hoặc giao dịch cho đủ tiền rồi bấm Trả nợ.`,
     payDebt: 'Trả nợ',
     bankrupt: 'Tuyên bố phá sản',
+    bankruptTitle: 'Phá sản thật chứ?',
+    bankruptBody:
+      'Bán hết nhà và thế chấp hết đất bạn vẫn không đủ trả. Phá sản là thua ván này: tiền và đất về tay người bạn nợ, nợ ngân hàng thì đất đem đấu giá.',
+    bankruptSaved: 'Nhân vật của bạn có nội tại cứu phá sản: nếu chưa dùng và đủ điều kiện thì nó cứu bạn trước.',
+    bankruptTrade: 'Còn một cách: mở Giao dịch, bán đất cho người khác với giá cao hơn giá thế chấp.',
+    bankruptConfirm: 'Chấp nhận phá sản',
+    autoRaise: 'Để máy gom tiền trả giúp',
+    autoRaiseTitle: 'Để máy bán và thế chấp giúp?',
+    autoRaiseBody:
+      'Máy bán nhà trước, rồi thế chấp đất, từ nhóm rẻ nhất, đến khi vừa đủ tiền trả. Bạn vẫn chơi tiếp. Muốn tự chọn bán ô nào thì mở Tài sản.',
+    autoRaiseConfirm: 'Gom tiền và trả',
+    notYet: 'Khoan đã',
     inherit: (tile: string) => `Bạn nhận ${tile} đang thế chấp`,
     inheritUnmortgage: (cost: string) => `Chuộc ngay (${cost})`,
     inheritKeep: (cost: string) => `Giữ thế chấp, trả lãi ${cost}`,
@@ -285,7 +393,7 @@ export const t = {
       notReady: '',
       notEnd: 'Chỉ dùng ở cuối lượt của bạn',
       jail: 'Không dùng khi đang ở Bãi giữ xe',
-      changed: 'Lượt này đã mua, xây, bán, thế chấp, rút thẻ hoặc giao dịch — không quay ngược được',
+      changed: 'Lượt này đã mua, xây, bán, thế chấp, rút thẻ, giao dịch hoặc dùng kỹ năng khác — không quay ngược được',
     } as Record<string, string>,
     chooseGroup: 'Chọn nhóm màu',
     skillUsed: 'Đã dùng kỹ năng',
@@ -464,11 +572,45 @@ export const t = {
     RULE: 'Không hợp lệ theo luật.',
     RATE_LIMIT: 'Gửi chậm lại một chút.',
     INTERNAL: 'Lỗi máy chủ.',
-    CONNECT: 'Không vào được phòng. Kiểm tra mã phòng.',
+    CONNECT: 'Không nối được với máy chủ. Kiểm tra mạng rồi thử lại.',
+    ROOM_NOT_FOUND: 'Không có phòng này. Kiểm tra lại mã, hoặc phòng đã đóng.',
+    ROOM_GONE: 'Phòng này không còn nữa: ván đã kết thúc, hoặc máy chủ vừa khởi động lại.',
+    NO_SEAT: 'Bạn không còn ghế trong phòng này.',
+    REPLACED: 'Phòng này vừa được mở ở một tab khác. Chơi tiếp ở tab đó, hoặc vào lại ở đây.',
     KICKED: 'Chủ phòng đã mời bạn ra khỏi phòng này.',
   } as Record<string, string>,
 
-  sound: { mute: 'Tắt tiếng', unmute: 'Bật tiếng' },
+  sound: { mute: 'Tắt tiếng và rung', unmute: 'Bật tiếng và rung' },
+  /** The page's title while it is out of sight. */
+  alerts: {
+    start: 'Ván đã bắt đầu',
+    pick: 'Đến lượt bạn chọn nhân vật',
+    turn: 'Đến lượt bạn!',
+    ask: 'Đang chờ bạn quyết định',
+    trade: 'Có người muốn giao dịch với bạn',
+  },
+  /** What a tile for sale is worth to you (buy prompt, auctions). */
+  land: {
+    rent: 'Tiền thuê',
+    group: (name: string) => `nhóm ${name}`,
+    stations: (n: number) => `cả ${n} bến`,
+    utilities: 'cả điện và nước',
+    withSet: (set: string, rent: string) => `đủ ${set} ${rent}`,
+    withHouse: (rent: string) => `có 1 nhà ${rent}`,
+    perPoint: (rent: string) => `${rent} × điểm xúc xắc`,
+    others: 'Cùng nhóm:',
+    yours: 'của bạn',
+    free: 'chưa có chủ',
+    completes: (set: string) => `Mua là đủ ${set}`,
+    firstHouse: (n: number, size: number) => `Mua là có ${n}/${size} ô cùng màu, xây được nhà đầu tiên`,
+    rival: (name: string, set: string) => `${name} chỉ thiếu ô này là đủ ${set}`,
+    left: 'Mua xong bạn còn',
+  },
+  /** Ready-made chat lines; at most 32 characters (the server cuts the rest). */
+  emotes: {
+    button: 'Gửi nhanh một câu',
+    list: ['😱 Toang rồi!', '⏰ Nhanh lên nào!', '😂 Haha!', '🤑 Nộp tiền đây!', '😭 Cháy túi rồi', '🤝 Đổi đất không?', '👏 Đánh hay!', '🙏 Tha cho tôi!'],
+  },
   // Hướng dẫn người mới (lib/tutorial.ts decides when each tip shows)
   tutorial: {
     name: 'Hướng dẫn người mới',
@@ -536,7 +678,7 @@ export const t = {
         body: [
           'Ai trả cao nhất khi đồng hồ hết thì được ô này. Giá khởi điểm là nửa giá đất, nên có thể mua rẻ hơn giá gốc đến một nửa. Nhập số tiền rồi bấm Trả giá.',
           'Không ai trả nổi giá khởi điểm thì ô vẫn của ngân hàng.',
-          'Mỗi lần có người trả giá, đồng hồ đếm lại vài giây. Không muốn mua thì cứ để yên.',
+          'Mỗi lần có người trả giá, đồng hồ đếm lại vài giây. Không muốn mua thì bấm Không trả giá để cả bàn khỏi chờ.',
         ],
       }),
       payRent: (p: P) => ({
@@ -609,6 +751,15 @@ export const t = {
           `Ngân hàng thu nợ ${money(n(p.toBank))}, ${p.owner} nhận ${money(n(p.toOwner))}. Mỗi lượt mua tối đa 1 ô. Đất của bạn cũng vậy: thế chấp xong nhớ chuộc trước khi hết lượt kế tiếp.`,
         ],
       }),
+      landRush: (p: P) => ({
+        title: p.started ? `Đang Sốt đất: tiền thuê ×${p.factor}` : 'Sắp Sốt đất',
+        body: [
+          p.started
+            ? `Mọi tiền thuê trên bàn đang nhân ${p.factor}, và cứ ${p.every} vòng lại tăng thêm cho đến hết ván.`
+            : `Từ vòng ${p.round}, mọi tiền thuê trên bàn nhân ${p.factor}, rồi cứ ${p.every} vòng lại tăng thêm.`,
+          'Giữ sẵn tiền mặt để trả thuê. Đất nhiều nhà thu về rất mạnh, nên chuộc đất và xây nhà sớm.',
+        ],
+      }),
       built: (p: P) => ({
         title: 'Có nhà rồi — xây tiếp',
         body: [
@@ -635,7 +786,7 @@ export const t = {
         title: 'Thiếu tiền trả nợ!',
         body: [
           `Bạn phải trả ${money(n(p.amount))} nhưng chỉ có ${money(n(p.cash))}. Mở Tài sản để bán nhà hoặc thế chấp đất, hoặc Giao dịch bán đất cho người khác.`,
-          'Gom đủ rồi bấm Trả nợ. Không cứu được nữa thì bấm Tuyên bố phá sản.',
+          'Gom đủ rồi bấm Trả nợ, hoặc bấm Để máy gom tiền trả giúp. Chỉ khi bán hết, thế chấp hết vẫn thiếu thì mới phá sản.',
         ],
       }),
       mortgaged: (p: P) => ({
@@ -650,11 +801,14 @@ export const t = {
         body: [`${p.from} vừa trả bạn ${money(n(p.amount))} tiền thuê. Càng nhiều đất, đủ nhóm và nhiều nhà thì khoản này càng lớn.`],
       }),
       skill: (p: P) => {
-        const c = charOf(String(p.character));
+        const ids = String(p.characters).split(',');
+        const skills = ids.map((id) => charOf(id).skill.name);
         return {
-          title: `Nhân vật của bạn: ${c.name}`,
+          title: `Nhân vật của bạn: ${charNames(ids)}`,
           body: [
-            `Nhân vật có nội tại (tự có tác dụng), điểm yếu và kỹ năng ${c.skill.name}. Nút kỹ năng hiện trong khung bên dưới khi dùng được (một số kỹ năng tự kích hoạt); dùng xong phải chờ vài lượt.`,
+            ids.length > 1
+              ? `Bạn có nội tại, điểm yếu của cả hai nhân vật và hai kỹ năng: ${skills.join(', ')}. Mỗi kỹ năng có nút riêng trong khung bên dưới khi dùng được, dùng xong chờ riêng vài lượt.`
+              : `Nhân vật có nội tại (tự có tác dụng), điểm yếu và kỹ năng ${skills[0]}. Nút kỹ năng hiện trong khung bên dưới khi dùng được (một số kỹ năng tự kích hoạt); dùng xong phải chờ vài lượt.`,
             'Bấm Nhân vật để đọc chi tiết nhân vật của mọi người.',
           ],
         };
@@ -703,7 +857,6 @@ export const t = {
     house: (name: string, tile: string) => `${name} xây nhà ở ${tile}`,
     hotel: (name: string, tile: string) => `${name} lên khách sạn ở ${tile}`,
   },
-  pick3d: 'Xem nhân vật',
   diceResult: (name: string, dice: number[], sum: number) => `${name} tung ${dice.join(' + ')}${dice.length > 1 ? ` = ${sum}` : ''}`,
   doubles: 'Đôi! Được tung tiếp',
   sicboTitle: (host: string) => `Sòng tài xỉu của ${host}`,
@@ -714,6 +867,10 @@ export const t = {
     title: 'Rút thẻ',
     flip: 'Bấm vào lá bài để lật!',
     waiting: (name: string) => `${name} đang rút thẻ…`,
+  },
+  landRush: {
+    title: (factor: number) => `🔥 Sốt đất! Tiền thuê ×${factor}`,
+    body: 'Mọi ô đất, bến xe, điện nước đều tăng',
   },
   arrest: {
     title: '🚨 CSGT thổi còi!',
@@ -959,7 +1116,7 @@ export function describeTrait(e: Effect): string {
         e.maxAmount !== undefined ? `, tối đa ${money(e.maxAmount)}` : ''
       })`;
     case 'rewind':
-      return 'Cuối lượt của bạn: quay ngược cả lượt — về lại ô đầu lượt, tiền trao tay trong lượt đó hoàn lại như cũ, rồi tung lại. Không dùng được nếu trong lượt đã mua, xây, bán, thế chấp, rút thẻ, giao dịch, hoặc đang ở Bãi giữ xe';
+      return 'Cuối lượt của bạn: quay ngược cả lượt — về lại ô đầu lượt, tiền trao tay trong lượt đó hoàn lại như cũ, rồi tung lại. Không dùng được nếu trong lượt đã mua, xây, bán, thế chấp, rút thẻ, giao dịch, dùng kỹ năng khác, hoặc đang ở Bãi giữ xe';
     case 'revive':
       return 'Xuân Thu Thiền (1 lần mỗi ván): khi bán hết vẫn không trả nổi nợ, thời gian quay ngược — món nợ biến mất, bạn về lại ô đầu lượt gần nhất với số tiền lúc đó';
     case 'collect_contribution':
@@ -1019,18 +1176,15 @@ const DECK_NAMES: Record<string, string> = { chance: 'Cơ hội', community: 'C�
 export function describeCharacter(id: string, players?: number) {
   const c = charOf(id, players);
   const sizes = (D.characters[id].byTableSize ?? []).flatMap((o) => o.players);
-  const n = players ?? tablePlayers();
-  const kind = tableKind();
-  const modes = (D.characters[id].byMode ?? []).filter(
-    (m) =>
-      (m.mode === undefined || m.mode === (kind.mode ?? 'classic')) &&
-      (m.teams === undefined || m.teams === !!kind.teams) &&
-      (!m.players || m.players.includes(n)),
-  );
-  const modeName = [kind.mode === 'quick' ? 'Nhanh' : null, kind.teams ? 'Đội' : null].filter(Boolean).join(' + ');
+  const own = modeOverrides(D.characters[id], players ?? tablePlayers(), tableKind());
+  const modeName = [
+    own.some((m) => m.mode === 'quick') ? 'Nhanh' : null,
+    own.some((m) => m.teams) ? 'Đội' : null,
+    own.some((m) => m.dual) ? 'Song nhân vật' : null,
+  ].filter(Boolean).join(' + ');
   const notes = [
-    players !== undefined && sizes.includes(players) ? `bàn ${players} người` : null,
-    modes.length && modeName ? `chế độ ${modeName}` : null,
+    players !== undefined && (sizes.includes(players) || own.some((m) => m.players)) ? `bàn ${players} người` : null,
+    modeName ? `chế độ ${modeName}` : null,
   ].filter(Boolean);
   // A trait switched off at this table (0% off, 0 commission) is not worth a line.
   const working = c.passives.filter(
@@ -1058,7 +1212,6 @@ export type NameOf = (playerId: string) => string;
 
 export interface Who {
   name: NameOf;
-  character: (playerId: string) => string | null;
 }
 
 const to = (target: unknown, name: NameOf): string => {
@@ -1133,6 +1286,8 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
         : `Không ai mua ${tileName(e.propertyId as string)}`;
     case 'dealt':
       return `${p} được chia ${tileName(e.propertyId as string)} (${money(e.price as number)})`;
+    case 'landRush':
+      return `🔥 Sốt đất: từ vòng ${e.round} mọi tiền thuê ×${e.factor}`;
     case 'rentDue':
       return null;
     case 'rentWaived':
@@ -1250,13 +1405,13 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
         return `${p} mua đứt ${tileName(e.propertyId as string)} của ${name(e.from as string)} giá ${money(e.amount as number)}`;
       if (e.skill === 'scholarship')
         return `${p} săn được học bổng ${money(e.amount as number)}${e.fromFund ? ' từ Quỹ khuyến học' : ' từ ngân hàng'}`;
-      return `${p} dùng kỹ năng ${D.characters[who.character(e.player as string) ?? '']?.skill.name ?? ''}`.trim();
+      return `${p} dùng kỹ năng ${skillName(e.skill)}`.trim();
     case 'bailout':
       return `Bố ơi cứu con: ngân hàng trả hộ ${p} ${money(e.amount as number)}`;
     case 'skillTriggered':
       return `${p} tốt nghiệp — lương tăng`;
     case 'skillReady':
-      return `${p} hồi kỹ năng ${D.characters[who.character(e.player as string) ?? '']?.skill.name ?? ''}`.trim();
+      return `${p} hồi kỹ năng ${skillName(e.skill)}`.trim();
     case 'decisionRequired':
       return null;
     case 'gameCreated':
@@ -1275,5 +1430,5 @@ export const ENGINE_EVENT_TYPES_HANDLED = [
   'cardEffect', 'cardDrawing', 'deckEmpty', 'effectStarted', 'effectExpired', 'jailed', 'leftJail', 'stayedInJail',
   'goToJailIgnored', 'built', 'buildingSold', 'mortgaged', 'unmortgaged', 'mortgageBought', 'tradeProposed', 'tradeCountered', 'tradeAccepted',
   'tradeRejected', 'tradeCancelled', 'debt', 'loan', 'cardImmune', 'bailout', 'revived', 'surrendered', 'teamSurrenderProposed', 'teamSurrenderAgreed', 'teamSurrenderDeclined', 'teamSurrendered', 'bankrupt', 'skillUsed', 'skillTriggered', 'skillReady', 'decisionRequired', 'sicbo', 'sicboOpened', 'betPlaced', 'sicboRolled',
-  'gameCreated', 'gameOver',
+  'gameCreated', 'gameOver', 'landRush',
 ];

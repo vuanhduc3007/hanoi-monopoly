@@ -6,7 +6,7 @@ export function replay(log: GameLog, data?: GameData): GameState {
   const d = data ?? dataFor(log.config.board);
   let s = createGame(
     {
-      players: log.players.map((p) => ({ id: p.id, name: p.name ?? undefined, character: p.character, team: p.team })),
+      players: log.players.map((p) => ({ ...p, name: p.name ?? undefined })),
       seed: log.seed,
       config: log.config,
     },

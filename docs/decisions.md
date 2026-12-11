@@ -673,3 +673,97 @@ Các chỉnh chính (đầy đủ ở `data/characters.json`):
 - `docs/bug-tests.md` liệt kê từng lỗi đã gặp và test giữ nó không quay lại. Lỗi mới cũng ghi vào đó.
 - Test mới: `engine/test/regressions.test.ts`, `client/test/regressions.test.tsx`, `client/test/board3d.test.tsx`, `client/test/itchBuild.test.ts`. Đã thử gài lại lỗi cũ vào mã nguồn để chắc test bắt được.
 - Cửa sổ (Tài sản, Giao dịch, chi tiết ô…) trước đây nền trong 8%, chữ bàn cờ lộ qua; giờ nền đặc. Trên điện thoại, bảng Tài sản xếp tên ô một dòng, nút một dòng.
+
+## Sốt đất, Song nhân vật, chơi với máy, link mời itch.io
+
+Yêu cầu: sửa 10 lỗi tìm được khi rà lại cả game, thêm máy ở phòng chờ, đổi link mời sang itch.io, và làm hết các đề xuất cải thiện. Danh sách lỗi và test: `docs/bug-tests.md`.
+
+### Sốt đất: ván đông người phải kết thúc được
+
+Đo bằng bot trước khi có luật: bàn 6 người 45% số ván, bàn 8 người 52% số ván vẫn chưa xong sau 200 vòng. Đã thử 6 cách (300 ván mỗi cách, dừng ở vòng 150):
+
+| Cách | Chưa xong: 4 / 6 / 8 người |
+| --- | --- |
+| Không có luật | 9% / 42% / 56% |
+| Thuê +25% mỗi 5 vòng từ vòng 20, tối đa x3 | 3% / 21% / 24% |
+| Thuê +50% mỗi 5 vòng từ vòng 20, tối đa x4 | 1% / 10% / 11% |
+| Thuê +50% mỗi 5 vòng từ vòng 30, tối đa x4 | 1% / 15% / 12% |
+| **Thuê +100% mỗi 10 vòng từ vòng 25, không trần** | **0% / 2% / 1%** |
+| Lương giảm 25% mỗi 5 vòng từ vòng 20 | 1% / 11% / 22% |
+
+Chọn dòng in đậm: dễ nhớ nhất (x2, x3, x4…), ván ngắn kết thúc trước vòng 25 không bị ảnh hưởng, và có trần thì vẫn còn ván không dứt.
+
+- **Một vòng** = mỗi người còn trong ván đi một lượt (`state.turn.round`), không phải số lượt chia cho số người lúc đầu: người phá sản không làm vòng trôi chậm đi.
+- **Thứ tự tính thuê**: sau "x2 đủ nhóm", trước thẻ ⏳ và kỹ năng giảm, làm tròn một lần ở cuối.
+- **Mặc định** bật ở Truyền thống, tắt ở Nhanh (đã có giờ kết thúc). Chủ phòng đổi được.
+- Số vòng trung vị trước → sau: 2 người 59 → 43, 3 người 47 → 37, 4 người 45 → 36, 6 người 79 → 44, 8 người 201 → 51. Không còn ván nào chạm mốc 200 vòng.
+
+### Song nhân vật: bàn 2–3 người bớt lặp lại
+
+Bàn 2 người: 60% số lượt không ai động tới ai. Bot dùng kỹ năng 5,3 lần mỗi người mỗi ván; có hai nhân vật là 9,4 lần.
+
+- Giới hạn 3 người (`room.dualMaxPlayers`): bàn đông hơn thì màn hình và thời gian chọn quá dài, mà bàn đông vốn đã nhiều tương tác. Vượt quá thì ván đó mỗi người một nhân vật, phòng chờ có ghi.
+- Chọn vòng 1 ngược thứ tự đi, vòng 2 theo thứ tự đi, để người đi đầu không bị chọn cuối cả hai lần.
+- Hai nhân vật cùng đổi một con số (tiền đầu ván, lương, thuế): cộng phần chênh của cả hai so với mức thường. Lấy số tốt hơn hoặc xấu hơn thì một nửa nhân vật mất tác dụng.
+- Mỗi loại kỹ năng chỉ có ở một nhân vật nên `useSkill` chỉ cần ghi loại kỹ năng (`skill`). Không ghi thì hiểu là kỹ năng của nhân vật thứ nhất, để bản itch.io cũ vẫn chơi được với server mới.
+- **Lỗ hổng tìm thấy khi ghép**: Tín dụng đen ép vay rồi Đại Ái Tiên Tôn quay ngược lượt thì người cho vay lấy lại tiền mà con nợ vẫn nợ. Giờ đã dùng kỹ năng khác trong lượt thì không quay ngược được.
+
+### Chơi với máy và phòng chờ
+
+- **Chơi với máy** mở phòng có sẵn 3 máy (`room.soloBots`), bấm một lần là bắt đầu. Chủ phòng thêm, bỏ từng máy ở phòng chờ.
+- Máy không giữ chỗ của người: bạn vào phòng đã đầy thì lấy ghế của một máy. Máy không bao giờ làm chủ phòng. Mọi người thật thua rồi thì ván dừng.
+- Chơi một mình với máy thì không tính giờ (trừ đấu giá), và rớt mạng thì ván chờ, không có bot nào chơi hộ.
+- Phòng chờ giữ ghế 10 phút khi rớt mạng (trước: 20 giây). Lý do: chuyển sang Zalo gửi link là điện thoại ngắt kết nối.
+- Treo máy: 2 lượt liên tiếp (trước: 3), và sau khi để hết giờ lần đầu thì phần cuối lượt chỉ chờ 5 giây. Trước đây một người bỏ đi làm cả bàn chờ tới 90 giây mỗi lượt.
+- **Máy chờ màn hình diễn xong mới đi.** Thời lượng xúc xắc, bước đi, đọc thẻ nằm ở `config.animation`, client và server dùng chung. Trước đây máy đi cách nhau 0,8 giây, nhanh hơn bàn cờ. Đo 12 ván giả lập (1 người, 3 máy, 25 vòng):
+
+  | | Trước | Sau |
+  | --- | --- | --- |
+  | Nước đi gửi khi màn hình còn diễn nước trước | 533/1.556 | 2/1.570 |
+  | Lần tung không kịp hiện kết quả trên bàn 3D | 1.030/1.387 | 0/1.414 |
+  | Chờ tới lượt mình, trung bình | 12,7 giây | 16,2 giây |
+  | Chờ tới lượt mình, lâu nhất | 50 giây | 39,8 giây |
+
+- **Đấu giá không bắt cả bàn chờ vô ích**: ngoài người đang dẫn không còn ai trả giá thì chốt sau 1,5 giây, và có nút **Không trả giá**. Máy nâng giá mỗi lần khoảng 10% giá ô; trước đây nâng từng 10 tỷ nên một ô đắt phải qua cả chục lần trả giá.
+- Máy trả lời đề nghị giao dịch trước khi ai chơi tiếp. Nếu không, người gửi có thể xây nhà trên chính ô vừa đề nghị, rồi giao dịch bị từ chối và cả bàn đứng chờ hết giờ.
+
+### Nút bấm luôn trong tầm nhìn trên điện thoại
+
+Thanh địa chỉ của trình duyệt chỉ để lại khoảng 635–660 px chiều cao. Khung quyết định bắt đầu ở khoảng 520 px, nên nút Mua và nút trả giá nằm dưới mép, trong khi đấu giá chỉ có 5–10 giây.
+
+- Trang tự cuộn vừa đủ để thấy cuối khung khi khung có nút để bấm, bấm xong thì cuộn về chỗ cũ (`lib/inSight.ts`). Người chơi tự kéo màn hình thì không bị giành lại.
+- Không ghim khung vào đáy màn hình: khung sẽ che đồng hồ và các nút Tài sản, Giao dịch.
+- Mỗi màn hình mới mở ra ở đầu trang. Trước đây kéo phòng chờ xuống để bấm Bắt đầu thì vào ván bị mất phần trên của bàn cờ.
+
+### Link mời là trang itch.io
+
+- itch.io chạy game trong khung nhúng và không chuyển `?room=` vào trong. Game đọc mã phòng từ địa chỉ trang bao ngoài (`document.referrer`): Chrome, Edge, Android đưa đủ địa chỉ; Firefox chỉ đưa tên miền, Safari và iPhone nhiều khả năng cũng vậy (chưa thử trên máy thật). Vì vậy lời mời luôn kèm mã phòng để nhập tay.
+- Cả bản itch.io lẫn bản trên Render đều gửi link itch.io. Chạy game trên máy mình thì link là địa chỉ của chính máy đó, vì phòng nằm ở đó.
+
+### Cân bằng lại theo Sốt đất và Song nhân vật
+
+Mô phỏng seed 505, 21 kiểu bàn (C = Truyền thống, Q = Nhanh, T = Đội, S = Song nhân vật, ×N là số đội). Lệch xa nhất ±3,4 điểm phần trăm. Bàn Nhanh 2–3 người trước đây chưa từng chỉnh, nay đã chỉnh. Mục trong `byMode` của `characters.json` có thêm điều kiện `players` (số người) và `dual` (Song nhân vật).
+
+| Nhân vật | C2 | C3 | C4 | C6 | C8 | Q2 | Q3 | Q4 | Q6 | Q8 | T4 | T6x2 | T6x3 | T8x4 | TQ4 | TQ6 | TQ8 | S2 | S3 | SQ2 | SQ3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Thiếu gia Vin | -1,6 | +0,7 | +0,9 | +0,3 | -1,4 | -1,3 | +1,0 | -0,8 | -0,0 | -0,4 | -2,4 | -1,4 | -1,4 | -0,7 | -1,3 | -1,2 | -2,3 | +0,3 | +0,6 | -1,7 | -0,1 |
+| Ninja Lead | +2,4 | -0,5 | -0,5 | +1,5 | +0,9 | -1,1 | +2,2 | +1,1 | -1,1 | -0,4 | -1,6 | +1,1 | +2,3 | +0,5 | +1,7 | +0,6 | +0,7 | +1,3 | +0,3 | -1,8 | +2,7 |
+| Tài xế Grab | -0,2 | +0,5 | +1,8 | -1,1 | +0,7 | -3,2 | -2,8 | +0,0 | -1,3 | -0,2 | +0,6 | +1,8 | +2,0 | +1,6 | +1,4 | +1,2 | +0,9 | +1,1 | +0,4 | -1,2 | +1,0 |
+| Idol TikTok | -2,3 | -1,5 | +2,7 | +1,9 | +1,2 | +1,1 | +0,5 | -0,3 | -1,6 | -0,6 | -0,7 | -0,4 | +0,1 | +0,5 | -1,6 | -0,5 | +0,5 | -0,4 | +0,3 | +0,5 | +2,4 |
+| Cò đất | +1,2 | +0,6 | -1,0 | -0,4 | -1,7 | -0,3 | -0,3 | +2,7 | +0,5 | +1,6 | +1,8 | +2,0 | -0,8 | +0,4 | +0,3 | +1,4 | -0,0 | -0,2 | -0,0 | -2,0 | +0,0 |
+| Nghiện Tarot | -1,3 | -2,3 | -2,1 | -1,4 | -0,5 | -0,5 | +1,0 | +0,4 | +0,1 | +0,6 | +0,9 | +0,9 | +1,8 | +0,2 | +1,4 | +0,8 | +2,1 | +0,3 | -1,8 | -1,3 | +1,0 |
+| SVBK | -0,1 | +1,2 | +0,7 | -0,7 | -0,7 | +0,1 | -0,8 | -0,3 | -1,9 | -0,4 | -0,1 | -1,5 | -0,8 | -0,3 | +0,1 | -1,5 | -1,2 | -1,0 | +1,0 | +1,5 | -1,3 |
+| Nô lệ tư bản | +0,2 | +1,6 | +1,8 | -0,1 | -0,1 | -1,2 | +0,6 | -0,9 | +0,7 | +1,0 | -0,7 | +1,4 | -0,5 | +1,1 | -0,7 | +1,0 | +0,4 | -0,5 | -1,6 | -0,3 | +0,1 |
+| Con bạc | +0,2 | -1,9 | +1,2 | -0,3 | -2,0 | +2,0 | +1,7 | +0,6 | -0,6 | +0,1 | -0,1 | +2,0 | -0,1 | +0,6 | -1,7 | -0,2 | -0,1 | +1,0 | -0,5 | +1,6 | +1,5 |
+| Thợ xây | +0,2 | +1,1 | -0,1 | +1,8 | +1,6 | +0,4 | -0,3 | +0,7 | +0,8 | -0,4 | -1,8 | +0,4 | +1,6 | +0,6 | -1,5 | -0,3 | -0,4 | -0,4 | -0,2 | -0,3 | -1,9 |
+| F0 chứng khoán | +0,1 | -1,0 | +0,4 | +1,2 | +2,3 | +2,0 | +0,3 | -2,0 | +0,4 | -1,5 | -0,9 | -1,8 | -1,2 | -1,9 | +0,0 | -1,7 | -1,2 | -1,2 | -0,7 | -0,8 | -1,3 |
+| Tổ trưởng dân phố | +0,7 | -1,1 | -0,5 | -1,9 | -1,2 | -0,9 | +1,6 | +1,7 | +0,3 | -0,2 | -0,3 | +0,6 | +1,4 | -2,0 | +1,9 | -1,0 | -0,5 | -1,4 | -1,6 | +0,9 | +0,9 |
+| Thánh săn sale | -1,7 | +0,9 | -1,5 | -0,1 | +0,4 | +1,3 | +2,2 | -0,7 | +2,5 | +1,9 | +1,8 | -2,1 | +1,8 | +0,0 | +0,3 | +1,3 | +2,2 | -0,4 | -0,9 | -0,4 | +1,3 |
+| Chủ trọ | -1,7 | +0,3 | -0,7 | +3,1 | +1,5 | +0,3 | -2,0 | -0,4 | -0,7 | -0,2 | +0,1 | -1,6 | -1,9 | -0,1 | -0,1 | -0,7 | -0,7 | -0,5 | +0,2 | +0,1 | -1,8 |
+| Thầy phong thủy | +1,2 | +0,7 | +0,3 | +0,2 | -0,8 | +1,0 | +0,4 | -0,4 | +1,6 | +0,0 | +0,5 | -1,3 | +0,4 | -0,1 | -0,3 | +0,6 | +0,7 | +0,6 | +1,2 | +0,5 | -0,5 |
+| Tín dụng đen | +1,2 | -1,3 | -2,2 | -1,8 | -1,7 | +0,0 | -2,8 | -0,1 | +2,5 | +1,7 | +1,7 | +0,6 | -0,9 | +0,3 | -0,0 | +1,3 | +1,1 | +0,2 | -0,3 | +0,5 | -1,7 |
+| Bác sĩ lạ | -0,5 | -0,1 | +1,4 | -0,2 | +1,3 | -3,0 | -0,5 | -2,0 | -0,4 | -0,6 | +2,2 | +2,0 | -1,0 | -0,3 | +1,3 | -0,5 | -1,3 | +0,9 | +1,6 | +1,4 | +1,6 |
+| Streamer Tộc trưởng | -0,2 | +0,6 | +0,5 | -1,9 | -1,0 | +0,9 | +2,0 | +0,3 | -0,1 | -0,7 | -1,1 | -1,8 | -1,5 | -0,0 | +0,4 | +0,0 | +0,8 | -2,3 | +0,8 | +0,1 | -2,6 |
+| Cán bộ thuế | +3,4 | +0,1 | -1,8 | -0,6 | +0,5 | +2,4 | -2,7 | -0,5 | -1,0 | -0,7 | -0,1 | -1,3 | -0,5 | -0,1 | -1,0 | -1,2 | -1,4 | +3,4 | -0,1 | +3,0 | -0,7 |
+| Đại Ái Tiên Tôn | -1,0 | +1,4 | -1,3 | +0,5 | +0,6 | -0,3 | -1,0 | +1,1 | -0,6 | -0,5 | -0,1 | +0,4 | -0,6 | -0,1 | -0,2 | +0,5 | -0,1 | -0,9 | +1,2 | -0,2 | -0,8 |
+| *Sai số (±)* | 2,5 | 2,0 | 1,9 | 1,7 | 1,4 | 2,5 | 2,0 | 1,7 | 1,6 | 1,3 | 2,0 | 2,1 | 2,0 | 1,7 | 2,0 | 2,0 | 1,7 | 1,7 | 1,4 | 1,7 | 1,4 |

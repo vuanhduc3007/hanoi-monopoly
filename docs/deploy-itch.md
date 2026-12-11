@@ -14,9 +14,22 @@ Bản build này khác bản thường ở ba điểm, cấu hình trong `packag
 
 - đường dẫn file là tương đối, vì itch.io phục vụ game từ tên miền riêng trong một khung nhúng;
 - `VITE_SERVER_URL` — địa chỉ server game;
-- `VITE_PUBLIC_URL` — trang web mà link mời trỏ tới (trang itch.io không nhận được mã phòng trên địa chỉ).
+- `VITE_PUBLIC_SERVER` và `VITE_PUBLIC_URL` — phòng ở server nào thì link mời trỏ tới trang itch.io nào.
 
-Đổi server thì sửa hai dòng đó rồi build lại và tải zip mới lên.
+Đổi server hoặc đổi địa chỉ trang itch.io thì sửa ở đó rồi build lại và tải zip mới lên. Bản chạy trên Render cũng dùng link itch.io: hai dòng cuối phải giống hệt trong `packages/client/.env.production`.
+
+## Link mời
+
+Bấm **Sao chép lời mời** (hoặc **Gửi lời mời** trên điện thoại) sẽ có một dòng gồm link `https://anh-duc-vu.itch.io/co-ty-phu-hn?room=MÃ` và mã phòng.
+
+itch.io chạy game trong một khung nhúng và không chuyển phần `?room=` vào trong. Game đọc mã từ địa chỉ của trang bao ngoài mà trình duyệt cho khung biết (`document.referrer`):
+
+| Trình duyệt | Người bạn bấm link thì |
+| --- | --- |
+| Chrome, Edge, Cốc Cốc, trình duyệt Android | Mã phòng điền sẵn, chỉ cần nhập tên và bấm Vào phòng |
+| Firefox; Safari và iPhone nhiều khả năng cũng vậy (chưa thử trên máy thật) | Mã phòng không sang được: nhập tay 6 ký tự có trong lời mời |
+
+Ảnh và mô tả hiện trong Zalo, Messenger khi gửi link là ảnh bìa và mô tả ngắn của trang itch.io, sửa ở trang quản lý của itch.io.
 
 ## Tạo trang trên itch.io
 
@@ -34,10 +47,14 @@ Bản build này khác bản thường ở ba điểm, cấu hình trong `packag
 ## Cần thử trên trang itch.io trước khi công khai
 
 - Tạo phòng trên máy tính, vào phòng đó từ điện thoại bằng mã phòng.
-- Nút **Sao chép link mời**: trong khung nhúng trình duyệt có thể chặn sao chép; code đã có cách dự phòng nhưng cần thử thật.
+- Nút **Sao chép lời mời** và **Gửi lời mời**: trong khung nhúng trình duyệt có thể chặn sao chép; code đã có cách dự phòng nhưng cần thử thật.
+- Bấm link mời trên điện thoại Android và iPhone: Android điền sẵn mã phòng, iPhone thì nhập tay.
+- Rung khi tới lượt: chỉ có trên Android, sau khi người chơi đã chạm vào màn hình một lần (iPhone không cho trang web rung máy).
 - Tải lại trang giữa ván: có lấy lại được chỗ ngồi không (Safari hạn chế lưu trữ trong khung nhúng).
 - Bố cục khi cầm điện thoại dọc và khi bấm toàn màn hình.
 
 ## Lưu ý về server
 
-Gói miễn phí của Render ngủ khi không ai chơi; người đầu tiên bấm **Tạo phòng** sẽ thấy "Đang kết nối…" một lúc trong khi server thức dậy.
+Gói miễn phí của Render ngủ khi không ai chơi. Game gọi server dậy ngay khi mở trang chủ; ai bấm **Tạo phòng** quá sớm sẽ thấy lời giải thích và có thể bấm thôi chờ (khoảng 1 phút).
+
+Mỗi lần đổi luật hoặc số liệu: đẩy code cho Render cập nhật **trước**, rồi mới tải gói itch.io mới lên. Làm ngược lại thì bản mới trên itch.io nói chuyện với server cũ.

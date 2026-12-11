@@ -21,6 +21,11 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Mở cổng không dùng được sau khi tung xúc xắc | `characters3` — *portal works after rolling too* |
 | Spam đề nghị giao dịch | `trades` — *chống spam đề nghị* |
 | Bố ơi cứu con cứu nhiều lần một ván | `characters3` — *it saves once* |
+| Đấu giá: người đang dẫn tự nâng giá của chính mình | `core` — *the top bidder cannot bid against himself*; `teams` — *the team never raises its own bid* |
+| Ván đông người không bao giờ kết thúc (đo bằng bot: 11% bàn 4, 45% bàn 6, 52% bàn 8 quá 200 vòng) | `landrush` — luật Sốt đất |
+| Song nhân vật: giải ngân rồi quay ngược thời gian là lấy lại tiền mà người kia vẫn nợ | `dual` — *a forced loan would be free money* |
+| Máy nhận lời một giao dịch không còn thực hiện được, bị từ chối, cả bàn đứng chờ hết giờ | `bot` — *turns down an offer that can no longer go through* |
+| Máy nâng giá từng 10 tỷ, một ô đắt đấu mãi không xong | `bot` — *raises dear land by a share of its price* |
 
 ## Phòng chơi và kết nối (`packages/server/test`)
 
@@ -32,6 +37,15 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Hết ván không về lại phòng chờ | `controller` — *the room goes straight back to its lobby* |
 | Mở sòng bắt đặt lần lượt từng người | `controller` — *everyone bets at once on one clock* |
 | Mở Tài sản, Giao dịch vẫn bị trừ giờ | `controller` — *thinking time* |
+| Chuyển sang Zalo gửi link mời 20 giây là mất phòng | `controller` — *a player who drops out of the lobby … keeps the seat for minutes*; `integration` — *the host's phone drops the connection: the room is still there* |
+| Chủ phòng rớt mạng thì cả phòng không bắt đầu được | `controller` — *while the host is away someone else runs the lobby*, *starting leaves out people who are gone and never got ready* |
+| Chủ phòng vắng mặt: nếu hẹn giờ chạy sớm một chút thì không ai được giao phòng (tìm thấy khi đọc lại code, chưa ai gặp) | `controller` — *the lobby changes hands also when that timer fires a hair early* |
+| Mất kết nối người chơi trong phòng chờ rồi không vào lại được | `controller` — *coming back to a lobby after the seat is gone* |
+| Một người bỏ máy làm cả bàn chờ 90 giây mỗi lượt, đến 3 lượt | `controller` — *does not make the table wait out the whole turn*, *timed-out turns in a row → a bot takes over* |
+| Mở Giao dịch rồi bỏ đi làm đứng cả ván | `controller` — *cannot stop the table for good* |
+| Máy đi nhanh hơn bàn cờ: lượt sau tung xúc xắc khi quân trước còn đang đi | `pace` — *none of them acts while a piece is still on its way* |
+| Máy gửi đề nghị giao dịch rồi đi tiếp trước khi được trả lời | `pace` — *an offer is answered before its sender plays on* |
+| Đấu giá: không ai trả thêm được mà cả bàn vẫn chờ hết đồng hồ | `pace` — *closes after a moment instead of the whole countdown* |
 
 ## Giao diện (`packages/client/test`)
 
@@ -58,7 +72,38 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Bản itch.io: trang trắng vì đường dẫn tuyệt đối | `itchBuild` — *uses relative paths* |
 | Bản itch.io: không chép được link mời | `regressions` — *copies the invite link even where the frame refuses the clipboard* |
 | Game nặng ở lần tải đầu | `regressions` — *three.js is only fetched on demand* |
+| Nhật ký đứng yên sau 300 dòng, chat sau 100 dòng | `regressions` — *the log keeps following once it is full*, *so does the chat after 100 messages* |
+| Bảng kết thúc ghi "u2 thắng!" khi người đó đã rời phòng | `regressions` — *name everyone who played* |
+| Chat của người đã rời phòng chờ hiện "u2:" | `table` — *a line keeps its name after the writer has left* |
+| Rớt mạng 10 giây là bị đưa về trang chủ, không một lời giải thích | `connection` — *is tried again for minutes*, *is tried at once when the phone comes back*, *ends with a reason* |
+| Server khởi động lại: game đứng hình, không báo gì | `connection` — *a server that restarts closes with the code of a deliberate leave* |
+| Mở cùng một ghế ở 2 tab: hai bên giành nhau, cả hai đứng hình | `connection` — *a seat opened in a second tab is not fought over* |
+| Sai mã phòng và server không trả lời hiện cùng một câu | `connection` — *are different messages*; `lobby` — *every reason for not getting in has a text of its own* |
+| Đồng hồ đếm ngược sai trên máy lệch giờ | `connection` — *are right on a computer whose clock is minutes off* |
+| Cửa sổ trên điện thoại dọc lệch khỏi màn hình | `regressions` — *stay centred* |
+| Bấm nhầm Rời phòng hoặc Tuyên bố phá sản là xong luôn; nút phá sản thật ra bán nhà để trả nợ | `regressions` — *buttons that cannot be taken back* |
+| "Cách chơi" vẫn nói phải đủ nhóm mới xây được nhà | `regressions` — *"Cách chơi" teaches the building rule of the game* |
+| Chọn nhân vật: rê chuột tới nút Chọn thì nhảy sang người khác | `screens` — *moving the mouse over the others on the way to the button* |
+| Tiền đổi trước khi quân cờ đi tới nơi, lộ kết quả | `table` — *changes when the piece arrives* |
+| Link mời gửi vào Zalo, Messenger không có tên, ảnh, mô tả | `itchBuild` — *show a title, a description and a picture in a chat* |
+| Bấm vào ô thuế, ô thẻ, ô góc thì cửa sổ trống trơn | `screens` — *S5 every tile that cannot be bought says what happens there* |
+| Lời chào hướng dẫn luôn ghi lương 200, dù nhân vật nhận lương khác | `tutorial` — *the welcome names the salary this player really gets* |
+| Song nhân vật trên điện thoại: bảng chi tiết che lưới lúc chọn nhân vật thứ hai | `dual` — *the sheet of my first pick makes way for the grid* |
+| Song nhân vật: hình nhân vật thứ hai đè lên chữ đầu của tên | `regressions` — *the corner portrait has room of its own* |
+| Cột bên giật ngang mỗi lần khung quyết định cao lên, dòng cuối nhật ký bị cắt | `regressions` — *the side column keeps its width when its own scrollbar comes and goes* |
+| Bàn 3D: kết quả xúc xắc của người khác không kịp hiện khi nước đi kế tiếp tới sớm | `regressions` — *a throw is spelled out although the next update comes before the dice have landed* |
+| Khung báo "mua đất" hiện lại sau nước đi kế tiếp | `regressions` — *"mua đất" leaves for good when the next piece sets off* |
+| Xây nhiều nhà liền nhau: khung báo chạy chậm hơn ván | `regressions` — *houses built one after another* |
+| Thẻ vừa rút nằm đè lên lần tung kế tiếp | `regressions` — *a card lying face up makes way for the next throw* |
+| Lá bài úp lóe lên ngay lúc tung xúc xắc | `regressions` — *the card to draw waits for the piece* |
+| Quân cờ 3D tới nơi sau tiền và cửa sổ mua (đi trên 7 ô, máy yếu, cửa sổ bị che) | `boardScene` — *not later (long walks slowed down towards the end), not sooner*, *without animation frames* |
+| Đấu giá trên điện thoại: nút trả giá nằm dưới mép màn hình | `regressions` — *the bid buttons come before the advice on the land* |
+| Bàn nhỏ: xúc xắc đè lên dải thẻ vừa rút | `regressions` — *the strip with the last card sits just above the tools* |
+| Phần "Đang hiệu lực" hiện mã "stream_fundraiser", không nói đất của ai bị cấm thu thuê, và không có trên điện thoại | `regressions` — *a skill in force says in Vietnamese what it does and to whom* |
+| Điện thoại thật: nút Mua, Trả giá nằm dưới mép màn hình vì thanh địa chỉ chiếm chỗ | `inSight` — *a purchase whose buttons are below the edge*, *beside the board (a phone held sideways) the column scrolls* |
+| Vào ván từ phòng chờ thì bàn cờ bị mất phần trên | `inSight` — *every screen opens at its top* |
+| Số tiền từ 10.000 tỷ tràn khỏi ô ví trên điện thoại | `table` — *five digits are set smaller* |
 
 ## Chưa có test tự động
 
-Bố cục thật trên điện thoại (các phần chồng lên nhau, quân cờ 3D đứng trên tên ô) cần trình duyệt thật để đo. Các test trên chỉ giữ được quy tắc CSS gây ra lỗi, không đo được vị trí trên màn hình. Trước khi đẩy bản có sửa giao diện, xem tay ở 375×812 (dọc), 812×375 (ngang) và 1366×768.
+Bố cục thật trên điện thoại (các phần chồng lên nhau, quân cờ 3D đứng trên tên ô) cần trình duyệt thật để đo. Các test trên chỉ giữ được quy tắc CSS gây ra lỗi, không đo được vị trí trên màn hình. Trước khi đẩy bản có sửa giao diện, xem tay ở 375×812 và 360×640 (dọc, cỡ sau là phần còn lại khi có thanh địa chỉ), 812×375 (ngang) và 1366×768.

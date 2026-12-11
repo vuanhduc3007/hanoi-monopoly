@@ -14,7 +14,7 @@ import {
   makeHouse,
   makeYouMarker,
 } from './models';
-import { DICE_MS, easeOutBack, slotOffset, stepMs, type Step } from './path';
+import { DICE_MS, easeOutBack, slotOffset, timed, type Step, type TimedStep } from './path';
 
 export interface Anchor {
   /** Tile centre and size, in canvas CSS pixels. */
@@ -61,7 +61,8 @@ interface Piece {
   marker: THREE.Group | null;
   beacon: THREE.Group | null;
   tile: number;
-  queue: Step[];
+  queue: TimedStep[];
+  /** When the first step of the queue starts. */
   stepStart: number;
   from: THREE.Vector3 | null;
   to: THREE.Vector3 | null;
@@ -90,7 +91,6 @@ const ELEVATION = THREE.MathUtils.degToRad(55);
 const DICE_STAY_MS = 3200;
 /** Outer edge of the coloured ring around a piece's feet (model units). */
 const RING_RADIUS = 0.55;
-const ARREST_MS = 1500;
 const BUILD_POP_MS = 520;
 /** Device pixels ratio cap: sharper than this costs GPU memory and fill rate for little. */
 const MAX_RATIO = 1.5;
@@ -255,13 +255,13 @@ export class BoardScene {
       const planned = plan.steps[v.id];
       if (planned?.length) {
         if (!p.queue.length) p.stepStart = Math.max(now, this.holdUntil);
-        p.queue.push(...planned);
+        p.queue.push(...timed(planned));
       }
       // Safety net (reconnect, missed events): end where the server says.
       const end = p.queue.length ? lastTile(p.queue, p.tile) : p.tile;
       if (end !== v.position) {
         if (!p.queue.length) p.stepStart = Math.max(now, this.holdUntil);
-        p.queue.push({ tile: v.position, mode: 'hop' });
+        p.queue.push(...timed([{ tile: v.position, mode: 'hop' }]));
       }
     }
     for (const [id, p] of this.pieces) {
@@ -280,10 +280,7 @@ export class BoardScene {
   private busyFor(now: number): number {
     let max = Math.max(0, this.holdUntil - now);
     for (const p of this.pieces.values()) {
-      let t = Math.max(0, p.stepStart - now);
-      const walks = p.queue.filter((s) => s.mode === 'walk').length;
-      for (const s of p.queue) t += stepDuration(s, walks);
-      max = Math.max(max, t);
+      if (p.queue.length) max = Math.max(max, p.queue.reduce((t, s) => t + s.ms, p.stepStart - now));
     }
     return max;
   }
@@ -496,12 +493,17 @@ export class BoardScene {
     }
   }
 
+  /** Plays the queue by the clock, not by the frame: however slow the device, pieces arrive when announced. */
   private advance(p: Piece, now: number): void {
+    while (p.queue.length && now >= p.stepStart) {
+      if (!this.playStep(p, now)) return;
+    }
+  }
+
+  /** Poses the piece in its first step; true once that step is over. */
+  private playStep(p: Piece, now: number): boolean {
     const s = p.queue[0];
-    if (!s || now < p.stepStart) return;
-    const walks = p.queue.filter((x) => x.mode === 'walk').length;
-    const dur = stepDuration(s, walks);
-    const t = Math.min(1, (now - p.stepStart) / dur);
+    const t = Math.min(1, (now - p.stepStart) / s.ms);
     if (s.mode === 'pause') {
       if (s.arrest) this.arrestPose(p, now, t);
     } else {
@@ -515,15 +517,15 @@ export class BoardScene {
       p.obj.position.lerpVectors(p.from, p.to, t);
       p.obj.position.y = hop;
     }
-    if (t >= 1) {
-      p.queue.shift();
-      if (s.mode !== 'pause') p.tile = s.tile;
-      if (s.arrest) this.endArrest(p);
-      p.stepStart = now;
-      p.from = null;
-      p.to = null;
-      if (!p.queue.length) this.settle();
-    }
+    if (t < 1) return false;
+    p.queue.shift();
+    if (s.mode !== 'pause') p.tile = s.tile;
+    if (s.arrest) this.endArrest(p);
+    p.stepStart += s.ms;
+    p.from = null;
+    p.to = null;
+    if (!p.queue.length) this.settle();
+    return true;
   }
 
   /** Shake + spinning red/blue beacon while CSGT blows the whistle. */
@@ -574,10 +576,4 @@ export class BoardScene {
 function lastTile(queue: Step[], fallback: number): number {
   for (let i = queue.length - 1; i >= 0; i--) if (queue[i].mode !== 'pause') return queue[i].tile;
   return fallback;
-}
-
-function stepDuration(s: Step, walks: number): number {
-  if (s.mode === 'pause') return s.ms ?? (s.arrest ? ARREST_MS : 500);
-  if (s.mode === 'hop') return 650;
-  return stepMs(walks);
 }

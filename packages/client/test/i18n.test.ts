@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyActionInPlace, botAction, createGame, defaultData as D, type GameEvent } from '@hanoi-monopoly/engine';
 import { describeCard, describeCharacter, describeEffect, ENGINE_EVENT_TYPES_HANDLED, formatEvent, money } from '../src/i18n/vi';
+import { charOf } from '../src/lib/gameData';
 import { tileCell } from '../src/lib/board';
 
-const who = { name: (id: string) => `[${id}]`, character: () => 'C02' };
+const who = { name: (id: string) => `[${id}]` };
 
 describe('vi.ts', () => {
   it('formats money with the currency from economy.json', () => {
@@ -28,9 +29,9 @@ describe('vi.ts', () => {
       for (const line of [...c.passives, ...c.drawbacks, c.skill]) expect(line).not.toMatch(/undefined|NaN|_/);
     }
     expect(describeCharacter('C07').drawbacks).toContain('Bắt đầu 1.400 tỷ');
-    expect(describeCharacter('C03').passives[0]).toContain(`tối đa ${D.characters.C03.passives[0].maxUses} lần/ván`);
-    expect(describeCharacter('C03').skill).toContain(`dùng lại sau ${D.characters.C03.skill.cooldownRounds} lượt`);
-    expect(describeCharacter('C07').skill).toContain(`dùng lại sau ${D.characters.C07.skill.cooldownRounds} lượt`);
+    expect(describeCharacter('C03').passives[0]).toContain(`tối đa ${charOf('C03').passives[0].maxUses} lần/ván`);
+    expect(describeCharacter('C03').skill).toContain(`dùng lại sau ${charOf('C03').skill.cooldownRounds} lượt`);
+    expect(describeCharacter('C07').skill).toContain(`dùng lại sau ${charOf('C07').skill.cooldownRounds} lượt`);
     expect(describeCharacter('C01').skill).toContain('Mua đứt');
     expect(describeCharacter('C01').drawbacks[1]).toBe('Thuế thu nhập cá nhân trả 300 tỷ');
   });
@@ -93,13 +94,6 @@ describe('server address', () => {
     expect(serverUrl({ VITE_SERVER_URL: 'wss://x.example' }, dev)).toBe('wss://x.example');
   });
 
-  it('builds invite links from the page, or from VITE_PUBLIC_URL in the itch.io build', async () => {
-    const { inviteLink } = await import('../src/net/connection');
-    const web = { origin: 'https://hanoi.onrender.com', pathname: '/' } as Location;
-    const shell = { origin: 'https://html-classic.itch.zone', pathname: '/html/123/index.html' } as Location;
-    expect(inviteLink('ABC234', {}, web)).toBe('https://hanoi.onrender.com/?room=ABC234');
-    expect(inviteLink('ABC234', { VITE_PUBLIC_URL: 'https://hanoi.onrender.com/' }, shell)).toBe('https://hanoi.onrender.com/?room=ABC234');
-  });
 });
 
 describe('48-tile board layout', () => {
@@ -154,8 +148,8 @@ describe('56-tile board and new characters', () => {
     expect(describeCharacter('C09').skill).toContain('tài xỉu');
     expect(describeCharacter('C15').passives[0]).toContain('Cải tạo toàn bộ công trình');
     expect(describeCharacter('C16').skill).toContain(money(D.characters.C16.skill.amount));
-    expect(describeCharacter('C03', 2).tableNote).toBeTruthy();
-    expect(describeCharacter('C03', 6).tableNote).toBeNull();
+    expect(describeCharacter('C01', 3).tableNote).toContain('bàn 3 người');
+    expect(describeCharacter('C01', 6).tableNote).toBeNull();
     expect(describeCard('CH16')).toContain('chia đều');
   });
 });

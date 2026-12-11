@@ -65,8 +65,8 @@ export interface CharacterDef {
    */
   byTableSize?: TableSizeOverride[];
   /**
-   * Different numbers for a game mode (Nhanh) and / or team games, applied after
-   * `byTableSize`: every matching entry, in order (`players` optionally narrows it).
+   * Different numbers for a game mode (Nhanh), team games and / or Song nhân vật, applied
+   * after `byTableSize`: every matching entry, in order (`players` optionally narrows it).
    */
   byMode?: ModeOverride[];
 }
@@ -81,6 +81,7 @@ export interface TableSizeOverride {
 export interface ModeOverride {
   mode?: 'classic' | 'quick';
   teams?: boolean;
+  dual?: boolean;
   players?: number[];
   passives?: Effect[];
   drawbacks?: Effect[];
@@ -91,6 +92,19 @@ export interface ModeOverride {
 export interface TableKind {
   mode?: 'classic' | 'quick';
   teams?: boolean;
+  /** Song nhân vật: everyone plays two characters. */
+  dual?: boolean;
+}
+
+/** The character's own numbers for this kind of table (`byMode`), in the order they apply. */
+export function modeOverrides(def: CharacterDef, players: number, table: TableKind = {}): ModeOverride[] {
+  return (def.byMode ?? []).filter(
+    (m) =>
+      (m.mode === undefined || m.mode === (table.mode ?? 'classic')) &&
+      (m.teams === undefined || m.teams === !!table.teams) &&
+      (m.dual === undefined || m.dual === !!table.dual) &&
+      (!m.players || m.players.includes(players)),
+  );
 }
 
 /** A character as it plays at a table of `players` players. */
@@ -105,10 +119,7 @@ export function characterFor(d: GameData, id: string, players: number, table: Ta
         drawbacks: o.drawbacks ?? def.drawbacks,
         skill: { ...def.skill, ...o.skill } as CharacterDef['skill'],
       };
-  for (const m of def.byMode ?? []) {
-    if (m.mode !== undefined && m.mode !== (table.mode ?? 'classic')) continue;
-    if (m.teams !== undefined && m.teams !== !!table.teams) continue;
-    if (m.players && !m.players.includes(players)) continue;
+  for (const m of modeOverrides(def, players, table)) {
     out = {
       ...out,
       passives: m.passives ?? out.passives,
@@ -145,6 +156,11 @@ export interface Economy {
    * redeeming, opponents may buy the tile for `priceRate` × list price (`perTurn` a turn).
    */
   mortgageSale?: { priceRate: number; graceTurns: number; perTurn: number };
+  /**
+   * Sốt đất (rooms that play with it): rents rise by `step` × the normal rent in round
+   * `fromRound` and again every `everyRounds` rounds, without end.
+   */
+  landRush?: { fromRound: number; everyRounds: number; step: number };
   monopolyBaseRentMultiplier: number;
   buildingLimit: { houses: number; hotels: number };
   transportRent: number[];
@@ -154,7 +170,17 @@ export interface Economy {
    * `floorRate`: the first bid is at least this share of the list price (rounded up to tens),
    * so a tile never goes for a token sum just because the other players are broke.
    */
-  auction: { startBid: number; floorRate?: number; minIncrement: number; timerSec: number; resetSec: number };
+  auction: {
+    startBid: number;
+    floorRate?: number;
+    minIncrement: number;
+    timerSec: number;
+    resetSec: number;
+    /** The countdown once nobody else can or wants to raise. */
+    settledSec: number;
+    /** Computer players raise by this share of the list price (never less than `minIncrement`). */
+    botStepRate: number;
+  };
 }
 
 export interface CardRules {
@@ -169,12 +195,17 @@ export interface RoomConfigData {
   room: {
     modes: string[];
     maxPlayers: number;
+    /** Song nhân vật (two characters each) is for tables up to this many players. */
+    dualMaxPlayers: number;
     minPlayers: number;
     defaults: {
       mode: 'classic' | 'quick';
       characters: boolean;
       scholarshipFund: Record<'classic' | 'quick', boolean>;
       buildingLimit: boolean;
+      landRush: Record<'classic' | 'quick', boolean>;
+      /** Song nhân vật: everyone plays two characters. */
+      dual: boolean;
       allowSpectators: boolean;
       /** 'auto' picks the biggest board whose `autoBoardFrom` threshold the table reaches. */
       board: BoardId | 'auto';
@@ -189,8 +220,17 @@ export interface RoomConfigData {
     autoBoardFrom: Partial<Record<BoardId, number>>;
     /** Team counts the lobby offers. */
     teamCounts: number[];
+    /** Computer players waiting at the table when someone presses "Chơi với máy". */
+    soloBots?: number;
   };
   timers: Record<string, number>;
+  /**
+   * How long the board takes to play a move: the dice fall, then the piece walks tile by
+   * tile (a long walk speeds up to fit `walkMaxMs`). The client plays with these numbers
+   * and the server makes computer players wait for them; `readMs` is the time they leave
+   * people to read a card.
+   */
+  animation: { diceMs: number; stepMs: number; walkMaxMs: number; hopMs: number; arrestMs: number; readMs: number };
   /**
    * Against offer spam: open offers one side may have waiting with another, and offers
    * it may send that side in one turn (a counter-offer does not count).

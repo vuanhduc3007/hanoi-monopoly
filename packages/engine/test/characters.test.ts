@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, auctionStartBid, bailoutMax, botAction, dataFor, perPlayer } from '../src';
+import { applyAction, auctionStartBid, bailoutMax, botAction, dataFor, perPlayer, salaryOf, taxOf } from '../src';
 import { D, G, has, withCharacter } from './helpers';
 
 // Character numbers come from characters.json so balancing never breaks the tests.
@@ -37,6 +37,21 @@ describe('character data', () => {
     expect(g.cash('p2')).toBe(1500);
     g.setCurrent('p1').at('p1', 38).roll('p1', 1, 2);
     expect(g.cash('p1')).toBe(1700);
+  });
+
+  it('salaryOf and taxOf tell clients exactly what GO pays and a tax tile asks, whoever is playing', () => {
+    for (const id of Object.keys(CH)) {
+      const g = G.create([id, id === 'C08' ? 'C05' : 'C08']).setCurrent('p1');
+      const [salary, tax] = [salaryOf(g.s, 'p1', g.d), taxOf(g.s, 'p1', 'TAX1', g.d)];
+      // One step short of GO: passes it and stops on the tax tile.
+      g.at('p1', 39).roll('p1', 2, 3);
+      while (g.s.pending?.type === 'postRoll') g.do({ type: 'confirmRoll', player: 'p1' });
+      if (g.s.pending?.type === 'gamble') g.do({ type: 'gamble', player: 'p1', pick: null });
+      const passed = g.events.filter((e) => e.type === 'salary').reduce((m, e) => m + (e.amount as number), 0);
+      const paid = g.events.find((e) => e.type === 'payment' && e.kind === 'tax');
+      expect(passed, id).toBe(salary);
+      expect(paid?.amount ?? 0, id).toBe(tax);
+    }
   });
 });
 

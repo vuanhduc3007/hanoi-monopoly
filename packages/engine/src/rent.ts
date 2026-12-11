@@ -13,21 +13,25 @@ export interface RentQuote {
   note?: 'unowned' | 'self' | 'mortgaged' | 'blocked' | 'team';
 }
 
+/** Sốt đất: how many times the rents have gone up so far (0 before it starts, or played without it). */
+export function landRushSteps(c: Ctx): number {
+  const rule = c.d.economy.landRush;
+  if (!c.s.config.landRush || !rule || c.s.turn.round < rule.fromRound) return 0;
+  return 1 + Math.floor((c.s.turn.round - rule.fromRound) / rule.everyRounds);
+}
+
+/** Sốt đất: what every rent is multiplied by after so many rises (default: now). */
+export function landRushFactor(c: Ctx, steps: number = landRushSteps(c)): number {
+  return 1 + steps * (c.d.economy.landRush?.step ?? 0);
+}
+
 /**
- * Rent order (GDD 4.4): base → ×2 full group → owner's character factor (Chủ trọ)
- * → card multipliers (in order)
- * → skill discount (applied later, on `raw`) → round up.
+ * What a tile held by `owner` asks before ⏳ cards and discounts: its houses (or ×2 for the
+ * full group) → the owner's character factor → Sốt đất.
  */
-export function quoteRent(c: Ctx, payer: PlayerState, id: string, ctx: LandContext = {}, diceSum?: number): RentQuote {
+export function listedRent(c: Ctx, owner: string, id: string, ctx: LandContext = {}, diceSum = 0): number {
   const own = c.s.ownables[id];
   const def = c.d.ownables[id];
-  const owner = own.owner;
-  if (!owner) return { raw: 0, amount: 0, owner, note: 'unowned' };
-  if (owner === payer.id) return { raw: 0, amount: 0, owner, note: 'self' };
-  if (teammates(c, owner, payer.id)) return { raw: 0, amount: 0, owner, note: 'team' };
-  if (own.mortgaged) return { raw: 0, amount: 0, owner, note: 'mortgaged' };
-  if (rentBlocked(c, owner)) return { raw: 0, amount: 0, owner, note: 'blocked' };
-
   let raw: number;
   if (def.kind === 'property') {
     const rent = def.rent!;
@@ -40,16 +44,29 @@ export function quoteRent(c: Ctx, payer: PlayerState, id: string, ctx: LandConte
       raw = rent[`h${own.level}` as 'h1'];
     }
     raw *= ownerRentFactor(c, getPlayer(c, owner), id);
-  } else if (def.kind === 'transport') {
-    const count = ownedBy(c, owner).filter((x) => c.d.ownables[x].kind === 'transport').length;
-    raw = c.d.economy.transportRent[count - 1];
-    if (ctx.transportMultiplier) raw *= ctx.transportMultiplier;
   } else {
-    const count = ownedBy(c, owner).filter((x) => c.d.ownables[x].kind === 'utility').length;
-    const mult = ctx.utilityRollMultiplier ?? c.d.economy.utilityMultiplier[String(count)];
-    const sum = diceSum ?? (c.s.turn.dice ?? []).reduce((a, b) => a + b, 0);
-    raw = mult * sum;
+    const count = ownedBy(c, owner).filter((x) => c.d.ownables[x].kind === def.kind).length;
+    if (def.kind === 'transport') raw = c.d.economy.transportRent[count - 1] * (ctx.transportMultiplier ?? 1);
+    else raw = (ctx.utilityRollMultiplier ?? c.d.economy.utilityMultiplier[String(count)]) * diceSum;
   }
+  return raw * landRushFactor(c);
+}
+
+/**
+ * Rent order (GDD 4.4): base → ×2 full group → owner's character factor (Chủ trọ) → Sốt đất
+ * → card multipliers (in order)
+ * → skill discount (applied later, on `raw`) → round up.
+ */
+export function quoteRent(c: Ctx, payer: PlayerState, id: string, ctx: LandContext = {}, diceSum?: number): RentQuote {
+  const own = c.s.ownables[id];
+  const owner = own.owner;
+  if (!owner) return { raw: 0, amount: 0, owner, note: 'unowned' };
+  if (owner === payer.id) return { raw: 0, amount: 0, owner, note: 'self' };
+  if (teammates(c, owner, payer.id)) return { raw: 0, amount: 0, owner, note: 'team' };
+  if (own.mortgaged) return { raw: 0, amount: 0, owner, note: 'mortgaged' };
+  if (rentBlocked(c, owner)) return { raw: 0, amount: 0, owner, note: 'blocked' };
+
+  let raw = listedRent(c, owner, id, ctx, diceSum ?? (c.s.turn.dice ?? []).reduce((a, b) => a + b, 0));
   for (const m of rentMultipliers(c, id, payer, owner)) raw *= m;
   return { raw, amount: Math.ceil(raw - 1e-9), owner };
 }

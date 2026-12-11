@@ -5,6 +5,7 @@
       "quick"
     ],
     "maxPlayers": 8,
+    "dualMaxPlayers": 3,
     "minPlayers": 2,
     "defaults": {
       "mode": "classic",
@@ -14,6 +15,11 @@
         "quick": false
       },
       "buildingLimit": true,
+      "landRush": {
+        "classic": true,
+        "quick": false
+      },
+      "dual": false,
       "allowSpectators": true,
       "board": "auto",
       "teams": 0,
@@ -33,7 +39,8 @@
       2,
       3,
       4
-    ]
+    ],
+    "soloBots": 3
   },
   "timers": {
     "rollSec": 15,
@@ -46,10 +53,22 @@
     "tradeOfferSec": 30,
     "liquidationSec": 60,
     "disconnectBotSec": 60,
-    "afkTurnsBeforeBot": 3,
+    "afkTurnsBeforeBot": 2,
+    "idleEndTurnSec": 5,
+    "tradePauseMaxSec": 300,
+    "lobbyHoldSec": 600,
+    "hostAwaySec": 20,
     "sicboBetSec": 10,
     "gambleSec": 15,
     "drawRevealSec": 1.2
+  },
+  "animation": {
+    "diceMs": 1100,
+    "stepMs": 230,
+    "walkMaxMs": 1600,
+    "hopMs": 650,
+    "arrestMs": 1500,
+    "readMs": 2000
   },
   "tradeLimits": {
     "openPerPartner": 1,

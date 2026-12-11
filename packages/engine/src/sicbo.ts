@@ -8,9 +8,9 @@
  * - `host_sicbo` (Mở sòng): every opponent bets the stake at the same time
  *   with the player as the house; winners are paid the stake minus commission.
  */
-import { trait } from './characters';
 import { type Ctx, emit, fail, getPlayer, pushFront, teammates } from './ctx';
 import { randomInt, rollDice } from './rng';
+import { trait } from './roles';
 import type { Effect, Pending, PlayerState, SicboPick, Task } from './types';
 
 export type SicboResult = SicboPick | 'bao';

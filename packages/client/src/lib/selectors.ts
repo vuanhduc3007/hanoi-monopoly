@@ -1,4 +1,4 @@
-import { type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
+import { charactersOf, type CharacterDef, type Effect, type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
 import { charOf, D } from './gameData';
 import { t, type Who } from '../i18n/vi';
 import type { RoomView } from '../net/protocol';
@@ -8,7 +8,8 @@ export function nameOf(room: RoomView | null, id: string | null | undefined): st
   if (!id) return '';
   const i = room?.seats.findIndex((s) => s.id === id) ?? -1;
   if (i < 0) return id;
-  return room!.seats[i].name ?? t.defaultName(i + 1);
+  const { name, bot } = room!.seats[i];
+  return name ?? (bot ? t.botName(bot) : t.defaultName(i + 1));
 }
 
 export function colorOf(room: RoomView | null, id: string): string {
@@ -31,11 +32,8 @@ export function ownedBySide(state: PublicState, id: string, playerId: string): b
   return !!owner && (owner === playerId || teammates(state, owner, playerId));
 }
 
-export function who(room: RoomView | null, state: PublicState | null): Who {
-  return {
-    name: (id) => nameOf(room, id),
-    character: (id) => state?.players.find((p) => p.id === id)?.character ?? null,
-  };
+export function who(room: RoomView | null): Who {
+  return { name: (id) => nameOf(room, id) };
 }
 
 export function me(room: RoomView | null, state: PublicState | null): PlayerState | null {
@@ -65,14 +63,34 @@ export function waitingFor(state: PublicState): string | null {
   return currentPlayer(state).id;
 }
 
-export function skillOf(character: string | null) {
-  return character && D.characters[character] ? charOf(character).skill : undefined;
+/** One of a player's skills: whose it is, used or not, and its own turns left until it is back. */
+export interface OwnSkill {
+  character: string;
+  skill: CharacterDef['skill'];
+  used: boolean;
+  cooldown?: number;
 }
 
-export function hasTrait(character: string | null, type: string) {
-  if (!character || !D.characters[character]) return undefined;
-  const c = charOf(character);
-  return [...c.passives, ...c.drawbacks].find((x) => x.type === type);
+/** The skills of the player's characters: two in a Song nhân vật game. */
+export function skillsOf(p: PlayerState): OwnSkill[] {
+  return [p, p.second].flatMap((slot) =>
+    slot?.character && D.characters[slot.character]
+      ? [{ character: slot.character, skill: charOf(slot.character).skill, used: slot.skillUsed, cooldown: slot.skillCooldown }]
+      : [],
+  );
+}
+
+/** The player's skill of this type, when it is ready to use. */
+export function readySkill(p: PlayerState, type: string): CharacterDef['skill'] | undefined {
+  return skillsOf(p).find((s) => s.skill.type === type && !s.used)?.skill;
+}
+
+/** A passive or drawback of any of the player's characters. */
+export function traitOf(p: PlayerState, type: string): Effect | undefined {
+  return charactersOf(p)
+    .filter((id) => D.characters[id])
+    .flatMap((id) => [...charOf(id).passives, ...charOf(id).drawbacks])
+    .find((x) => x.type === type);
 }
 
 /** Display-only: interest rate currently applied to unmortgaging (EV14 / EV29). */

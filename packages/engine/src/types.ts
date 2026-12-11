@@ -16,6 +16,8 @@ export interface GameConfig {
   scholarshipFund: boolean;
   /** 32 houses / 12 hotels stock. */
   buildingLimit: boolean;
+  /** Sốt đất: from a certain round on every rent goes up step by step, so a long game ends. */
+  landRush?: boolean;
 }
 
 export interface PlayerState {
@@ -34,6 +36,8 @@ export interface PlayerState {
   skillUsed: boolean;
   /** Own turns left until a used skill is ready again (rechargeable skills only). */
   skillCooldown?: number;
+  /** Song nhân vật: the player's second character, whose skill recharges on its own. */
+  second?: { character: string; skillUsed: boolean; skillCooldown?: number };
   /** How many times this player has collected GO salary. */
   goPasses: number;
   /** Tài xế Grab: ±1 step already used this lap. */
@@ -195,6 +199,8 @@ export interface GameState {
   turn: {
     current: number;
     number: number;
+    /** Times the turn has gone round the table, counting the one being played (1 at the start). */
+    round: number;
     phase: 'roll' | 'end';
     /** Real dice of the last movement roll (before Grab ±1). */
     dice: number[] | null;
@@ -272,6 +278,8 @@ export type Action =
   | {
       type: 'useSkill';
       player: PlayerId;
+      /** Which skill (its type), for a player with two characters; left out: the first one's. */
+      skill?: string;
       target?: PlayerId;
       group?: string;
       propertyId?: string;

@@ -1,14 +1,40 @@
-import { type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, salaryOf, taxOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { money, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
-import { forSale, hotelLevel, me, nameOf, unmortgageCost } from '../lib/selectors';
+import { forSale, hotelLevel, me, nameOf, traitOf, unmortgageCost } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { Modal } from './Modal';
 import { MortgageBuy } from './MortgageBuy';
 import { TeamTag } from './TeamTag';
 
-/** S5 — price, rent table, owner, buildings, mortgage. */
+/** Tiles nobody can own: what happens to whoever stops there, in this player's own numbers. */
+function whatHappens(pos: number, state: PublicState, self: ReturnType<typeof me>): string {
+  const tile = D.board[pos];
+  const fund = state.config.scholarshipFund;
+  // Spectators read the numbers of a player without a character.
+  const plain = { ...state, players: state.players.map((p) => ({ ...p, character: null, second: undefined })) };
+  const [view, id] = self ? [state, self.id] : [plain, plain.players[0].id];
+  switch (tile.ref) {
+    case 'GO':
+      return t.tile.go(money(salaryOf(view, id, D)));
+    case 'JAIL':
+      return t.tile.jail(money(D.economy.jailFine), D.economy.jailMaxTurns[state.config.mode]);
+    case 'GOTOJAIL':
+      return self && traitOf(self, 'ignore_go_to_jail_tile')
+        ? t.tile.goToJailImmune
+        : t.tile.goToJail(D.board.find((x) => x.ref === 'JAIL')!.name);
+    case 'PARK':
+      return fund ? t.tile.park(money(state.fund)) : t.tile.parkOff;
+    default: {
+      if (tile.type !== 'tax') return t.tile.card(tile.name);
+      const tax = taxOf(view, id, tile.ref, D);
+      return tax > 0 ? t.tile.tax(money(tax), fund) : t.tile.taxFree;
+    }
+  }
+}
+
+/** S5 — price, rent table, owner, buildings, mortgage; other tiles: what happens there. */
 export function TileDetail({
   pos,
   state,
@@ -27,12 +53,19 @@ export function TileDetail({
   const def = D.ownables[tile.ref];
   const own = state.ownables[tile.ref];
   const H = hotelLevel(state) - 1;
+  // The table shows what is really charged: during a Sốt đất, the raised rents.
+  const rush = landRush(state, D)?.factor ?? 1;
   const self = me(room, state);
   const playing = !!self && !self.bankrupt && state.status === 'playing';
   return (
     <Modal title={tile.name} onClose={onClose}>
       {def?.group && <div className="detail-band" style={{ background: groupColor(def.group) }}>{D.groups[def.group].name}</div>}
-      {!def && (tile.ref === 'GO' || tile.ref === 'PARK') && <p className="muted">{t.tile.heritage}</p>}
+      {!def && (
+        <>
+          <p>{whatHappens(pos, state, self)}</p>
+          {(tile.ref === 'GO' || tile.ref === 'PARK') && <p className="muted">{t.tile.heritage}</p>}
+        </>
+      )}
       {def && (
         <table className="detail">
           <tbody>
@@ -47,6 +80,13 @@ export function TileDetail({
                 {own.owner && <TeamTag team={state.players.find((p) => p.id === own.owner)?.team} short />}
               </td>
             </tr>
+            {rush > 1 && (
+              <tr>
+                <td colSpan={2} className="tile-rush">
+                  🔥 {t.tile.landRush(rush)}
+                </td>
+              </tr>
+            )}
             {def.rent && (
               <>
                 <tr className="section">
@@ -54,21 +94,21 @@ export function TileDetail({
                 </tr>
                 <tr className={own.level === 0 ? 'current' : ''}>
                   <th>{t.tile.base}</th>
-                  <td>{money(def.rent.base)}</td>
+                  <td>{money(def.rent.base * rush)}</td>
                 </tr>
                 <tr>
                   <th>{state.players.some((p) => p.team !== undefined && p.team !== null) ? t.tile.baseGroupTeam : t.tile.baseGroup}</th>
-                  <td>{money(def.rent.base * D.economy.monopolyBaseRentMultiplier)}</td>
+                  <td>{money(def.rent.base * D.economy.monopolyBaseRentMultiplier * rush)}</td>
                 </tr>
                 {Array.from({ length: H }, (_, i) => i + 1).map((n) => (
                   <tr key={n} className={own.level === n ? 'current' : ''}>
                     <th>{t.tile.house(n)}</th>
-                    <td>{money(def.rent![`h${n}` as 'h1'])}</td>
+                    <td>{money(def.rent![`h${n}` as 'h1'] * rush)}</td>
                   </tr>
                 ))}
                 <tr className={own.level === H + 1 ? 'current' : ''}>
                   <th>{t.tile.hotel}</th>
-                  <td>{money(def.rent.hotel)}</td>
+                  <td>{money(def.rent.hotel * rush)}</td>
                 </tr>
                 <tr>
                   <th>{t.tile.buildCost}</th>
@@ -80,13 +120,13 @@ export function TileDetail({
               D.economy.transportRent.map((r, i) => (
                 <tr key={i}>
                   <th>{t.tile.transportRent(i + 1)}</th>
-                  <td>{money(r)}</td>
+                  <td>{money(r * rush)}</td>
                 </tr>
               ))}
             {def.kind === 'utility' &&
               Object.entries(D.economy.utilityMultiplier).map(([n, m]) => (
                 <tr key={n}>
-                  <th colSpan={2}>{t.tile.utilityRent(Number(n), m)}</th>
+                  <th colSpan={2}>{t.tile.utilityRent(Number(n), m * rush)}</th>
                 </tr>
               ))}
             <tr className="section">

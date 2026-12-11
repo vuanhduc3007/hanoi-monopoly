@@ -1,4 +1,4 @@
-import { buildCostFor, canOwn, maxLevel, skillOf } from './characters';
+import { buildCostFor, canOwn, maxLevel } from './characters';
 import {
   earlyGroup,
   emit,
@@ -18,7 +18,8 @@ import {
 } from './ctx';
 import { buildFreezeActive, unmortgageInterestRate } from './effects';
 import { execPay, payTask } from './money';
-import type { PlayerState, Trade, TradeBundle } from './types';
+import { skillOf } from './roles';
+import { type PlayerState, RuleError, type Trade, type TradeBundle } from './types';
 import { blockRewind } from './timeRewind';
 
 // ---------------------------------------------------------------- stock
@@ -121,8 +122,8 @@ export function buildBlock(c: Ctx, p: PlayerState, id: string, cost?: number, pa
  * there (xây sớm) do not count.
  */
 export function partialFreeBuild(c: Ctx, p: PlayerState): boolean {
-  const sk = skillOf(c, p);
-  if (sk?.type !== 'free_build' || sk.anyTile !== true) return false;
+  const sk = skillOf(c, p, 'free_build');
+  if (sk?.anyTile !== true) return false;
   const max = (sk.anyTileMax as number | undefined) ?? Infinity;
   const standing = ownedBy(c, p.id).filter((id) => {
     const g = c.d.ownables[id].group;
@@ -445,6 +446,17 @@ function validateTrade(c: Ctx, t: Trade, toUnmortgage: string[]): void {
   const toCash = to.cash - t.request.cash + t.offer.cash - transferCost(c, to, t.offer.properties, toUnmortgage);
   if (from.cash < t.offer.cash || fromCash < 0) fail(`${from.id} cannot afford this trade`);
   if (to.cash < t.request.cash || toCash < 0) fail(`${to.id} cannot afford this trade`);
+}
+
+/** The offer could still be accepted as it stands: tiles, buildings and cash may have changed since. */
+export function tradePossible(c: Ctx, t: Trade): boolean {
+  try {
+    validateTrade(c, t, []);
+    return true;
+  } catch (e) {
+    if (e instanceof RuleError) return false;
+    throw e;
+  }
 }
 
 function moveBundle(c: Ctx, giver: PlayerState, receiver: PlayerState, b: TradeBundle, unmortgageNow: string[]) {

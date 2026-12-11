@@ -114,10 +114,54 @@ describe('Colyseus room (real server)', () => {
     expect(room.you).toBe('u2');
     expect(room.phase).toBe('playing');
     await h2.next('game');
+    // The old connection is told why it ends, so a second tab does not take the seat back at once.
+    await hb.next('replaced');
     await new Promise((r) => setTimeout(r, 300));
     expect(kicked).toBe(true);
     await b2.leave();
     await host.leave();
+  }, 20_000);
+
+  it('alone in the lobby, the host’s phone drops the connection: the room is still there', async () => {
+    const url = `ws://localhost:${PORT}`;
+    const secret = 'p'.repeat(32);
+    const host = await new Client(url).create(ROOM_NAME, { name: 'A', secret });
+    const code = host.roomId;
+    const token = host.reconnectionToken;
+    (host as any).connection.close(3000);
+    // Longer than the grace Colyseus itself gives an empty room.
+    await new Promise((r) => setTimeout(r, 1500));
+    const guest = await new Client(url).joinById(code, { name: 'B' });
+    const hb = inbox(guest);
+    expect((await hb.next('room')).seats).toMatchObject([
+      { id: 'u1', name: 'A', host: true, connected: false },
+      { id: 'u2', name: 'B', connected: true },
+    ]);
+    const back = await new Client(url).reconnect(token);
+    const ha = inbox(back);
+    expect(await ha.next('room', (m) => m.seats[0]?.connected)).toMatchObject({ code, you: 'u1' });
+    await guest.leave();
+    await back.leave();
+    // Everybody left on purpose: the room closes.
+    await new Promise((r) => setTimeout(r, 1500));
+    await expect(new Client(url).joinById(code, { secret, resume: true })).rejects.toBeTruthy();
+  }, 20_000);
+
+  it('"Chơi với máy": the computer players play against the one person', async () => {
+    const url = `ws://localhost:${PORT}`;
+    const me = await new Client(url).create(ROOM_NAME, { name: 'A', secret: 's'.repeat(32), bots: 3 });
+    const hm = inbox(me);
+    await hm.next('room', (m) => m.seats.length === 4);
+    me.send('setConfig', { characters: false });
+    await hm.next('room', (m) => m.settings.characters === false);
+    me.send('start', {});
+    // Whoever begins, the turn gets to the person and waits there without a clock.
+    const mine = await hm.next('game', (m) => m.state.players[m.state.turn.current].id === 'u1' && !m.state.pending);
+    expect(mine.clock).toBeNull();
+    me.send('action', { action: { type: 'surrender' } });
+    await hm.next('gameOver');
+    await hm.next('room', (m) => m.phase === 'lobby' && m.seats.length === 4 && !m.seats[0].character);
+    await me.leave();
   }, 20_000);
 
   it('host kicks a lobby player: told, disconnected, refused when coming back', async () => {

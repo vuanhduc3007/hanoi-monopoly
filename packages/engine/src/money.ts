@@ -1,5 +1,6 @@
 import { mortgageProperty, sellOneLevel } from './assets';
-import { canOwn, cardPayMultiplier, onBankrupt, onRentPaid, trait } from './characters';
+import { canOwn, cardPayMultiplier, onBankrupt, onRentPaid } from './characters';
+import { trait } from './roles';
 import { recordFlow, tryRevive } from './timeRewind';
 import {
   activePlayers,

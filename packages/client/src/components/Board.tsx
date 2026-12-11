@@ -1,13 +1,14 @@
 import type { CSSProperties } from 'react';
-import { type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
-import { cardName, describeCard, describeEffect, groupName, money, t } from '../i18n/vi';
+import { cardName, describeCard, money, t } from '../i18n/vi';
 import { groupColor, hasLongWord, sideLength, tileCell } from '../lib/board';
 import { colorOf, currentPlayer, forSale, hotelLevel, nameOf, ownerColorOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { useStore } from '../store';
 import { CardBack, Flag, Hotel, House, TileIcon } from '../art/icons';
 import { artFor } from '../art/tileArt';
+import { ActiveEffects } from './ActiveEffects';
 import { Dice } from './Dice';
 import { Pieces2D } from './Pieces2D';
 import { useViewMode } from '../lib/viewPref';
@@ -18,7 +19,7 @@ import { lazy, Suspense } from 'react';
 /** three.js comes with the 3D layer only: the 2D board never downloads it. */
 const Board3D = lazy(() => import('../three/Board3D').then((m) => ({ default: m.Board3D })));
 import { Celebration } from './Celebration';
-import { ArrestBanner, CardDraw, DiceResult, MoneyFloaters, SicboResult, useMoneyChanges } from './BoardFx';
+import { ArrestBanner, CardDraw, DiceResult, LandRushBanner, MoneyFloaters, SicboResult, useMoneyChanges } from './BoardFx';
 
 interface Props {
   state: PublicState;
@@ -138,6 +139,7 @@ export function Board({ state, room, onTile }: Props) {
       <ArrestBanner room={room} />
       <DiceResult room={room} />
       <SicboResult room={room} />
+      <LandRushBanner />
       <MoneyFloaters state={state} room={room} />
     </div>
   );
@@ -165,6 +167,7 @@ function QuickCountdown({ endsAt, teams }: { endsAt: number | null; teams: boole
 function Center({ state, room }: { state: PublicState; room: RoomView }) {
   const lastCard = useStore((s) => s.lastCard);
   const current = currentPlayer(state);
+  const rush = landRush(state, D);
   return (
     <div className="board-center">
       <div className="center-title">{t.appTitle}</div>
@@ -176,8 +179,13 @@ function Center({ state, room }: { state: PublicState; room: RoomView }) {
         <Dice dice={state.turn.dice} />
       </div>
       <div className="center-turn">
-        {t.board.turn(state.turn.number)} · {t.board.turnOf(nameOf(room, current.id))}
+        {t.board.round(state.turn.round)} · {t.board.turnOf(nameOf(room, current.id))}
       </div>
+      {rush && (
+        <div className={`land-rush-line${rush.factor > 1 ? ' on' : ''}`}>
+          🔥 {rush.factor > 1 ? t.board.landRush(rush.factor, rush.next) : t.board.landRushSoon(rush.next)}
+        </div>
+      )}
       {state.config.mode === 'quick' && (
         <QuickCountdown endsAt={room.quickEndsAt ?? null} teams={state.players.some((p) => p.team !== undefined && p.team !== null)} />
       )}
@@ -192,14 +200,7 @@ function Center({ state, room }: { state: PublicState; room: RoomView }) {
       <div className="effects">
         <div className="label">{t.board.active}</div>
         {state.activeEffects.length === 0 && <div className="muted">{t.board.noEffects}</div>}
-        {state.activeEffects.map((e) => (
-          <div key={e.uid} className="effect">
-            <strong>
-              {e.source.kind === 'card' ? cardName(e.source.cardId) : D.characters[e.source.character]?.skill.name}
-            </strong>{' '}
-            — {effectText(e.effect)} <span className="muted">({t.board.until(nameOf(room, e.activator))})</span>
-          </div>
-        ))}
+        <ActiveEffects state={state} room={room} />
       </div>
       <div className="decks muted">
         {t.board.decks}: {t.board.deckNames.chance} {state.deckSizes.chance} · {t.board.deckNames.community}{' '}
@@ -207,12 +208,4 @@ function Center({ state, room }: { state: PublicState; room: RoomView }) {
       </div>
     </div>
   );
-}
-
-function effectText(e: { type: string; [k: string]: unknown }): string {
-  if (e.type === 'block_rent') return t.board.blockRent;
-  if (e.type === 'rent_multiplier' && Array.isArray(e.groups) && !e.properties) {
-    return t.board.groupRent((e.groups as string[]).map(groupName).join(', '), e.multiplier as number);
-  }
-  return describeEffect(e as never);
 }

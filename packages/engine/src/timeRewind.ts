@@ -2,14 +2,15 @@
  * Đại Ái Tiên Tôn: turning time back.
  * - Nghịch chuyển quang âm (skill `rewind`): at the end of his own turn, undo it — back to
  *   the tile he started on, the money that changed hands with him this turn goes back, and
- *   he rolls again. Not after buying, building, mortgaging, a card or a trade (too much
- *   changed to undo); not from jail.
+ *   he rolls again. Not after buying, building, mortgaging, a card, a trade or the other
+ *   character's skill (too much changed to undo); not from jail.
  * - Xuân Thu Thiền (passive `revive`, once a game): when he cannot pay a debt even after
  *   selling everything, time turns back instead — the debt is gone and he stands where his
  *   last turn began, with the money he had then.
  */
-import { skillAvailable, trait, useUpSkill } from './characters';
+import { useUpSkill } from './characters';
 import { emit, fail, getPlayer, type Ctx } from './ctx';
+import { skillAvailable, trait } from './roles';
 import type { PayTarget, PayTask, PlayerState } from './types';
 
 /** Who owns what, at what level, mortgaged or not: any change blocks a rewind. */
@@ -42,7 +43,7 @@ export function recordFlow(c: Ctx, from: string, to: PayTarget, amount: number):
   }
 }
 
-/** Something a rewind cannot undo happened to him this turn (card, trade). */
+/** Something a rewind cannot undo happened to him this turn (card, trade, his other skill). */
 export function blockRewind(c: Ctx, playerId: string): void {
   if (c.s.turn.rewind?.player === playerId) c.s.turn.rewind.blocked = true;
 }
@@ -87,7 +88,7 @@ export function useRewind(c: Ctx, p: PlayerState): void {
   c.s.turn.phase = 'roll';
   c.s.turn.extraRoll = false;
   delete c.s.turn.rewind;
-  useUpSkill(c, p);
+  useUpSkill(c, p, 'rewind');
   emit(c, 'skillUsed', { player: p.id, skill: 'rewind', from, to: start.position, cash: back });
   emit(c, 'moved', { player: p.id, from, to: start.position, steps: 0, rewind: true });
 }

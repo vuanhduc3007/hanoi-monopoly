@@ -141,6 +141,6 @@ describe('C20 Đại Ái Tiên Tôn', () => {
     startTurn(g, 'p1');
     g.roll('p1', 1, 2);
     g.s.turn.phase = 'end';
-    expect(botActionFor(g.s, 'p1', g.d)).toEqual({ type: 'useSkill', player: 'p1' });
+    expect(botActionFor(g.s, 'p1', g.d)).toEqual({ type: 'useSkill', player: 'p1', skill: 'rewind' });
   });
 });

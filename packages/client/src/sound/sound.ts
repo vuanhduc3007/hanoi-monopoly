@@ -5,7 +5,7 @@
 import { type GameEvent } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 
-export type SoundName = 'dice' | 'whistle' | 'bell' | 'ting' | 'drum' | 'flip' | 'fireworks' | 'turn';
+export type SoundName = 'dice' | 'whistle' | 'bell' | 'ting' | 'drum' | 'flip' | 'fireworks' | 'turn' | 'ask' | 'trade' | 'chat';
 
 const MUTE_KEY = 'hanoi-monopoly:muted';
 let ctx: AudioContext | null = null;
@@ -67,6 +67,9 @@ export function soundsFor(events: GameEvent[], me: string | null): SoundName[] {
         break;
       case 'cardDrawn':
         add(D.cards[e.cardId as string]?.deck === 'event' ? 'drum' : 'flip');
+        break;
+      case 'landRush':
+        add('drum');
         break;
       case 'gameOver':
         add('fireworks');
@@ -202,8 +205,17 @@ const SYNTHS: Record<SoundName, (a: AudioContext, t: number) => void> = {
     noise(a, t + 0.65, 0.5, 0.5, 'lowpass', 1200);
     for (let i = 0; i < 14; i++) noise(a, t + 0.8 + Math.random() * 0.9, 0.03, 0.25, 'highpass', 3000);
   },
-  // Wooden block: it's your turn.
-  turn: (a, t) => tone(a, t, 820, 'sine', 0.002, 0.12, 0.2),
+  // Wooden blocks, "cốc cốc": it's your turn.
+  turn: (a, t) => {
+    tone(a, t, 820, 'sine', 0.002, 0.14, 0.32);
+    tone(a, t + 0.16, 1090, 'sine', 0.002, 0.2, 0.32);
+  },
+  // One block: the table waits for your answer in somebody else's turn.
+  ask: (a, t) => tone(a, t, 960, 'sine', 0.002, 0.18, 0.3),
+  // Three rising notes: somebody offers a trade.
+  trade: (a, t) => [587, 740, 880].forEach((f, i) => tone(a, t + i * 0.11, f, 'triangle', 0.004, 0.22, 0.2)),
+  // A soft pop: a message.
+  chat: (a, t) => tone(a, t, 620, 'sine', 0.004, 0.09, 0.14),
 };
 
 export function play(name: SoundName): void {

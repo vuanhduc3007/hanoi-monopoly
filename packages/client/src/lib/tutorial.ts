@@ -5,7 +5,7 @@
  * applies and has not been seen yet; the texts live in i18n/vi.ts.
  */
 import type { GameEvent, PlayerState, PublicState } from '@hanoi-monopoly/engine';
-import { mortgageOffer, whyCantBuild } from '@hanoi-monopoly/engine';
+import { charactersOf, landRush, mortgageOffer, salaryOf, whyCantBuild } from '@hanoi-monopoly/engine';
 import { D } from './gameData';
 import { forSale, hotelLevel, offersFor, ownedBySide, sideTiles, unmortgageCost } from './selectors';
 
@@ -40,6 +40,9 @@ function pendingMine(c: TipCtx, type: string) {
 }
 
 const isTeam = (c: TipCtx) => c.self.team !== undefined && c.self.team !== null;
+
+/** Sốt đất is explained this many rounds ahead, while there is still time to prepare. */
+const LAND_RUSH_NOTICE = 3;
 
 /** Nothing for the player to answer right now, during their own turn. */
 function freeTurn(c: TipCtx): boolean {
@@ -133,7 +136,7 @@ export const TIPS: Tip[] = [
     when: (c) => ({
       quick: c.state.config.mode === 'quick',
       minutes: D.config.quickMode.timeLimitMin,
-      salary: D.economy.goSalary,
+      salary: salaryOf(c.state, c.self.id, D),
       start: D.board[0].name,
       team: isTeam(c),
     }),
@@ -200,6 +203,20 @@ export const TIPS: Tip[] = [
     },
   },
   {
+    id: 'landRush',
+    scope: 'game',
+    when: (c) => {
+      const rush = landRush(c.state, D);
+      if (!rush || (rush.factor === 1 && rush.next.round - c.state.turn.round > LAND_RUSH_NOTICE)) return null;
+      return {
+        started: rush.factor > 1,
+        factor: rush.factor > 1 ? rush.factor : rush.next.factor,
+        round: rush.next.round,
+        every: D.economy.landRush!.everyRounds,
+      };
+    },
+  },
+  {
     id: 'built',
     scope: 'game',
     target: 'assets',
@@ -263,7 +280,7 @@ export const TIPS: Tip[] = [
     scope: 'game',
     target: 'chars skill',
     when: (c) =>
-      c.state.config.characters && c.self.character && freeTurn(c) && c.state.turn.phase === 'end' ? { character: c.self.character } : null,
+      charactersOf(c.self).length > 0 && freeTurn(c) && c.state.turn.phase === 'end' ? { characters: charactersOf(c.self).join(',') } : null,
   },
   {
     id: 'endTurn',

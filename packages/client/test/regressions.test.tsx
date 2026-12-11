@@ -7,22 +7,31 @@ import { createGame, publicView, type GameEvent, type GameState } from '@hanoi-m
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Avatar } from '../src/art/icons';
 import { Board } from '../src/components/Board';
+import { CardDraw, DiceResult } from '../src/components/BoardFx';
+import { Celebration } from '../src/components/Celebration';
 import { charName, describeCharacter, t } from '../src/i18n/vi';
 import { hasLongWord } from '../src/lib/board';
 import { D } from '../src/lib/gameData';
 import { feetLine } from '../src/three/boardScene';
+import { DICE_MS } from '../src/three/path';
 import { setViewMode } from '../src/lib/viewPref';
 import { copyText } from '../src/net/connection';
 import type { RoomView } from '../src/net/protocol';
 import { Game } from '../src/screens/Game';
+import { GameOver } from '../src/screens/GameOver';
 import { receiveGame, store } from '../src/store';
+import engineSource from '../../engine/src/engine.ts?raw';
 import css from '../src/styles.css?raw';
 
 vi.mock('../src/net/connection', async (original) => ({
   ...(await original<typeof import('../src/net/connection')>()),
-  send: () => undefined,
-  act: () => undefined,
+  send: (type: string, payload?: unknown) => void sent.push({ type, payload }),
+  act: (action: unknown) => void sent.push({ type: 'action', payload: action }),
+  leaveRoom: async () => void left++,
 }));
+
+const sent: { type: string; payload?: unknown }[] = [];
+let left = 0;
 
 const LONG = 'Nguyễn Hoàng Phương Anh Siêu Cấp Vip Pro';
 const room = (names: string[]): RoomView => ({
@@ -83,6 +92,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   store.reset();
   localStorage.clear();
+  sent.length = 0;
+  left = 0;
 });
 
 describe('2D pieces', () => {
@@ -214,6 +225,204 @@ describe('side panel', () => {
   });
 });
 
+describe('layout rules', () => {
+  it('the side column keeps its width when its own scrollbar comes and goes (the log lost its last line)', () => {
+    expect(style('.side').overflow).toBe('auto');
+    expect(style('.side')['scrollbar-gutter']).toBe('stable');
+  });
+
+  it('Song nhân vật: the corner portrait has room of its own, it does not cover the name next to it', () => {
+    const px = (v: string | undefined) => parseFloat(v ?? '0');
+    const overhang = -px(style('.token-second').right);
+    expect(overhang).toBeGreaterThan(0);
+    expect(px(style('.token-pair')['margin-right'])).toBeGreaterThan(overhang);
+  });
+
+  it('phones: the strip with the last card sits just above the tools, clear of the dice that land in the middle', () => {
+    const strip = /\.board-center \.card-flip \{([^}]*)\}/.exec(css.replace(/\/\*[\s\S]*?\*\//g, ''))![1];
+    const [top, , bottom] = /margin: (\S+) (\S+) (\S+);/.exec(strip)!.slice(1);
+    expect(top).toBe('auto');
+    expect(parseFloat(bottom)).toBeGreaterThanOrEqual(46); // the tools are 36px high, 10px from the edge
+  });
+});
+
+describe('log and chat', () => {
+  /** jsdom has no layout: give the list a height, and `end` as its scroll position at the newest line. */
+  const tall = (el: HTMLElement) => {
+    let height = 0;
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 180 });
+    return (h: number) => (height = h);
+  };
+  const open = () => {
+    const r = room(['Một', 'Hai']);
+    const s = start();
+    store.set({ room: r, conn: 'connected' });
+    receive(s);
+    render(<Game room={r} />);
+    return s;
+  };
+  const turns = (n: number): GameEvent[] => Array.from({ length: n }, () => ({ type: 'turnStarted', player: 'u2', turn: 1 }));
+
+  it('the log keeps following once it is full (300 lines) — it used to stop in the middle of long games', () => {
+    const s = open();
+    act(() => receive(s, turns(320)));
+    const box = document.querySelector<HTMLElement>('.log .scroll')!;
+    const grow = tall(box);
+    grow(6000);
+    act(() => receive(s, turns(1)));
+    expect(box.scrollTop).toBe(6000);
+  });
+
+  it('so does the chat after 100 messages', () => {
+    open();
+    const say = (i: number) => store.set((s) => ({ chat: [...s.chat, { from: 'u2', spectator: false, text: `câu ${i}`, at: i }].slice(-100) }));
+    act(() => Array.from({ length: 120 }, (_, i) => say(i)));
+    const box = document.querySelector<HTMLElement>('.chat .scroll')!;
+    const grow = tall(box);
+    grow(2500);
+    act(() => say(121));
+    expect(box.scrollTop).toBe(2500);
+  });
+
+  it('reading older lines is not interrupted by new ones', () => {
+    const s = open();
+    act(() => receive(s, turns(50)));
+    const box = document.querySelector<HTMLElement>('.log .scroll')!;
+    const grow = tall(box);
+    grow(1000);
+    act(() => receive(s, turns(1)));
+    box.scrollTop = 200;
+    fireEvent.scroll(box);
+    grow(1020);
+    act(() => receive(s, turns(1)));
+    expect(box.scrollTop).toBe(200);
+    // Back at the end: it follows again.
+    box.scrollTop = 1020 - 180;
+    fireEvent.scroll(box);
+    grow(1040);
+    act(() => receive(s, turns(1)));
+    expect(box.scrollTop).toBe(1040);
+  });
+
+  it('opening the drawer on a phone shows the newest lines', () => {
+    const s = open();
+    act(() => receive(s, turns(50)));
+    const box = document.querySelector<HTMLElement>('.log .scroll')!;
+    tall(box)(900);
+    act(() => void fireEvent.click(document.querySelector('.drawer-toggle')!));
+    expect(box.scrollTop).toBe(900);
+  });
+});
+
+describe('buttons that cannot be taken back', () => {
+  const playing = (mutate?: (s: GameState) => void) => {
+    const r = room(['Một', 'Hai']);
+    const s = start(mutate);
+    store.set({ room: r, conn: 'connected' });
+    receive(s);
+    render(<Game room={r} />);
+  };
+
+  it('"Rời phòng" in a game asks first: it sits next to the surrender and sound buttons', () => {
+    playing();
+    fireEvent.click(screen.getByText(t.lobby.leave));
+    expect(left).toBe(0);
+    fireEvent.click(screen.getByText(t.leave.stay));
+    expect(left).toBe(0);
+    fireEvent.click(screen.getByText(t.lobby.leave));
+    fireEvent.click(screen.getByText(t.leave.confirm));
+    expect(left).toBe(1);
+  });
+
+  const owing = (amount: number, mutate?: (s: GameState) => void) =>
+    playing((s) => {
+      s.players[0].cash = 10;
+      mutate?.(s);
+      s.pending = { type: 'liquidation', player: 'u1', task: { type: 'pay', player: 'u1', to: { kind: 'bank' }, amount, kind: 'fee', reason: 'TAX1' } } as never;
+    });
+
+  it('bankruptcy asks first', () => {
+    owing(500);
+    fireEvent.click(screen.getByText(t.act.bankrupt));
+    expect(sent.filter((x) => x.type === 'action')).toEqual([]);
+    expect(screen.getByText(t.act.bankruptBody)).toBeTruthy();
+    fireEvent.click(screen.getByText(t.act.bankruptConfirm));
+    expect(sent).toContainEqual({ type: 'action', payload: { type: 'declareBankruptcy' } });
+  });
+
+  it('with enough land to pay, the button says what it really does: sell and mortgage, and play on', () => {
+    owing(60, (s) => void (s.ownables.P21.owner = 'u1'));
+    expect(screen.queryByText(t.act.bankrupt)).toBeNull();
+    fireEvent.click(screen.getByText(t.act.autoRaise));
+    expect(sent.filter((x) => x.type === 'action')).toEqual([]);
+    fireEvent.click(screen.getByText(t.act.autoRaiseConfirm));
+    expect(sent).toContainEqual({ type: 'action', payload: { type: 'declareBankruptcy' } });
+  });
+});
+
+describe('auctions', () => {
+  const auction = (highBidder: string | null, mutate?: (s: GameState) => void) => {
+    const r = room(['Một', 'Hai']);
+    const s = start((st) => {
+      st.pending = { type: 'auction', propertyId: 'P05', highBid: highBidder ? 100 : 0, highBidder, eligible: ['u1', 'u2'] } as never;
+      mutate?.(st);
+    });
+    store.set({ room: r, conn: 'connected' });
+    receive(s, [], { kind: 'auction', deadline: Date.now() + 5000 });
+    render(<Game room={r} />);
+  };
+
+  it('whoever leads cannot raise their own bid by mistake', () => {
+    auction('u1');
+    expect(screen.getByText(t.act.leading)).toBeTruthy();
+    expect(screen.queryByText(t.act.bid)).toBeNull();
+    cleanup();
+    auction('u2');
+    expect(screen.getByText(t.act.bid)).toBeTruthy();
+  });
+
+  it('the bid buttons come before the advice on the land: five seconds leave no time to scroll on a phone', () => {
+    auction('u2');
+    const advice = document.querySelector('.decision .land-advice')!;
+    const button = screen.getByText(t.act.pass);
+    expect(button.compareDocumentPosition(advice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('"Không trả giá" tells the table not to wait; the next tile asks again', () => {
+    auction('u2');
+    fireEvent.click(screen.getByText(t.act.pass));
+    expect(sent).toContainEqual({ type: 'pass', payload: undefined });
+    expect(screen.queryByText(t.act.bid)).toBeNull();
+    expect(screen.getByText(t.act.passed)).toBeTruthy();
+    const next = start((st) => void (st.pending = { type: 'auction', propertyId: 'P06', highBid: 0, highBidder: null, eligible: ['u1', 'u2'] }));
+    act(() => receive(next, [], { kind: 'auction', deadline: Date.now() + 5000 }));
+    expect(screen.getByText(t.act.bid)).toBeTruthy();
+  });
+
+  it('nor a teammate’s, with one wallet for the team', () => {
+    auction('u2', (s) => s.players.forEach((p) => (p.team = 0)));
+    expect(screen.getByText(t.act.teamLeading('Hai'))).toBeTruthy();
+    expect(screen.queryByText(t.act.bid)).toBeNull();
+  });
+});
+
+describe('results', () => {
+  it('name everyone who played, also those who have left the room since — "Người chơi 2" became "u2"', () => {
+    const inGame = room(['Một', 'Hai', 'Ba']);
+    const over = { winner: 'u3', ranking: [{ player: 'u3', score: 900 }, { player: 'u2', score: 500 }, { player: 'u1', score: 100 }], seed: 1 };
+    const lobby = { ...inGame, phase: 'lobby' as const, seats: inGame.seats.filter((x) => x.id === 'u1') };
+    store.set({ room: lobby, lastResult: { over, state: null, room: inGame } });
+    render(<GameOver room={lobby} />);
+    expect(screen.getByText(t.over.winner('Ba'))).toBeTruthy();
+    const rows = [...document.querySelectorAll('.ranking tbody tr')].map((x) => x.textContent);
+    expect(rows[0]).toContain('Ba');
+    expect(rows[1]).toContain('Hai');
+    const colours = [...document.querySelectorAll<HTMLElement>('.ranking .token')].map((x) => x.style.background || x.getAttribute('style'));
+    expect(new Set(colours).size).toBe(3);
+  });
+});
+
 describe('board on small screens', () => {
   it('a tile never grows past its cell: long names are clipped, not pushed over the next tile — "các ô bị đè vào nhau"', () => {
     // A grid column of 1fr grows to its content unless the item clips it.
@@ -252,6 +461,103 @@ describe('pop-ups', () => {
     act(() => void fireEvent.click(pop));
     act(() => receive(s, [{ type: 'built', player: 'u1', propertyId: 'P01', hotel: false }]));
     expect(document.querySelector('.celebration .celebration-flag')).toBeNull();
+  });
+});
+
+describe('pop-ups when moves follow each other', () => {
+  const roll = { type: 'diceRolled', player: 'u2', dice: [6, 5], purpose: 'normal' };
+  const moved = { type: 'moved', player: 'u2', from: 0, to: 11, steps: 11 };
+  const built = (propertyId: string) => ({ type: 'built', player: 'u2', propertyId, hotel: false });
+  const pop = () => document.querySelector('.celebration');
+  const later = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const table = (board3d = false) => {
+    vi.useFakeTimers();
+    const r = room(['Một', 'Hai']);
+    const s = start();
+    store.set({ room: r, conn: 'connected', board3d });
+    receive(s);
+    return { r, s };
+  };
+
+  it('3D: a throw is spelled out although the next update comes before the dice have landed', () => {
+    const { r, s } = table(true);
+    render(<DiceResult room={r} />);
+    act(() => receive(s, [roll, moved]));
+    later(DICE_MS - 300);
+    expect(document.querySelector('.dice-result')).toBeNull();
+    act(() => receive(s, [{ type: 'purchased', player: 'u2', propertyId: 'P01', price: 60 }]));
+    later(300);
+    expect(document.querySelector('.dice-result')!.textContent).toBe(t.diceResult('Hai', [6, 5], 11));
+  });
+
+  it('"mua đất" leaves for good when the next piece sets off; it used to come back afterwards', () => {
+    const { r, s } = table();
+    render(<Celebration state={publicView(s)} room={r} />);
+    act(() => receive(s, [{ type: 'purchased', player: 'u2', propertyId: 'P01', price: 60 }]));
+    expect(pop()).not.toBeNull();
+    later(1000);
+    act(() => store.set({ animUntil: Date.now() + 2000 }));
+    expect(pop()).toBeNull();
+    later(2100);
+    expect(pop()).toBeNull();
+  });
+
+  it('houses built one after another: the pop-up keeps up with the latest', () => {
+    const { r, s } = table();
+    render(<Celebration state={publicView(s)} room={r} />);
+    for (const id of ['P03', 'P04', 'P05']) {
+      act(() => receive(s, [built(id)]));
+      later(50);
+      expect(pop()!.textContent, id).toContain(D.ownables[id].name);
+      later(750);
+    }
+    later(5000);
+    expect(pop()).toBeNull();
+  });
+
+  it('the card to draw waits for the piece; it flashed up as the dice were thrown', () => {
+    const { r, s } = table();
+    s.pending = { type: 'revealCard', player: 'u2', deck: 'chance', cardId: 'CH01' } as GameState['pending'];
+    render(<CardDraw state={publicView(s)} room={r} />);
+    act(() => receive(s, [roll, moved]));
+    expect(document.querySelector('.card-draw')).toBeNull();
+    later(200);
+    expect(document.querySelector('.card-big.face-down')).not.toBeNull();
+  });
+
+  it('a card lying face up makes way for the next throw', () => {
+    const { r, s } = table();
+    render(<CardDraw state={publicView(s)} room={r} />);
+    act(() => receive(s, [{ type: 'cardDrawn', player: 'u2', cardId: 'CH01' }]));
+    expect(document.querySelector('.card-big.face-up')).not.toBeNull();
+    act(() => receive(s, [{ type: 'turnStarted', player: 'u1' }]));
+    expect(document.querySelector('.card-big.face-up')).not.toBeNull();
+    act(() => receive(s, [roll, moved]));
+    expect(document.querySelector('.card-big.face-up')).toBeNull();
+  });
+});
+
+describe('pop-ups on phones', () => {
+  /** Rules with a `scale` (phones shrink the pop-ups), in any @media block. */
+  const shrunk = () => {
+    const out = new Set<string>();
+    for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/(^|[;\s])scale:/.test(m[2])) m[1].split(',').forEach((x) => out.add(x.trim()));
+    }
+    return [...out].filter((x) => /^\.[\w-]+$/.test(x));
+  };
+
+  it('stay centred: `scale` also shrinks a translate(-50%) inside `transform`, which pushed them off the screen', () => {
+    const names = shrunk();
+    expect(names).toEqual(expect.arrayContaining(['.celebration', '.card-draw', '.arrest', '.sicbo-result', '.dice-result']));
+    for (const name of names) {
+      const s = style(name);
+      expect(s.transform ?? '', name).not.toContain('translate');
+      const frames = /^[\w-]+/.exec(s.animation ?? '')?.[0];
+      const block = frames ? new RegExp(`@keyframes ${frames} \\{[\\s\\S]*?\\n\\}`).exec(css)?.[0] : '';
+      expect(block ?? '', `${name} / ${frames}`).not.toContain('translate(-50%');
+    }
+    expect(style('.celebration').translate).toBe('-50% -50%');
   });
 });
 
@@ -303,6 +609,45 @@ describe('texts and art', () => {
     for (const players of [2, 4, 6, 8]) {
       const text = JSON.stringify(describeCharacter('C01', players));
       expect(text, `${charName('C01')}, ${players} players`).toContain('không được mua ô làm bạn đủ nhóm màu');
+    }
+  });
+
+  it('"Cách chơi" teaches the building rule of the game: 2 of 3 tiles are enough for the first house', () => {
+    const early = D.economy.earlyBuild!;
+    const text = t.home.howToText.join(' ');
+    expect(text).toContain(`${early.minGroupSize - early.missing}/${early.minGroupSize} ô`);
+    expect(text).toMatch(/đủ nhóm/);
+  });
+
+  it('a skill in force says in Vietnamese what it does and to whom — the board read "stream_fundraiser"', () => {
+    const effects: Record<string, object> = {
+      stream_fundraiser: {},
+      block_rent: { target: 'u2' },
+      rent_multiplier: { groups: ['brown'], multiplier: 2 },
+    };
+    // Everything a skill puts on the board is covered here.
+    const inEngine = [...engineSource.matchAll(/effect: \{ type: '(\w+)'/g)].map((m) => m[1]);
+    expect(inEngine.sort()).toEqual(Object.keys(effects).sort());
+    const s = start((x) => {
+      x.activeEffects = Object.entries(effects).map(([type, rest], uid) => ({
+        uid,
+        source: { kind: 'skill', character: 'C18' },
+        activator: 'u1',
+        effect: { type, ...rest } as never,
+        exempt: [],
+      }));
+    });
+    const r = room(['Một', 'Hai']);
+    store.set({ room: r, conn: 'connected' });
+    receive(s);
+    const { container } = render(<Game room={r} />);
+    // In the middle of the board, and under the decision where the board is too small for it.
+    for (const where of ['.board-center .effects', '.effects-strip']) {
+      const lines = [...container.querySelectorAll(`${where} .effect`)].map((x) => x.textContent);
+      expect(lines, where).toHaveLength(3);
+      for (const line of lines) expect(line).not.toMatch(/_|undefined/);
+      expect(lines[0]).toContain(t.board.fundraiser('Một'));
+      expect(lines[1]).toContain(t.board.blockRent('Hai'));
     }
   });
 

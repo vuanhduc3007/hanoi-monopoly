@@ -282,7 +282,7 @@ describe('C16 Tín dụng đen', () => {
 
   it('bots: Giải ngân when cash allows, Vay nóng when short', () => {
     const g = G.create(['C16', null, null]);
-    expect(botAction(g.s, g.d)).toEqual({ type: 'useSkill', player: 'p1' });
+    expect(botAction(g.s, g.d)).toEqual({ type: 'useSkill', player: 'p1', skill: 'forced_loan' });
     g.give('p3', ['P03', 'P04', 'P05'], { level: 2 });
     g.setCash('p2', 10).setCurrent('p2').at('p2', 0);
     g.roll('p2', 2, 4);
@@ -413,7 +413,7 @@ describe('bots use the new skills', () => {
     expect(botAction(sale.s, sale.d)).toMatchObject({ type: 'useSkill', player: 'p1' });
     const raise = G.create(['C14', null]);
     raise.give('p1', ['P01', 'P02'], { level: 1 }).give('p1', ['P21', 'P22'], { level: 1 });
-    expect(botAction(raise.s, raise.d)).toEqual({ type: 'useSkill', player: 'p1', propertyId: 'P22' });
+    expect(botAction(raise.s, raise.d)).toEqual({ type: 'useSkill', player: 'p1', skill: 'raise_rent', propertyId: 'P22' });
     const move = G.create(['C15', null]);
     move.give('p1', ['P01', 'P02'], { level: 1 }).give('p1', ['P21', 'P22'], { level: 1 });
     move.s.turn.phase = 'end';
@@ -423,7 +423,7 @@ describe('bots use the new skills', () => {
   it('Mở cổng when the swap lands somewhere worth buying, not onto a hotel', () => {
     const good = G.create(['C17', null]);
     good.at('p2', pos('P22'));
-    expect(botAction(good.s, good.d)).toEqual({ type: 'useSkill', player: 'p1', target: 'p2' });
+    expect(botAction(good.s, good.d)).toEqual({ type: 'useSkill', player: 'p1', skill: 'portal', target: 'p2' });
     const bad = G.create(['C17', null, null]);
     bad.give('p3', ['P21', 'P22'], { level: 5 });
     bad.at('p2', pos('P22'));
@@ -484,7 +484,7 @@ describe('C01 Thiếu gia Vin — Mua đứt', () => {
     g.give('p1', ['P06']).give('p2', ['P07']);
     expect(botAction(g.s, g.d)).toEqual({ type: 'roll', player: 'p1' });
     g.give('p1', ['T01', 'T02', 'T03']).give('p2', ['T04']);
-    expect(botAction(g.s, g.d)).toEqual({ type: 'useSkill', player: 'p1', propertyId: 'T04' });
+    expect(botAction(g.s, g.d)).toEqual({ type: 'useSkill', player: 'p1', skill: 'buyout', propertyId: 'T04' });
   });
 });
 

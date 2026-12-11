@@ -157,6 +157,43 @@ select {
   display: grid;
   gap: 4px;
 }
+.home-hint,
+.home-error,
+.invited {
+  margin: 0;
+}
+.home-hint {
+  font-size: 14px;
+}
+.home-error {
+  padding: 8px 10px;
+  border: 1.5px solid var(--red);
+  border-radius: var(--radius);
+  background: #fffaf0;
+  color: var(--red);
+  font-weight: 600;
+}
+.invited {
+  font-size: 18px;
+}
+.invited strong {
+  color: var(--red);
+  letter-spacing: 3px;
+  white-space: nowrap;
+}
+.home-wait {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--gold);
+  border-radius: var(--radius);
+  background: #fffaf0;
+}
+.home-wait button {
+  flex: none;
+}
 .code-input {
   letter-spacing: 4px;
   font-weight: 700;
@@ -216,11 +253,6 @@ select {
   font-weight: 700;
   color: var(--red);
 }
-.characters {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 10px;
-}
 .character {
   background: #fbf4e3;
   border: 1.5px solid var(--line);
@@ -228,18 +260,24 @@ select {
   padding: 10px;
   font-size: 14px;
 }
-.character.taken {
-  opacity: 0.6;
-}
 .character h4 {
   margin: 8px 0 2px;
   font-size: 12px;
   text-transform: uppercase;
   color: var(--muted);
 }
+.character p {
+  margin: 2px 0;
+}
 .character ul {
   margin: 0;
   padding-left: 18px;
+}
+
+.add-bot {
+  width: 100%;
+  margin: 6px 0;
+  border-style: dashed;
 }
 
 /* ---------- players ---------- */
@@ -468,9 +506,11 @@ select {
 .effect {
   margin: 2px 0;
 }
+/* Centred: the quick-chat button sits over the bottom left corner. */
 .decks {
   font-size: 12px;
   margin-top: auto;
+  text-align: center;
 }
 .card-flip {
   border-radius: var(--radius);
@@ -532,12 +572,22 @@ select {
   gap: 10px;
   min-height: 0;
   overflow: auto;
+  /* The decision panel grows and shrinks all the time: its scrollbar must not push the column about. */
+  scrollbar-gutter: stable;
 }
 .side-top {
   display: flex;
   flex-direction: column;
   gap: 8px;
   container-type: inline-size;
+}
+.asking {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.asking:empty {
+  display: none;
 }
 /* One fixed row: room code, clock, icon buttons, leave. A grid, so a clock going from
    "1:23" to "9s" (or away between turns) never moves or wraps the buttons. */
@@ -809,11 +859,26 @@ select {
   padding: 8px 14px;
   border-radius: var(--radius);
 }
+/* Lost connection: over the page, so the game behind it stays where it was. */
 .banner {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
   background: var(--gold);
-  text-align: center;
+  border-bottom: 2px solid var(--ink);
   padding: 6px;
   font-weight: 600;
+}
+/* Nothing can be sent meanwhile: the buttons that play the game say so. */
+.offline .decision,
+.offline .side-actions {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 /* ---------- mobile: board zooms, panels become a bottom drawer ---------- */
@@ -831,8 +896,13 @@ select {
   .side {
     overflow: visible;
   }
-  .trade-cols,
   .card-choice {
+    grid-template-columns: 1fr;
+  }
+}
+/* A phone held sideways has room for what is given and what is asked side by side. */
+@media (max-width: 560px) {
+  .trade-cols {
     grid-template-columns: 1fr;
   }
 }
@@ -961,6 +1031,21 @@ button.link,
   width: 100%;
   height: 100%;
   display: block;
+}
+/* Song nhân vật: the second character in the corner of the first one's portrait. */
+.token-pair {
+  position: relative;
+  flex: none;
+  display: inline-block;
+  /* Room for the corner portrait, so it does not sit on the name next to it. */
+  margin-right: 8px;
+  line-height: 0;
+}
+.token-second {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  background: var(--paper);
 }
 .token-current {
   transform: scale(1.25);
@@ -1194,12 +1279,14 @@ h3,
   display: none;
 }
 
-/* ---- purchase / build pop-up ---- */
+/* ---- purchase / build pop-up ----
+   Pop-ups are centred with `translate`, never with `transform`: phones shrink them with
+   `scale`, which would shrink a translate(-50%) in `transform` too and push them aside. */
 .celebration {
   position: absolute;
   left: 50%;
   top: 52%;
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
   z-index: 6;
   display: grid;
   justify-items: center;
@@ -1235,39 +1322,26 @@ h3,
 }
 @keyframes celebrate {
   0% {
-    transform: translate(-50%, -50%) scale(0.6);
+    transform: scale(0.6);
     opacity: 0;
   }
   12% {
-    transform: translate(-50%, -50%) scale(1.06);
+    transform: scale(1.06);
     opacity: 1;
   }
   20% {
-    transform: translate(-50%, -50%) scale(1);
+    transform: scale(1);
   }
   85% {
     opacity: 1;
   }
   100% {
-    transform: translate(-50%, -50%) scale(0.96);
+    transform: scale(0.96);
     opacity: 0;
   }
 }
 
-/* ---- character preview (S3) and own piece (2D fallback) ---- */
-.pick-preview {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-.pick-preview h2 {
-  margin: 0 0 4px;
-}
-.character.previewing {
-  outline: 3px solid var(--red);
-  outline-offset: 2px;
-}
+/* ---- own piece (2D fallback) ---- */
 .token-me {
   outline: 3px solid var(--ink);
   outline-offset: 1px;
@@ -1291,7 +1365,7 @@ h3,
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
   z-index: 7;
   display: grid;
   justify-items: center;
@@ -1390,7 +1464,7 @@ h3,
   position: absolute;
   left: 50%;
   top: 30%;
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
   z-index: 8;
   display: grid;
   justify-items: center;
@@ -1422,11 +1496,11 @@ h3,
 }
 @keyframes arrest-in {
   0% {
-    transform: translate(-50%, -50%) scale(0.5) rotate(-6deg);
+    transform: scale(0.5) rotate(-6deg);
     opacity: 0;
   }
   60% {
-    transform: translate(-50%, -50%) scale(1.08) rotate(2deg);
+    transform: scale(1.08) rotate(2deg);
   }
 }
 
@@ -1439,7 +1513,7 @@ h3,
 }
 .money-float {
   position: absolute;
-  transform: translate(-50%, -100%);
+  translate: -50% -100%;
   display: grid;
   justify-items: center;
   padding: 3px 10px;
@@ -1475,18 +1549,18 @@ h3,
 }
 @keyframes money-rise {
   0% {
-    transform: translate(-50%, -60%) scale(0.6);
+    transform: translateY(40%) scale(0.6);
     opacity: 0;
   }
   12% {
-    transform: translate(-50%, -110%) scale(1.15);
+    transform: translateY(-10%) scale(1.15);
     opacity: 1;
   }
   80% {
     opacity: 1;
   }
   100% {
-    transform: translate(-50%, -190%) scale(1);
+    transform: translateY(-90%) scale(1);
     opacity: 0;
   }
 }
@@ -1551,7 +1625,7 @@ button.pay {
   position: absolute;
   left: 50%;
   top: 66%;
-  transform: translateX(-50%);
+  translate: -50%;
   z-index: 6;
   display: grid;
   justify-items: center;
@@ -1593,7 +1667,7 @@ button.pay {
   position: absolute;
   left: 50%;
   top: 30%;
-  transform: translateX(-50%);
+  translate: -50%;
   z-index: 7;
   display: grid;
   justify-items: center;
@@ -2249,7 +2323,7 @@ button.small {
 
 /* ================================================================ phone fixes: small board centre, narrow header */
 
-/* "Lượt N · Lượt của <tên>": one line, "…" for a long name (never broken letter by letter). */
+/* "Vòng N · Lượt của <tên>": one line, "…" for a long name (never broken letter by letter). */
 .center-turn {
   white-space: nowrap;
   overflow: hidden;
@@ -2286,8 +2360,10 @@ button.small {
   .board-center .card-flip .card-who {
     display: none;
   }
+  /* Just above the tools: the dice land between this strip and the lines at the top. */
   .board-center .card-flip {
     padding: 3px 6px;
+    margin: auto 0 48px;
     font-size: 3cqw;
     box-shadow: none;
   }
@@ -2295,7 +2371,8 @@ button.small {
     width: 5cqw;
     height: auto;
   }
-  .board-center .quick-countdown {
+  .board-center .quick-countdown,
+  .board-center .land-rush-line {
     font-size: 2.8cqw;
   }
 }
@@ -2331,7 +2408,7 @@ button.small {
 }
 
 /* Pop-ups over a small board (phones): smaller, and the dice line moves to the top so it
-   does not sit under the purchase pop-up. (`scale` stacks on their own transforms.) */
+   does not sit under the purchase pop-up. */
 @media (max-width: 900px), (max-height: 600px) {
   .celebration {
     scale: 0.62;
@@ -2399,4 +2476,482 @@ button.small {
   .asset .mortgage-buy {
     grid-column: 1 / -1;
   }
+}
+
+/* ================================================================ phones: cash and news always on screen, quick chat, bigger buttons */
+
+/* Everybody's cash under the board (the full player list is in the drawer). At most --purses
+   in a row, fewer when the panel is too narrow for them. */
+.money-strip {
+  display: none;
+  grid-template-columns: repeat(auto-fit, minmax(max(74px, calc((100% - (var(--purses) - 1) * 4px) / var(--purses) - 0.5px)), 1fr));
+  gap: 4px;
+}
+/* Tight on purpose: four in a row must hold "9.888" on a phone 360px wide. */
+.purse {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 2px 4px;
+  border: 1.5px solid var(--line);
+  background: #fffaf0;
+  box-shadow: none;
+  text-align: left;
+}
+.purse .token {
+  flex: none;
+}
+.purse-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.15;
+}
+.purse-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+.purse strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.purse-mine {
+  border-color: var(--ink);
+  background: var(--paper-2);
+}
+.purse-mine strong {
+  font-size: 15px;
+}
+/* 10.000 and more. */
+.purse strong.long {
+  font-size: 12px;
+}
+/* Whose turn it is. */
+.purse-now {
+  border-color: var(--red);
+  box-shadow: inset 0 -3px 0 var(--red);
+}
+
+/* The last lines of the log while the drawer is closed. */
+.ticker {
+  display: none;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1.5px solid var(--line);
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ticker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ticker span:last-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (max-width: 900px), (max-height: 600px) {
+  .money-strip {
+    display: grid;
+  }
+}
+@media (max-width: 900px) {
+  .ticker {
+    display: grid;
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .ticker {
+    display: none;
+  }
+}
+
+/* What is in force right now. Small boards have no room for it in the middle: it goes
+   under the decision there, and is never shown twice. */
+.effects-strip {
+  display: none;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1.5px dashed var(--gold);
+  font-size: 13px;
+}
+@media (max-width: 900px), (max-height: 640px) {
+  .effects-strip {
+    display: grid;
+  }
+  .board-center .effects {
+    display: none;
+  }
+}
+
+/* Quick chat: the button sits in the centre square's other corner, the lines above it. */
+.emotes,
+.bubbles {
+  position: absolute;
+  --corner: calc(100% * 1.6 / (var(--side, 9) + 3.2));
+  left: calc(var(--corner) + 10px);
+}
+.emotes {
+  z-index: 8;
+  bottom: calc(var(--corner) + 10px);
+}
+.emote-toggle {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 34px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  background: var(--paper);
+}
+.emote-list {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 5px;
+  padding: 6px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: #fbf4e3;
+  box-shadow: var(--shadow-print);
+}
+.emote-list button {
+  padding: 4px 8px;
+  border-width: 1.5px;
+  box-shadow: none;
+  text-align: left;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.bubbles {
+  z-index: 7;
+  bottom: calc(var(--corner) + 54px);
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  max-width: calc(100% - 2 * var(--corner) - 20px);
+  pointer-events: none;
+}
+.bubble {
+  max-width: 100%;
+  padding: 4px 10px 5px;
+  border: 2px solid var(--ink);
+  border-radius: 12px 12px 12px 2px;
+  background: #fffaf0;
+  box-shadow: 2px 2px 0 rgba(43, 37, 34, 0.5);
+  font-size: 14px;
+  line-height: 1.3;
+  animation: bubble-in 0.18s ease-out;
+}
+.bubble-who {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.bubble-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.bubble-emote .bubble-text {
+  font-size: 17px;
+  font-weight: 700;
+}
+@keyframes bubble-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+
+/* Fingers: every button that plays the game is at least 44 px high. */
+@media (max-width: 900px), (pointer: coarse) {
+  .side-actions button,
+  .decision button,
+  .coach button,
+  .team-surrender button,
+  .drawer-toggle,
+  .chat-form button,
+  .chat-form input,
+  .home button:not(.link),
+  .home input:not([type='checkbox']),
+  .lobby button:not(.link),
+  .lobby input:not([type='checkbox']),
+  .lobby select,
+  .modal button:not(.link):not(.icon),
+  .modal input:not([type='checkbox']):not([type='radio']),
+  .modal select {
+    min-height: 44px;
+  }
+  .decision .buttons {
+    gap: 8px;
+  }
+  .modal-head .icon {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -8px -8px -8px 0;
+  }
+  .side-status > button,
+  .side-status .mute,
+  .side-status .tutorial-toggle {
+    min-height: 40px;
+    min-width: 36px;
+  }
+  .board-tools button {
+    min-width: 36px;
+    height: 36px;
+  }
+  .emote-toggle {
+    width: 40px;
+    height: 36px;
+  }
+  .emote-list button {
+    min-height: 40px;
+  }
+}
+/* The smallest phones: both columns still fit beside the board's edge. */
+@media (max-width: 400px) {
+  .emote-list button {
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+}
+
+/* What a tile for sale is worth: rent, the rest of its group, what it completes or blocks. */
+.buy-prompt {
+  font-weight: 700;
+}
+.land-advice {
+  list-style: none;
+  display: grid;
+  gap: 3px;
+  margin: 0 0 10px;
+  padding: 2px 0 2px 10px;
+  border-left: 5px solid var(--line);
+  font-size: 14px;
+  line-height: 1.35;
+}
+/* Auctions: below the bid buttons. */
+.buttons + .land-advice {
+  margin: 12px 0 0;
+}
+.land-others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 5px;
+}
+.land-tile {
+  padding: 0 6px;
+  border: 1.5px solid var(--line);
+  border-radius: 99px;
+  font-size: 13px;
+}
+.land-tile em {
+  color: var(--muted);
+}
+.land-gain {
+  color: var(--green);
+  font-weight: 700;
+}
+.land-rival {
+  color: var(--red);
+  font-weight: 600;
+}
+
+/* S3: all characters at a glance, the one being read beside them (phones: a sheet over them). */
+.pick-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 14px;
+  align-items: start;
+}
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+.pick-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 62px;
+  padding: 5px 8px;
+  background: #fbf4e3;
+  box-shadow: none;
+  text-align: left;
+}
+.pick-card > svg {
+  flex: none;
+}
+.pick-card-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.pick-card-text span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pick-card.taken {
+  opacity: 0.5;
+}
+.pick-card.previewing {
+  outline: 3px solid var(--red);
+  outline-offset: 1px;
+  background: var(--paper-2);
+}
+.pick-orders {
+  margin: 4px 0 12px;
+  font-size: 14px;
+}
+.pick-orders summary {
+  cursor: pointer;
+}
+.pick-orders p {
+  margin: 4px 0;
+}
+.pick-detail {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  background: #fbf4e3;
+}
+.pick-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pick-detail-head > div:not(.model-3d) {
+  flex: 1;
+  min-width: 0;
+}
+.pick-detail-head h2 {
+  margin: 0 0 2px;
+}
+.pick-detail-head p {
+  margin: 0;
+}
+.pick-detail-head .icon {
+  align-self: flex-start;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -6px -8px 0 0;
+}
+.pick-detail .character {
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+/* The button stays in sight however long the description is. */
+.pick-choose {
+  position: sticky;
+  bottom: -10px;
+  margin: 8px -12px -10px;
+  padding: 8px 12px 10px;
+  background: #fbf4e3;
+  border-top: 1.5px solid var(--line);
+}
+.pick-choose button {
+  width: 100%;
+  min-height: 46px;
+  font-size: 17px;
+}
+.pick-choose p {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .pick {
+    margin: 0 auto;
+    padding: 8px 10px 24px;
+  }
+  .pick .lobby-head {
+    justify-content: space-between;
+    margin-bottom: 2px;
+  }
+  .pick .lobby-head h1 {
+    margin: 0;
+    font-size: 24px;
+  }
+  .pick-turn {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pick-turn p {
+    margin: 0;
+  }
+  .pick-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .pick-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 6px;
+  }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  /* Whose turn and how long: in sight while the grid scrolls. */
+  .pick-top {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0 -10px;
+    padding: 6px 10px;
+    background: var(--paper);
+    border-bottom: 1.5px solid var(--line);
+  }
+  .pick-body {
+    grid-template-columns: minmax(0, 1fr);
+    /* The last row can be scrolled clear of the sheet. */
+    padding-bottom: 55dvh;
+  }
+  .pick-detail {
+    position: fixed;
+    inset: auto 0 0 0;
+    top: auto;
+    z-index: 12;
+    max-height: 62dvh;
+    border-width: 2px 0 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -6px 20px rgba(43, 37, 34, 0.35);
+  }
+}
+
+/* ---- Sốt đất ---- */
+.land-rush-line {
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.land-rush-line.on {
+  font-weight: 700;
+  color: var(--red);
+}
+.land-rush {
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+  background: #ffe9c7;
+  pointer-events: none;
+}
+.detail .tile-rush {
+  color: var(--red);
+  font-weight: 600;
 }

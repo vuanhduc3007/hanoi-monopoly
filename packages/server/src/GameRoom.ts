@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultData } from '@hanoi-monopoly/engine';
 import { allocateCode, releaseCode } from './codes';
-import { GameController, RoomError, type GameLog, type Timer } from './controller';
+import { GameController, RoomError, type GameLog, type JoinOptions, type Timer } from './controller';
 
 export interface GameRoomOptions {
   name?: string;
@@ -49,15 +49,23 @@ export class GameRoom extends Room {
       },
       onFinished: (log) => this.saveLog(log),
       onReplaced: (old) => {
-        // The player reloaded and took the seat back: forget the old connection.
+        // The player reloaded and took the seat back: forget the old connection. If it is
+        // still alive (the same seat in a second tab), tell it, so the two do not fight.
         this.holds.get(old)?.reject(new Error('replaced'));
         this.holds.delete(old);
-        this.clients.getById(old)?.leave(4000);
+        const client = this.clients.getById(old);
+        client?.send('replaced', {});
+        client?.leave(4000);
       },
       onKicked: (sessionId) => {
         this.holds.get(sessionId)?.reject(new Error('kicked'));
         this.holds.delete(sessionId);
         this.clients.getById(sessionId)?.leave(4000);
+      },
+      // Nobody comes back on this connection: an unanswered hold would keep the room open for ever.
+      onReleased: (sessionId) => {
+        this.holds.get(sessionId)?.reject(new Error('released'));
+        this.holds.delete(sessionId);
       },
     });
     this.onMessage('*', (client, type, message) => {
@@ -70,10 +78,7 @@ export class GameRoom extends Room {
     });
   }
 
-  onJoin(
-    client: Client,
-    options: { name?: unknown; spectator?: unknown; secret?: unknown; resume?: unknown; reclaim?: unknown } = {},
-  ): void {
+  onJoin(client: Client, options: JoinOptions = {}): void {
     try {
       const role = this.ctl.join(client.sessionId, options);
       client.send('joined', { role, code: this.roomId });
@@ -84,9 +89,8 @@ export class GameRoom extends Room {
   }
 
   async onLeave(client: Client, consented?: boolean): Promise<void> {
-    const hold = this.ctl.leave(client.sessionId, !!consented);
-    if (hold === 0) return;
-    const deferred = this.allowReconnection(client, hold === 'forever' ? 'manual' : hold);
+    if (!this.ctl.leave(client.sessionId, !!consented)) return;
+    const deferred = this.allowReconnection(client, 'manual');
     this.holds.set(client.sessionId, deferred);
     try {
       await deferred;

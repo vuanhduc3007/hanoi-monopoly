@@ -1,7 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { GameEvent, PublicState } from '@hanoi-monopoly/engine';
+import { t } from './i18n/vi';
 import { setBoard, setTableKind, setTablePlayers, setTeamSize } from './lib/gameData';
+import { nameOf } from './lib/selectors';
 import type { ChatMsg, ClockInfo, GameMsg, GameOverMsg, RoomView } from './net/protocol';
+import { movementRoll } from './three/path';
 
 export interface LogLine {
   id: number;
@@ -25,6 +28,8 @@ export interface Toast {
 
 export interface AppState {
   conn: 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+  /** Why the last try to get in (or back) ended: a code for t.errors, shown on the home screen. */
+  error: string | null;
   role: 'player' | 'spectator' | null;
   room: RoomView | null;
   game: GameMsg | null;
@@ -34,8 +39,11 @@ export interface AppState {
   toasts: Toast[];
   turnOrder: { order: string[]; rolls: Record<string, number[][]> } | null;
   gameOver: GameOverMsg | null;
-  /** The game that just ended, shown over the lobby the room returns to (closed by the player). */
-  lastResult: { over: GameOverMsg; state: PublicState | null } | null;
+  /**
+   * The game that just ended, shown over the lobby the room returns to (closed by the player).
+   * `room` is the table as it was: people may have left the lobby since.
+   */
+  lastResult: { over: GameOverMsg; state: PublicState | null; room: RoomView } | null;
   /** Last card drawn, for the flip animation. */
   lastCard: { cardId: string; player: string; at: number } | null;
   /** Board animations (dice, walking) run until this time; prompts wait for it. */
@@ -51,6 +59,7 @@ export interface AppState {
 
 export const initialState: AppState = {
   conn: 'idle',
+  error: null,
   role: null,
   room: null,
   game: null,
@@ -70,6 +79,7 @@ export const initialState: AppState = {
 };
 
 const LOG_MAX = 300;
+const CHAT_MAX = 100;
 let state: AppState = initialState;
 const listeners = new Set<() => void>();
 let seq = 1;
@@ -101,19 +111,31 @@ export function receiveGame(msg: GameMsg, now = Date.now()): void {
   const teams = new Map<number, number>();
   for (const p of msg.state.players) if (p.team !== undefined && p.team !== null) teams.set(p.team, (teams.get(p.team) ?? 0) + 1);
   setTeamSize(teams.size ? Math.max(...teams.values()) : 0);
-  setTableKind({ mode: msg.state.config.mode, teams: teams.size > 0 });
+  setTableKind({ mode: msg.state.config.mode, teams: teams.size > 0, dual: msg.state.players.some((p) => p.second) });
   store.set((s) => {
     const lines = msg.events.map((event) => ({ id: seq++, event }));
     const card = [...msg.events].reverse().find((e) => e.type === 'cardDrawn');
     // A new game (rematch) starts with gameCreated: clear the old log.
     const fresh = msg.events.some((e) => e.type === 'gameCreated');
+    // Pieces are about to move: unsettled from the very first render, before the board has
+    // worked out for how long (a card to draw flashed up as the dice were thrown).
+    const moving = !!movementRoll(msg.events) || msg.events.some((e) => e.type === 'moved' || e.type === 'jailed');
     return {
       game: msg,
       clock: msg.clock,
       log: [...(fresh ? [] : s.log), ...lines].slice(-LOG_MAX),
       gameOver: fresh ? null : s.gameOver,
+      animUntil: moving ? Math.max(s.animUntil, now + 100) : s.animUntil,
       lastCard: card ? { cardId: card.cardId as string, player: card.player as string, at: now } : s.lastCard,
     };
+  });
+}
+
+/** A chat line or a ready-made one (emote). */
+export function receiveChat(m: ChatMsg, now = Date.now()): void {
+  store.set((s) => {
+    const name = m.spectator ? t.spectator : nameOf(s.room, m.from);
+    return { chat: [...s.chat, { ...m, id: seq++, name, shownAt: now }].slice(-CHAT_MAX) };
   });
 }
 
@@ -125,6 +147,35 @@ export function pushToast(code: string, message?: string): void {
 
 export function useStore<T>(select: (s: AppState) => T): T {
   return useSyncExternalStore(store.subscribe, () => select(state));
+}
+
+/**
+ * The value from before the dice and the pieces started to move: what a throw leads to (cash,
+ * log lines) shows when the piece arrives, not while the dice still roll. Use it outside the
+ * board only: the board announces its animations in an effect of its own, which runs first.
+ */
+export function useSettled<T>(value: T): T {
+  const [shown, setShown] = useState(value);
+  const order = useRef({ sent: 0, shown: 0 });
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const turn = ++order.current.sent;
+    const show = () => {
+      // A later value may have been shown already: its animation was shorter.
+      if (turn < order.current.shown) return;
+      order.current.shown = turn;
+      setShown(value);
+    };
+    const left = state.animUntil - Date.now();
+    if (left <= 0) return show();
+    const id = setTimeout(() => {
+      timers.current.delete(id);
+      show();
+    }, left);
+    timers.current.add(id);
+  }, [value]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  return shown;
 }
 
 /** True once the board animations announced via `animUntil` are over (re-renders when they end). */

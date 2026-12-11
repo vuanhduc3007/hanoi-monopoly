@@ -138,7 +138,7 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 
 1. Chủ phòng chọn cấu hình (mục 7.1). Máy chủ xáo 3 bộ thẻ.
 2. Mỗi người tung 2 xúc xắc; tổng cao nhất đi trước, bằng nhau thì tung lại. Thứ tự lượt theo kết quả giảm dần.
-3. Chọn nhân vật theo thứ tự ngược (người đi cuối chọn trước), mỗi nhân vật một người.
+3. Chọn nhân vật theo thứ tự ngược (người đi cuối chọn trước), mỗi nhân vật một người. Song nhân vật (mục 6.1): chọn thêm một vòng nữa theo thứ tự đi.
 4. Phát tiền khởi đầu (1.500 hoặc theo nhân vật); mọi quân đứng ở ô 0.
 
 ### 4.2 Luồng một lượt
@@ -154,14 +154,16 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 
 - Dừng ở ô chưa có chủ: mua theo giá in, hoặc từ chối để đấu giá ngay.
 - Đấu giá: mọi người còn trong ván (kể cả người từ chối) được trả giá, giá khởi điểm bằng nửa giá in (làm tròn lên hàng chục, `economy.auction.floorRate`), bước tối thiểu 10. Đồng hồ 10 giây, mỗi lần có giá mới đặt lại 5 giây. Không ai trả: ô vẫn thuộc ngân hàng.
-- Không được trả giá vượt quá tiền mặt đang có.
+- Ai không mua thì bấm **Không trả giá** để cả bàn khỏi chờ. Khi ngoài người đang dẫn không còn ai muốn hoặc đủ tiền trả giá, phiên đấu chốt sau 1,5 giây (`economy.auction.settledSec`).
+- Không được trả giá vượt quá tiền mặt đang có. Người đang trả giá cao nhất (chơi đội: cả đội) không tự nâng giá của mình.
 
 ### 4.4 Tiền thuê
 
 - Thu tự động khi dừng chân. Đất thế chấp: không thu.
 - Đủ nhóm màu, chưa xây: đất trống x2 (kể cả khi ô khác trong nhóm đang thế chấp).
 - Chủ đang ở Bãi giữ xe vẫn thu.
-- Thứ tự cộng dồn hệ số: tiền thuê cơ bản → x2 đủ nhóm → hệ số thẻ ⏳ (nhân lần lượt) → kỹ năng giảm (Ăn vạ) → làm tròn lên. Thưởng Idol TikTok tính trên số tiền thực trả.
+- Thứ tự cộng dồn hệ số: tiền thuê cơ bản → x2 đủ nhóm → Sốt đất → hệ số thẻ ⏳ (nhân lần lượt) → kỹ năng giảm (Ăn vạ) → làm tròn lên. Thưởng Idol TikTok tính trên số tiền thực trả.
+- **Sốt đất** (`economy.landRush`; chủ phòng bật/tắt, mặc định bật ở Truyền thống, tắt ở Nhanh): từ vòng 25 mọi tiền thuê x2, rồi cứ 10 vòng lại thêm một nấc (x3, x4…), không có trần. Một vòng = mỗi người còn trong ván đi một lượt. Giữa bàn cờ luôn ghi vòng hiện tại, hệ số đang áp dụng và vòng tăng kế tiếp; lúc tăng có băng thông báo. Mục đích: ván đông người chắc chắn kết thúc.
 
 ### 4.5 Rút thẻ
 
@@ -332,6 +334,16 @@ Mỗi người chơi chọn 1 trong 8 nhân vật, gồm nội tại (+), điể
 - Nhân vật thêm sau (C09–C20: Con bạc, Thợ xây, F0 chứng khoán, Tổ trưởng dân phố, Thánh săn sale, Chủ trọ, Thầy phong thủy, Tín dụng đen, Bác sĩ lạ, Streamer Tộc trưởng, Cán bộ thuế, Đại Ái Tiên Tôn) và các con số hiện hành: `data/characters.json`, lý do thiết kế trong `docs/decisions.md`. Kỹ năng nay hồi lại sau vài lượt thay vì 1 lần/ván.
 - Đã chỉnh sau mô phỏng 10.000 ván (2026-11-09): Tài xế Grab giới hạn 3 lần ±1 mỗi ván (trước: không giới hạn, +11 điểm %); SVBK bắt đầu 1.400 (trước: 1.200, −5 đến −8 điểm %). Chi tiết: `docs/decisions.md`.
 
+### 6.1 Song nhân vật (bàn 2–3 người)
+
+Chủ phòng bật ở phòng chờ. Mỗi người chơi hai nhân vật cùng lúc, mỗi nhân vật vẫn chỉ có ở một người. Bàn đông hơn `room.dualMaxPlayers` (3) thì ván đó mỗi người vẫn chơi một nhân vật.
+
+- Thứ tự chọn: vòng 1 ngược thứ tự đi, vòng 2 theo thứ tự đi (2 người A, B: B, A, A, B).
+- Nội tại và điểm yếu của cả hai đều có tác dụng. Hai nhân vật cùng đổi một con số (tiền khởi đầu, lương, thuế) thì cộng cả hai phần chênh so với mức thường; hệ số trả thẻ thì nhân với nhau.
+- Hai kỹ năng có nút riêng, hồi riêng. Đã dùng kỹ năng kia trong lượt thì Đại Ái Tiên Tôn không quay ngược lượt đó được.
+- Thẻ nhắc tên một nhân vật thì áp dụng cho người giữ nhân vật đó, dù là nhân vật thứ nhất hay thứ hai.
+- Quân cờ trên bàn là nhân vật thứ nhất.
+
 ## 7. Online multiplayer & kỹ thuật
 
 Kiến trúc server-authoritative: React client chỉ gửi hành động và hiển thị; Colyseus server giữ trạng thái, chạy luật, tung xúc xắc, xáo bài.
@@ -342,11 +354,14 @@ Kiến trúc server-authoritative: React client chỉ gửi hành động và hi
 | --- | --- | --- |
 | mode | classic / quick | classic |
 | characters | bật / tắt | bật |
+| dual (Song nhân vật) | bật / tắt, chỉ có tác dụng ở bàn tối đa 3 người | tắt |
+| landRush (Sốt đất) | bật / tắt | bật (classic), tắt (quick) |
 | scholarshipFund (Quỹ khuyến học) | bật / tắt | bật (classic), tắt (quick) |
 | buildingLimit | bật / tắt | bật |
-| maxPlayers | 2–6 | 6 |
+| maxPlayers | 2–8 | 8 |
 | allowSpectators | bật / tắt | bật |
-| Vào phòng | Mã phòng 6 ký tự hoặc link mời | — |
+| Vào phòng | Mã phòng 6 ký tự hoặc link mời (trang itch.io, xem `docs/deploy-itch.md`) | — |
+| Người chơi máy | Chủ phòng thêm / bỏ ở phòng chờ; **Chơi với máy** ở trang chủ mở phòng có sẵn 3 máy | 0 |
 
 ### 7.2 Đồng hồ và kết nối
 
@@ -355,12 +370,17 @@ Kiến trúc server-authoritative: React client chỉ gửi hành động và hi
 | Tung xúc xắc | 15 giây | Tự tung |
 | Quyết định mua | 20 giây | Từ chối → đấu giá |
 | Cả lượt | 90 giây | Tự kết thúc lượt |
-| Đấu giá | 10 giây, đặt lại 5 giây mỗi lần trả giá | Chốt người trả cao nhất |
+| Đấu giá | 10 giây, đặt lại 5 giây mỗi lần trả giá; 1,5 giây khi không còn ai khác trả giá | Chốt người trả cao nhất |
 | Đề nghị giao dịch | 30 giây | Tự hủy |
 | Thanh lý khi thiếu tiền | 60 giây | Hệ thống tự bán nhà rồi thế chấp từ nhóm rẻ nhất |
 | Chọn nhân vật | 10 phút mỗi người | Gán ngẫu nhiên |
-| Mất kết nối | 60 giây | Bot chơi thay, người chơi quay lại được bất cứ lúc nào |
-| Treo máy | Hết giờ 3 lượt liên tiếp | Bot chơi thay đến hết ván |
+| Mất kết nối giữa ván | 60 giây | Bot chơi thay, người chơi quay lại được bất cứ lúc nào |
+| Mất kết nối ở phòng chờ | 10 phút | Mất ghế (vào lại phòng được nếu ván chưa bắt đầu) |
+| Chủ phòng mất kết nối ở phòng chờ | 20 giây | Người khác điều khiển phòng, chủ phòng quay lại thì nhận lại |
+| Vừa để hết giờ mà chưa chạm gì | 5 giây | Tự kết thúc lượt, cả bàn không phải chờ đủ 90 giây |
+| Treo máy | 2 lượt liên tiếp không có dấu hiệu nào | Bot chơi thay đến khi người chơi bấm bất cứ gì |
+| Mở Giao dịch | Dừng đồng hồ của mình, tối đa 5 phút mỗi quyết định | Đồng hồ chạy tiếp |
+| Một người chơi với toàn máy | Không tính giờ (trừ đấu giá) | — |
 
 ### 7.3 Thành phần hệ thống
 
@@ -370,11 +390,13 @@ Kiến trúc server-authoritative: React client chỉ gửi hành động và hi
 4. **Dữ liệu JSON** (mục 9): board, properties, cards, characters, config. Engine đọc, không hard-code.
 5. **RNG có seed** trên server, ghi seed vào log để phát lại ván khi debug.
 
-**Danh sách action từ client:** `roll`, `buy`, `declineBuy`, `bid`, `build`, `sellBuilding`, `mortgage`, `unmortgage`, `proposeTrade`, `respondTrade`, `payJailFine`, `useJailCard`, `useSkill`, `chooseCard` (Nghện Tarot), `adjustStep` (Tài xế Grab), `endTurn`, `chat`, `emote`.
+**Danh sách action từ client:** `roll`, `buy`, `declineBuy`, `bid`, `build`, `sellBuilding`, `mortgage`, `unmortgage`, `proposeTrade`, `respondTrade`, `payJailFine`, `useJailCard`, `useSkill`, `chooseCard` (Nghện Tarot), `adjustStep` (Tài xế Grab), `endTurn`, `pass` (thôi trả giá ô đang đấu), `chat`, `emote`.
 
 ### 7.4 Bot và cân bằng
 
-- Bot cơ bản: luôn mua nếu còn ≥ 200 sau khi mua; xây đến 3 nhà khi đủ nhóm, dư tiền (còn ≥ 1.000 sau khi xây) thì xây tiếp lên khách sạn; đấu giá đến tối đa giá in; từ chối giao dịch trừ khi giúp hoàn thành nhóm; được xây sớm thì xây; chuộc ô sắp hết hạn trước, và mua đất thế chấp của đối thủ khi ô đó cùng nhóm đang giữ và còn ≥ 300.
+- Bot cơ bản: luôn mua nếu còn ≥ 200 sau khi mua; xây đến 3 nhà khi đủ nhóm, dư tiền (còn ≥ 1.000 sau khi xây) thì xây tiếp lên khách sạn; đấu giá đến tối đa giá in, mỗi lần nâng khoảng 10% giá ô (`economy.auction.botStepRate`); từ chối giao dịch trừ khi giúp hoàn thành nhóm, và luôn từ chối đề nghị không còn thực hiện được; được xây sớm thì xây; chuộc ô sắp hết hạn trước, và mua đất thế chấp của đối thủ khi ô đó cùng nhóm đang giữ và còn ≥ 300.
+- Bot cũng là người chơi máy ở phòng chờ, có tên riêng và luôn sẵn sàng. Người thật vào phòng đã đầy thì lấy ghế của một máy. Mọi người thật phá sản thì ván kết thúc.
+- Máy đi cùng nhịp với màn hình: chờ xúc xắc, quân cờ và thẻ diễn xong (`config.animation`) rồi mới đi nước kế. Có đề nghị giao dịch gửi cho máy thì máy trả lời trước khi chơi tiếp.
 - Công cụ mô phỏng CLI: chạy N ván bot vs bot, xuất tỉ lệ thắng theo nhân vật, độ dài ván, tần suất dừng từng ô, lợi nhuận theo nhóm màu. Mục tiêu: 10.000 ván mỗi lần chạy.
 
 ## 8. Giao diện, đồ họa, âm thanh
@@ -385,17 +407,17 @@ Phong cách Đông Hồ hiện đại: nét khắc gỗ, nền giấy dó, màu 
 
 | ID | Màn hình | Nội dung |
 | --- | --- | --- |
-| S1 | Trang chủ | Tạo phòng, vào bằng mã, hướng dẫn chơi |
-| S2 | Phòng chờ | Người chơi, cấu hình phòng, sẵn sàng, chat |
-| S3 | Chọn nhân vật | 8 thẻ nhân vật, đếm ngược, thứ tự chọn |
-| S4 | Bàn cờ | 40 ô, quân = avatar nhân vật; giữa bàn: Quỹ khuyến học, thẻ ⏳ đang hiệu lực, xúc xắc; bên cạnh: bảng người chơi, nhật ký, chat |
-| S5 | Chi tiết ô | Giá, bảng thuê, chủ, số nhà, trạng thái thế chấp |
-| S6 | Cửa sổ quyết định | Mua, đấu giá, rút thẻ (hoạt ảnh lật), Bãi giữ xe, dùng kỹ năng |
+| S1 | Trang chủ | Tạo phòng, Chơi với máy, vào bằng mã, hướng dẫn chơi |
+| S2 | Phòng chờ | Người chơi và máy, gửi lời mời, cấu hình phòng, sẵn sàng, chat |
+| S3 | Chọn nhân vật | Lưới nhân vật, mỗi người một dòng tóm tắt; bấm vào để đọc đủ rồi chọn; đếm ngược, thứ tự chọn |
+| S4 | Bàn cờ | 40 ô, quân = avatar nhân vật; giữa bàn: Quỹ khuyến học, thẻ và kỹ năng ⏳ đang hiệu lực (màn hình nhỏ: nằm dưới khung quyết định), xúc xắc; bên cạnh: bảng người chơi, nhật ký, chat |
+| S5 | Chi tiết ô | Giá, bảng thuê, chủ, số nhà, trạng thái thế chấp. Ô không mua được (góc, thuế, thẻ): nói chuyện gì xảy ra khi dừng, theo đúng con số của người xem |
+| S6 | Cửa sổ quyết định | Mua và đấu giá (kèm tiền thuê sẽ thu, ai đang giữ các ô cùng nhóm; đấu giá có nút Không trả giá), rút thẻ (hoạt ảnh lật), Bãi giữ xe, dùng kỹ năng |
 | S7 | Giao dịch | Hai cột đất + tiền, gửi / chấp nhận / từ chối / trả giá |
 | S8 | Quản lý tài sản | Xây, bán, thế chấp, chuộc theo nhóm màu |
 | S9 | Kết thúc ván | Xếp hạng, thống kê (ô sinh lời nhất, tổng thuê đã trả), chơi lại |
 
-Bố cục: desktop trước (bàn cờ vuông bên trái, panel bên phải); mobile web: bàn cờ phóng to/thu nhỏ, panel thành ngăn kéo dưới.
+Bố cục: desktop trước (bàn cờ vuông bên trái, panel bên phải); mobile web: bàn cờ phóng to/thu nhỏ, panel thành ngăn kéo dưới; tiền của mọi người, 3 dòng nhật ký mới nhất và nút trả lời nhanh luôn hiện dưới bàn cờ; khi cần bấm mà nút nằm dưới mép màn hình thì trang tự cuộn vừa đủ, bấm xong cuộn về. Tới lượt, có đề nghị giao dịch hoặc có chat thì báo tiếng và rung (rung chỉ có trên Android).
 
 ### 8.2 Bảng màu
 
@@ -444,6 +466,6 @@ Toàn bộ số liệu trong tài liệu này đã được xuất thành 5 file
 
 - [ ] Chọn font tiêu đề có chân hỗ trợ tiếng Việt
 - [ ] Chỉnh số liệu nhân vật theo kết quả mô phỏng
-- [ ] Quyết định có chế độ chơi với bot (solo) hay chỉ online
+- [x] Có chế độ chơi với bot: **Chơi với máy** ở trang chủ, và thêm máy ở phòng chờ
 - [ ] Quyết định có tài khoản người dùng/bảng xếp hạng hay chỉ chơi theo phòng
 - [ ] Nếu phát hành công khai: rà lại tên thương hiệu (Monopoly, Vinhomes, Grab…) và nhân vật Thiếu gia Vin

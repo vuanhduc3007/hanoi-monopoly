@@ -14,6 +14,11 @@ export {
   whyCantBuyout,
   buyoutPriceFor,
   netWorth,
+  raisableCash,
+  landRush,
+  listedRentOf,
+  salaryOf,
+  taxOf,
   whyCantRewind,
   whyCantPropose,
   mortgageOffer,
@@ -22,11 +27,12 @@ export type { ProposeBlock } from './assets';
 export type { RewindBlock } from './timeRewind';
 export type { BuildBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer } from './engine';
 export type { CreateGameOptions, NewPlayer } from './engine';
-export { BOARDS, autoBoard, buildGameData, characterFor, dataFor, defaultData, extendedData, largeData } from './data';
+export { BOARDS, autoBoard, buildGameData, characterFor, dataFor, defaultData, extendedData, largeData, modeOverrides } from './data';
 export type { GameData, CardDef, CharacterDef, ModeOverride, OwnableDef, TableKind, TableSizeOverride, TileDef } from './data';
 export { gambleWorst, rollSicbo, sicboStake } from './sicbo';
 export { contributionShares } from './engine';
 export { auditAmount, auctionPrice, bailoutMax, flashSalePrice } from './characters';
+export { charactersOf } from './roles';
 export { EFFECT_TYPES, perPlayer } from './cards';
 export * from './types';
 export { actorOf, botAction, botActionFor, botAcceptsTrade, BOT_DEFAULTS, SUGGEST_BUY_RATE, tradeSuggestions } from './bot';

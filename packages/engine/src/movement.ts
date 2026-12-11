@@ -1,7 +1,7 @@
 import { auctionPrice, canOwn, onLand, onPassGo, onPurchase, purchasePrice, taxAmount } from './characters';
 import type { GameData } from './data';
 import { deckOfTile } from './cards';
-import { activePlayers, emit, fail, getPlayer, pushFront, type Ctx } from './ctx';
+import { activePlayers, emit, fail, getPlayer, pushFront, teammates, type Ctx } from './ctx';
 import { effectsFor } from './effects';
 import { cardPay, gain, payTask } from './money';
 import { gambleAmount, gambleRule, gambleWorst, isPick } from './sicbo';
@@ -145,6 +145,10 @@ export function bid(c: Ctx, p: PlayerState, amount: number): void {
   const pend = c.s.pending;
   if (pend?.type !== 'auction') fail('No auction running');
   if (!pend.eligible.includes(p.id) || p.bankrupt) fail('Not eligible to bid');
+  // Nobody bids against himself — nor, with one shared wallet, against a teammate.
+  if (pend.highBidder === p.id || (pend.highBidder && teammates(c, pend.highBidder, p.id))) {
+    fail('Your side already has the highest bid');
+  }
   const { minIncrement } = c.d.economy.auction;
   const min = pend.highBidder ? pend.highBid + minIncrement : auctionStartBid(c.d, pend.propertyId);
   if (!Number.isInteger(amount) || amount < min) fail(`Bid must be at least ${min}`);

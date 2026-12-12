@@ -1,6 +1,6 @@
 /** Sốt đất (GDD 4.4): rents rise from a certain round on, so that long games end. */
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, defaultConfig, defaultData, landRush, listedRentOf, publicView } from '../src/index';
+import { applyAction, createGame, dataFor, defaultConfig, defaultData, landRush, listedRentOf, publicView } from '../src/index';
 import type { GameEvent, GameState } from '../src/index';
 import { quoteRent } from '../src/rent';
 
@@ -96,6 +96,24 @@ describe('Sốt đất', () => {
   it('on in Truyền thống, off in Nhanh (which ends by the clock), unless the room says otherwise', () => {
     expect(defaultConfig(defaultData, 'classic').landRush).toBe(true);
     expect(defaultConfig(defaultData, 'quick').landRush).toBe(false);
+  });
+
+  it('starts at round 20 on the 48- and 56-tile boards, where everybody has more cash to burn; 25 on the 40-tile board', () => {
+    expect(rule.fromRound).toBe(25);
+    for (const board of ['extended', 'large'] as const) {
+      const d = dataFor(board);
+      const big = d.economy.landRush!;
+      expect(big).toEqual({ ...rule, fromRound: 20 });
+      const s = at(big.fromRound - 1, 3, { board });
+      expect(s.config.board).toBe(board);
+      own(s, 'P01', 'p1');
+      const quote = () => quoteRent({ s, ev: [], d }, s.players[1], 'P01', {}).amount;
+      expect(quote(), board).toBe(d.ownables.P01.rent!.base);
+      expect(landRush(publicView(s))).toEqual({ factor: 1, next: { round: big.fromRound, factor: 1 + big.step } });
+      s.turn.round = big.fromRound;
+      expect(quote(), board).toBe(d.ownables.P01.rent!.base * (1 + big.step));
+      expect(landRush(publicView(s))?.next).toEqual({ round: big.fromRound + big.everyRounds, factor: 1 + 2 * big.step });
+    }
   });
 
   it('tells clients the factor now and the next rise', () => {

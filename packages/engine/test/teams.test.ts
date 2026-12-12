@@ -12,12 +12,12 @@ import {
   type GameConfig,
   type GameState,
 } from '../src';
-import { baseCharacters, D, G, has } from './helpers';
+import { D, G, has, testData } from './helpers';
 
 /** Players p1..pN; `teams[i]` is p(i+1)'s team. */
 function teams(chars: (string | null)[], team: number[], config: Partial<GameConfig> = {}, seed = 42): G {
   const players = chars.map((character, i) => ({ id: `p${i + 1}`, character, team: team[i] }));
-  const d = baseCharacters(dataFor(config.board));
+  const d = testData(config.board);
   return new G(createGame({ players, seed, config }, d).state, d);
 }
 

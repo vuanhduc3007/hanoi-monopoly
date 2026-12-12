@@ -82,8 +82,8 @@ Thang giá dùng lại Monopoly gốc vì vị trí ô giống hệt, nên cân 
 
 | Thông số | Giá trị |
 | --- | --- |
-| Tiền khởi đầu | 1.500 (nhân vật có thể đổi) |
-| Lương qua Hoàng thành | 200 |
+| Tiền khởi đầu | 2.000 (bàn 48 ô: 2.300; bàn 56 ô: 2.600; nhân vật có thể đổi) |
+| Lương qua Hoàng thành | 250 (bàn 48 và 56 ô: 300) |
 | Thuế thu nhập (ô 4) | 200 |
 | Phí gửi xe Phố cổ (ô 38) | 100 |
 | Phạt ra Bãi giữ xe | 50 |
@@ -91,6 +91,8 @@ Thang giá dùng lại Monopoly gốc vì vị trí ô giống hệt, nên cân 
 | Chuộc lại | Giá thế chấp + 10% |
 | Bán nhà cho ngân hàng | 50% giá xây |
 | Giới hạn công trình (tùy chọn phòng) | 48 nhà, 16 khách sạn (bàn 48 ô: 60 / 20; bàn 56 ô: 72 / 24) |
+
+Tiền khởi đầu và lương cao hơn Monopoly gốc (1.500 / 200) để ít khi hết tiền mua đất, nhất là ở bàn 2–3 người. `economy.json` vẫn ghi số gốc; `moneyScale` nhân cho mọi bàn (×1,3333 tiền khởi đầu, ×1,25 lương), kể cả con số riêng của nhân vật, nên nội tại về tiền giữ nguyên tỉ lệ. Bàn lớn nhân thêm hệ số riêng của bàn: tiền khởi đầu ×1,15 (48 ô) và ×1,3 (56 ô), lương ×1,2. Đo đạc và lý do: `docs/decisions.md`.
 
 ### 3.2 Bảng giá 22 bất động sản
 
@@ -139,7 +141,7 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 1. Chủ phòng chọn cấu hình (mục 7.1). Máy chủ xáo 3 bộ thẻ.
 2. Mỗi người tung 2 xúc xắc; tổng cao nhất đi trước, bằng nhau thì tung lại. Thứ tự lượt theo kết quả giảm dần.
 3. Chọn nhân vật theo thứ tự ngược (người đi cuối chọn trước), mỗi nhân vật một người. Song nhân vật (mục 6.1): chọn thêm một vòng nữa theo thứ tự đi.
-4. Phát tiền khởi đầu (1.500 hoặc theo nhân vật); mọi quân đứng ở ô 0.
+4. Phát tiền khởi đầu (mục 3.1, hoặc theo nhân vật); mọi quân đứng ở ô 0.
 
 ### 4.2 Luồng một lượt
 
@@ -163,7 +165,7 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 - Đủ nhóm màu, chưa xây: đất trống x2 (kể cả khi ô khác trong nhóm đang thế chấp).
 - Chủ đang ở Bãi giữ xe vẫn thu.
 - Thứ tự cộng dồn hệ số: tiền thuê cơ bản → x2 đủ nhóm → Sốt đất → hệ số thẻ ⏳ (nhân lần lượt) → kỹ năng giảm (Ăn vạ) → làm tròn lên. Thưởng Idol TikTok tính trên số tiền thực trả.
-- **Sốt đất** (`economy.landRush`; chủ phòng bật/tắt, mặc định bật ở Truyền thống, tắt ở Nhanh): từ vòng 25 mọi tiền thuê x2, rồi cứ 10 vòng lại thêm một nấc (x3, x4…), không có trần. Một vòng = mỗi người còn trong ván đi một lượt. Giữa bàn cờ luôn ghi vòng hiện tại, hệ số đang áp dụng và vòng tăng kế tiếp; lúc tăng có băng thông báo. Mục đích: ván đông người chắc chắn kết thúc.
+- **Sốt đất** (`economy.landRush`; chủ phòng bật/tắt, mặc định bật ở Truyền thống, tắt ở Nhanh): từ vòng 25 mọi tiền thuê x2, rồi cứ 10 vòng lại thêm một nấc (x3, x4…), không có trần. Bàn 48 và 56 ô bắt đầu từ vòng 20 (khối `economy` của file bàn): đông người và nhiều tiền đệm hơn nên lâu phá sản hơn. Một vòng = mỗi người còn trong ván đi một lượt. Giữa bàn cờ luôn ghi vòng hiện tại, hệ số đang áp dụng và vòng tăng kế tiếp; lúc tăng có băng thông báo. Mục đích: ván đông người chắc chắn kết thúc.
 
 ### 4.5 Rút thẻ
 
@@ -331,6 +333,7 @@ Mỗi người chơi chọn 1 trong 8 nhân vật, gồm nội tại (+), điể
 - Nghện Tarot rút phải thẻ đi đến ô bị cấm: vẫn di chuyển, nếu chưa có chủ thì đấu giá ngay (không được tham gia).
 - Bóc phốt và Tung tin quy hoạch hết hạn khi người dùng bắt đầu lượt kế tiếp, như thẻ ⏳.
 - Các con số là bản nháp; chỉnh theo tỉ lệ thắng từ công cụ mô phỏng (mục 7.4). Mục tiêu: mọi nhân vật có tỉ lệ thắng trong khoảng ±3 điểm phần trăm quanh mức trung bình.
+- Lương và tiền khởi đầu của nhân vật ghi theo mức gốc (lương 200, khởi đầu 1.500). Trong ván, chúng nhân theo bàn như mục 3.1: lương 280 thành 350 trên bàn 40 ô, 420 trên bàn 48 và 56 ô.
 - Nhân vật thêm sau (C09–C20: Con bạc, Thợ xây, F0 chứng khoán, Tổ trưởng dân phố, Thánh săn sale, Chủ trọ, Thầy phong thủy, Tín dụng đen, Bác sĩ lạ, Streamer Tộc trưởng, Cán bộ thuế, Đại Ái Tiên Tôn) và các con số hiện hành: `data/characters.json`, lý do thiết kế trong `docs/decisions.md`. Kỹ năng nay hồi lại sau vài lượt thay vì 1 lần/ván.
 - Đã chỉnh sau mô phỏng 10.000 ván (2026-11-09): Tài xế Grab giới hạn 3 lần ±1 mỗi ván (trước: không giới hạn, +11 điểm %); SVBK bắt đầu 1.400 (trước: 1.200, −5 đến −8 điểm %). Chi tiết: `docs/decisions.md`.
 

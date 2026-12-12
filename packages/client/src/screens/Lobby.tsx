@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
+import { autoBoard, dataFor } from '@hanoi-monopoly/engine';
 import { TutorialSetting } from '../components/Coach';
 import { D } from '../lib/gameData';
 import { Chat } from '../components/Side';
@@ -35,6 +36,9 @@ export function Lobby({ room }: { room: RoomView }) {
   // Who would play if the game started now, as the server sees it: whoever lost the
   // connection before getting ready does not hold the table up.
   const players = room.seats.filter((x) => x.connected || x.ready || x.host);
+  // The board those players would get ('auto' goes by their number, as on the server):
+  // Sốt đất starts earlier on the bigger boards.
+  const rush = dataFor(!s.board || s.board === 'auto' ? autoBoard(players.length) : s.board).economy.landRush;
   const teamSizes = Array.from({ length: teamCount }, (_, i) => players.filter((x) => x.team === i).length);
   const teamsOk = !teamCount || (Math.min(...teamSizes) >= 1 && Math.max(...teamSizes) - Math.min(...teamSizes) <= 1);
   const enough = players.length >= D.config.room.minPlayers;
@@ -182,8 +186,8 @@ export function Lobby({ room }: { room: RoomView }) {
                   )}
                 </>
               )}
-              {k === 'landRush' && s.landRush && D.economy.landRush && (
-                <p className="muted setting-hint">{t.lobby.landRushHint(D.economy.landRush)}</p>
+              {k === 'landRush' && s.landRush && rush && (
+                <p className="muted setting-hint">{t.lobby.landRushHint(rush)}</p>
               )}
             </Fragment>
           ))}

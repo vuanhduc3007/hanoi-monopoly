@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { autoBoard, characterFor, createGame, dataFor, defaultData, largeData as L, modeOverrides, type GameData } from '../src';
+import {
+  autoBoard,
+  bailoutMax,
+  cashOnBoard,
+  characterFor,
+  createGame,
+  dataFor,
+  defaultData,
+  largeData as L,
+  modeOverrides,
+  salaryOf,
+  type GameData,
+} from '../src';
+import { baseCharacters, G } from './helpers';
 
 describe('character numbers by table size (byTableSize)', () => {
   it('the first matching override replaces passives / drawbacks and merges into the skill', () => {
@@ -51,7 +64,7 @@ describe('character numbers by table size (byTableSize)', () => {
       createGame({ players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, character: i === 0 ? 'C08' : null })), seed: 1 }).state.players[0].cash;
     const listed = (n: number) => characterFor(defaultData, 'C08', n).passives.find((t) => t.type === 'starting_cash')!.value;
     expect(listed(2)).not.toBe(listed(4));
-    for (const n of [2, 3, 4]) expect(cash(n), `${n} players`).toBe(listed(n));
+    for (const n of [2, 3, 4]) expect(cash(n), `${n} players`).toBe(cashOnBoard(defaultData, listed(n) as number));
   });
 });
 
@@ -94,13 +107,15 @@ describe('56-tile board for 7–8 players', () => {
   it('bigger boards start richer: starting cash × multiplier, rounded up to tens, character overrides too', () => {
     const cash = (board: 'standard' | 'extended' | 'large', n: number, character: string | null = null) =>
       createGame({ players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, character: i === 0 ? character : null })), seed: 1, config: { board } }).state.players[0].cash;
-    expect(cash('standard', 4)).toBe(defaultData.economy.startingCash);
+    const s = defaultData.economy.moneyScale!.startingCash!;
+    expect(cash('standard', 4)).toBe(cashOnBoard(defaultData, defaultData.economy.startingCash));
     for (const [board, n] of [['extended', 6], ['large', 8]] as const) {
       const m = dataFor(board).economy.startingCashMultiplier!;
       expect(m).toBeGreaterThan(1);
-      expect(cash(board, n)).toBe(Math.ceil((1500 * m) / 10) * 10);
+      expect(cash(board, n)).toBe(Math.ceil((1500 * s * m) / 10 - 1e-9) * 10);
+      expect(cash(board, n)).toBeGreaterThan(cash('standard', 4));
       const c08 = characterFor(defaultData, 'C08', n).passives[0].value as number;
-      expect(cash(board, n, 'C08')).toBe(Math.ceil((c08 * m) / 10) * 10);
+      expect(cash(board, n, 'C08')).toBe(Math.ceil((c08 * s * m) / 10 - 1e-9) * 10);
     }
   });
 
@@ -137,7 +152,7 @@ describe('byMode: own numbers for Nhanh and team games', () => {
   });
 
   it('a game applies the overrides of its own mode (starting cash included)', async () => {
-    const { createGame, defaultData } = await import('../src');
+    const { cashOnBoard, createGame, defaultData } = await import('../src');
     const base = defaultData.characters.C07;
     const d = {
       ...defaultData,
@@ -147,7 +162,55 @@ describe('byMode: own numbers for Nhanh and team games', () => {
       },
     };
     const players = [{ id: 'a', character: 'C07' }, { id: 'b', character: null }];
-    expect(createGame({ players, seed: 1, config: { mode: 'quick' } }, d).state.players[0].cash).toBeLessThan(1234);
-    expect(createGame({ players, seed: 1, config: { mode: 'classic' } }, d).state.players[0].cash).toBe(base.drawbacks[0].value);
+    expect(createGame({ players, seed: 1, config: { mode: 'quick' } }, d).state.players[0].cash).toBeLessThan(cashOnBoard(d, 1234));
+    expect(createGame({ players, seed: 1, config: { mode: 'classic' } }, d).state.players[0].cash).toBe(cashOnBoard(d, base.drawbacks[0].value as number));
+  });
+});
+
+describe('money on every board (economy.json moneyScale × the board’s own multiplier)', () => {
+  /** A real game: the shipped money, the characters' base numbers. */
+  const real = (board: 'standard' | 'extended' | 'large', n: number, character: string | null = null) => {
+    const d = baseCharacters(dataFor(board));
+    const players = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, character: i === 0 ? character : null }));
+    return new G(createGame({ players, seed: 1, config: { board } }, d).state, d);
+  };
+
+  it('2.000 start and 250 salary on 40 tiles; the bigger boards keep starting richer and paying more', () => {
+    for (const [board, n, start, salary] of [
+      ['standard', 4, 2000, 250],
+      ['extended', 6, 2300, 300],
+      ['large', 8, 2600, 300],
+    ] as const) {
+      const g = real(board, n);
+      expect(g.cash('p1'), board).toBe(start);
+      g.setCurrent('p1').at('p1', g.d.board.length - 2).roll('p1', 1, 2); // past GO onto tile 1
+      expect(g.cash('p1') - start, board).toBe(salary);
+    }
+  });
+
+  it("characters' own figures grow the same way, so their perks keep their size", () => {
+    // Thiếu gia Vin: characters.json lists 280 against the base 200 (+40%)
+    expect(real('standard', 4).d.characters.C01.passives[0]).toMatchObject({ type: 'go_salary', value: 280 });
+    for (const [board, n, salary] of [['standard', 4, 350], ['extended', 6, 420], ['large', 8, 420]] as const) {
+      const g = real(board, n, 'C01');
+      expect(salaryOf(g.s, 'p1', g.d), board).toBe(salary);
+    }
+    // a lower starting cash keeps its share of the normal one
+    const g = real('standard', 4, 'C08');
+    const listed = g.d.characters.C08.passives.find((t) => t.type === 'starting_cash')!.value as number;
+    expect(listed).toBeLessThan(1500);
+    expect(g.cash('p1')).toBe(cashOnBoard(g.d, listed));
+    expect(g.cash('p1') / 2000).toBeCloseTo(listed / 1500, 2);
+    // the bailout grows with starting cash (scaleWithBoard): 500 → 670 / 770 / 870
+    const bail = g.d.characters.C01.passives.find((t) => t.type === 'bailout')!;
+    expect(bail.maxAmount).toBe(500);
+    expect((['standard', 'extended', 'large'] as const).map((b) => bailoutMax(dataFor(b), bail))).toEqual([670, 770, 870]);
+  });
+
+  it('Nhanh deals its land out of the same starting cash', () => {
+    const r = createGame({ players: [{ id: 'a' }, { id: 'b' }], seed: 1, config: { mode: 'quick' } });
+    const dealt = r.events.filter((e) => e.type === 'dealt' && e.player === 'a').reduce((t, e) => t + (e.price as number), 0);
+    expect(dealt).toBeGreaterThan(0);
+    expect(r.state.players[0].cash + dealt).toBe(2000);
   });
 });

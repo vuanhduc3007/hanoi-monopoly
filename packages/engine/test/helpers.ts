@@ -23,7 +23,24 @@ export function baseCharacters(d: GameData): GameData {
   return { ...d, characters };
 }
 
-export const D = baseCharacters(defaultData);
+/**
+ * Board data without economy.json's `moneyScale`, so the rule tests read with the base money
+ * (1.500 start and 200 salary on the 40-tile board; bigger boards keep their own multipliers)
+ * and stay put whenever the money is retuned. The real money of every board has its own tests
+ * (test/tablesize.test.ts › "money on every board").
+ */
+export function baseMoney(d: GameData): GameData {
+  const economy = { ...d.economy };
+  delete economy.moneyScale;
+  return { ...d, economy };
+}
+
+/** Test data for a board: the characters' base numbers and the base money. */
+export function testData(board?: Parameters<typeof dataFor>[0]): GameData {
+  return baseMoney(baseCharacters(dataFor(board)));
+}
+
+export const D = baseMoney(baseCharacters(defaultData));
 
 /** `D` with one character's fields replaced. */
 export function withCharacter(id: string, fields: Partial<GameData['characters'][string]>, base: GameData = D): GameData {
@@ -41,7 +58,7 @@ export class G {
 
   d: GameData;
 
-  constructor(s: GameState, d: GameData = baseCharacters(dataFor(s.config.board))) {
+  constructor(s: GameState, d: GameData = testData(s.config.board)) {
     this.s = s;
     this.d = d;
   }
@@ -54,7 +71,7 @@ export class G {
 
   static create(chars: (string | null)[], config: Partial<GameConfig> = {}, seed = 42): G {
     const players = chars.map((character, i) => ({ id: `p${i + 1}`, character }));
-    const d = baseCharacters(dataFor(config.board));
+    const d = testData(config.board);
     return new G(createGame({ players, seed, config }, d).state, d);
   }
 

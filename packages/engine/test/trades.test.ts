@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, dataFor, SUGGEST_BUY_RATE, tradeSuggestions, whyCantPropose } from '../src';
-import { D, G, baseCharacters, has } from './helpers';
+import { createGame, SUGGEST_BUY_RATE, tradeSuggestions, whyCantPropose } from '../src';
+import { D, G, has, testData } from './helpers';
 
 const tradeOf = (ev: { type: string; trade?: unknown }[]) => (ev.find((e) => e.type === 'tradeProposed')!.trade as { id: string });
 
@@ -35,7 +35,7 @@ describe('Trả giá (counter-offer)', () => {
   });
 
   it('team games: a teammate of the recipient counters for the team', () => {
-    const d = baseCharacters(dataFor(undefined));
+    const d = testData();
     const players = [0, 1, 0, 1].map((team, i) => ({ id: `p${i + 1}`, team }));
     const g = new G(createGame({ players, seed: 42 }, d).state, d).give('p1', ['P01']);
     const first = tradeOf(g.do({ type: 'proposeTrade', player: 'p1', to: 'p2', offer: { properties: ['P01'] }, request: { cash: 100 } }));
@@ -110,7 +110,7 @@ describe('chống spam đề nghị (config tradeLimits)', () => {
   });
 
   it('team games count a whole team as one side', () => {
-    const d = baseCharacters(dataFor(undefined));
+    const d = testData();
     const players = [0, 1, 0, 1].map((team, i) => ({ id: `p${i + 1}`, team }));
     const g = new G(createGame({ players, seed: 42 }, d).state, d);
     offer(g, 'p1', 'p2');

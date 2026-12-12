@@ -14,14 +14,29 @@ import type { DeckName, Effect, PayTask, PlayerState, Task } from './types';
 
 // ---------------------------------------------------------------- queries
 
+/** How much a board multiplies a money figure: `moneyScale` (every board) × the board's own. */
+function moneyMultiplier(d: GameData, kind: 'startingCash' | 'goSalary'): number {
+  const board = kind === 'startingCash' ? d.economy.startingCashMultiplier : d.economy.goSalaryMultiplier;
+  return (d.economy.moneyScale?.[kind] ?? 1) * (board ?? 1);
+}
+
+/** A starting-cash figure as JSON lists it (economy.json's or a character's own) on this board, rounded up to tens. */
+export function cashOnBoard(d: GameData, value: number): number {
+  const m = moneyMultiplier(d, 'startingCash');
+  return m === 1 ? value : Math.ceil((value * m) / 10 - 1e-9) * 10;
+}
+
+/** A salary figure as JSON lists it (economy.json's or a character's own) on this board. */
+export function salaryOnBoard(d: GameData, value: number): number {
+  return Math.ceil(value * moneyMultiplier(d, 'goSalary') - 1e-9) + (d.economy.goSalaryBonus ?? 0);
+}
+
 export function startingCash(d: GameData, characters: string[], players: number, table: TableKind = {}): number {
   const own = characters
     .map((id) => characterFor(d, id, players, table))
     .map((def) => [...def.passives, ...def.drawbacks].find((x) => x.type === 'starting_cash'))
     .filter((t): t is Effect => !!t);
-  const cash = combined(d.economy.startingCash, own.map((t) => t.value as number));
-  const mult = d.economy.startingCashMultiplier ?? 1;
-  return mult === 1 ? cash : Math.ceil((cash * mult) / 10 - 1e-9) * 10;
+  return cashOnBoard(d, combined(d.economy.startingCash, own.map((t) => t.value as number)));
 }
 
 export function salaryFor(c: Ctx, p: PlayerState): number {
@@ -29,8 +44,7 @@ export function salaryFor(c: Ctx, p: PlayerState): number {
   // SVBK's Tốt nghiệp: a passive (it used to be the skill slot).
   const grad = trait(c, p, 'auto_salary_upgrade');
   if (grad && p.goPasses >= (grad.afterGoPasses as number)) salary = grad.value as number;
-  const mult = c.d.economy.goSalaryMultiplier ?? 1;
-  return Math.ceil(salary * mult - 1e-9) + (c.d.economy.goSalaryBonus ?? 0);
+  return salaryOnBoard(c.d, salary);
 }
 
 /** Bank list price after character discounts (only for buying at list price). */
@@ -303,12 +317,11 @@ export function onPurchase(c: Ctx, buyerId: string): void {
 
 /**
  * Most the bailout covers: `maxAmount`, or with `scaleWithBoard` grown like starting cash
- * on bigger boards (rents there run higher), rounded up to tens.
+ * (`moneyScale`, and more on bigger boards where rents run higher), rounded up to tens.
  */
 export function bailoutMax(d: GameData, sk: Effect): number {
   const base = sk.maxAmount as number;
-  const m = sk.scaleWithBoard ? (d.economy.startingCashMultiplier ?? 1) : 1;
-  return m === 1 ? base : Math.ceil((base * m) / 10 - 1e-9) * 10;
+  return sk.scaleWithBoard ? cashOnBoard(d, base) : base;
 }
 
 /** Thiếu gia Vin: the bank covers the shortfall (≤ max), once a game (a passive). Returns true if saved. */

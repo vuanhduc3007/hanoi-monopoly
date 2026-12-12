@@ -2,6 +2,10 @@
   "currency": "tỷ",
   "startingCash": 1500,
   "goSalary": 200,
+  "moneyScale": {
+    "startingCash": 1.3333,
+    "goSalary": 1.25
+  },
   "taxes": {
     "TAX1": 200,
     "TAX2": 100

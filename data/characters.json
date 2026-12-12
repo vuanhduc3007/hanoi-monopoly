@@ -249,6 +249,64 @@
               "scaleWithBoard": true
             }
           ]
+        },
+        {
+          "mode": "quick",
+          "teams": true,
+          "players": [
+            4
+          ],
+          "passives": [
+            {
+              "type": "go_salary",
+              "value": 330
+            },
+            {
+              "type": "purchase_discount",
+              "properties": [
+                "P10",
+                "P11",
+                "P13",
+                "P14",
+                "P15"
+              ],
+              "rate": 0.25
+            },
+            {
+              "type": "bailout",
+              "maxAmount": 500,
+              "scaleWithBoard": true
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "dual": true,
+          "players": [
+            2
+          ],
+          "passives": [
+            {
+              "type": "go_salary",
+              "value": 270
+            },
+            {
+              "type": "purchase_discount",
+              "properties": [
+                "P10",
+                "P11",
+                "P13",
+                "P14",
+                "P15"
+              ],
+              "rate": 0.25
+            },
+            {
+              "type": "bailout",
+              "maxAmount": 500,
+              "scaleWithBoard": true
+            }
+          ]
         }
       ]
     },
@@ -345,6 +403,26 @@
           ],
           "skill": {
             "cooldownRounds": 8
+          }
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            3
+          ],
+          "skill": {
+            "cooldownRounds": 5
+          }
+        },
+        {
+          "mode": "quick",
+          "teams": true,
+          "players": [
+            4
+          ],
+          "skill": {
+            "cooldownRounds": 7
           }
         }
       ]
@@ -484,7 +562,7 @@
           "drawbacks": [
             {
               "type": "go_salary",
-              "value": 120
+              "value": 105
             }
           ]
         },
@@ -498,6 +576,21 @@
             {
               "type": "go_salary",
               "value": 130
+            }
+          ],
+          "passives": [
+            {
+              "type": "adjust_roll",
+              "delta": 1,
+              "perLap": 1,
+              "maxUses": 1
+            },
+            {
+              "type": "immune_events",
+              "cards": [
+                "EV05",
+                "EV18"
+              ]
             }
           ]
         },
@@ -524,7 +617,25 @@
           "drawbacks": [
             {
               "type": "go_salary",
-              "value": 150
+              "value": 120
+            }
+          ],
+          "skill": {
+            "cooldownRounds": 9
+          },
+          "passives": [
+            {
+              "type": "adjust_roll",
+              "delta": 1,
+              "perLap": 1,
+              "maxUses": 1
+            },
+            {
+              "type": "immune_events",
+              "cards": [
+                "EV05",
+                "EV18"
+              ]
             }
           ]
         },
@@ -551,12 +662,12 @@
             3
           ],
           "skill": {
-            "cooldownRounds": 7
+            "cooldownRounds": 9
           },
           "drawbacks": [
             {
               "type": "go_salary",
-              "value": 165
+              "value": 140
             }
           ]
         },
@@ -567,12 +678,27 @@
             4
           ],
           "skill": {
-            "cooldownRounds": 7
+            "cooldownRounds": 8
           },
           "drawbacks": [
             {
               "type": "go_salary",
               "value": 140
+            }
+          ],
+          "passives": [
+            {
+              "type": "adjust_roll",
+              "delta": 1,
+              "perLap": 1,
+              "maxUses": 1
+            },
+            {
+              "type": "immune_events",
+              "cards": [
+                "EV05",
+                "EV18"
+              ]
             }
           ]
         },
@@ -649,7 +775,7 @@
           "drawbacks": [
             {
               "type": "go_salary",
-              "value": 155
+              "value": 140
             }
           ]
         },
@@ -670,12 +796,41 @@
             3
           ],
           "skill": {
-            "cooldownRounds": 4
+            "cooldownRounds": 5
           },
           "drawbacks": [
             {
               "type": "go_salary",
-              "value": 190
+              "value": 165
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "dual": true,
+          "players": [
+            3
+          ],
+          "drawbacks": [
+            {
+              "type": "go_salary",
+              "value": 150
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            4
+          ],
+          "skill": {
+            "cooldownRounds": 7
+          },
+          "drawbacks": [
+            {
+              "type": "go_salary",
+              "value": 155
             }
           ]
         }
@@ -745,7 +900,7 @@
           "passives": [
             {
               "type": "rent_bonus_from_bank",
-              "rate": 0.7,
+              "rate": 0.5,
               "min": 10
             }
           ],
@@ -768,6 +923,54 @@
             {
               "type": "card_payment_multiplier",
               "value": 1.2
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "dual": true,
+          "players": [
+            3
+          ],
+          "passives": [
+            {
+              "type": "rent_bonus_from_bank",
+              "rate": 0.15,
+              "min": 10
+            }
+          ],
+          "drawbacks": [
+            {
+              "type": "card_payment_multiplier",
+              "value": 1.2
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "dual": true,
+          "players": [
+            3
+          ],
+          "passives": [
+            {
+              "type": "rent_bonus_from_bank",
+              "rate": 0.08,
+              "min": 10
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": true,
+          "players": [
+            4
+          ],
+          "passives": [
+            {
+              "type": "rent_bonus_from_bank",
+              "rate": 0.08,
+              "min": 10
             }
           ]
         }
@@ -880,7 +1083,7 @@
           "passives": [
             {
               "type": "commission_on_opponent_bank_purchase",
-              "amount": 25
+              "amount": 35
             }
           ]
         }
@@ -1184,7 +1387,13 @@
           ],
           "skill": {
             "fallbackAmount": 27
-          }
+          },
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1480
+            }
+          ]
         },
         {
           "mode": "quick",
@@ -1194,7 +1403,53 @@
           ],
           "skill": {
             "fallbackAmount": 25
+          },
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1480
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            2
+          ],
+          "skill": {
+            "maxAmount": 100,
+            "fallbackAmount": 50
+          },
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1480
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "dual": true,
+          "players": [
+            2
+          ],
+          "skill": {
+            "fallbackAmount": 35
           }
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            3
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1450
+            }
+          ]
         }
       ]
     },
@@ -1335,7 +1590,7 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1400
+              "value": 1230
             }
           ]
         },
@@ -1349,7 +1604,7 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1270
+              "value": 1070
             }
           ]
         },
@@ -1363,7 +1618,7 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1150
+              "value": 940
             }
           ]
         },
@@ -1377,7 +1632,7 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1150
+              "value": 930
             }
           ]
         },
@@ -1390,7 +1645,7 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1500
+              "value": 1355
             }
           ]
         },
@@ -1404,7 +1659,7 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1310
+              "value": 1110
             }
           ]
         },
@@ -1418,7 +1673,7 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1130
+              "value": 940
             }
           ]
         },
@@ -1431,7 +1686,7 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1570
+              "value": 1425
             }
           ]
         },
@@ -1444,7 +1699,100 @@
           "passives": [
             {
               "type": "starting_cash",
-              "value": 1500
+              "value": 1350
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            2
+          ],
+          "passives": [
+            {
+              "type": "starting_cash",
+              "value": 1480
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "dual": true,
+          "players": [
+            2
+          ],
+          "passives": [
+            {
+              "type": "starting_cash",
+              "value": 1520
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "dual": true,
+          "players": [
+            2
+          ],
+          "passives": [
+            {
+              "type": "starting_cash",
+              "value": 1420
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "dual": true,
+          "players": [
+            3
+          ],
+          "passives": [
+            {
+              "type": "starting_cash",
+              "value": 1350
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            4
+          ],
+          "passives": [
+            {
+              "type": "starting_cash",
+              "value": 1250
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "teams": true,
+          "players": [
+            7,
+            8
+          ],
+          "passives": [
+            {
+              "type": "starting_cash",
+              "value": 765
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": true,
+          "players": [
+            7,
+            8
+          ],
+          "passives": [
+            {
+              "type": "starting_cash",
+              "value": 850
             }
           ]
         }
@@ -1833,7 +2181,7 @@
           "drawbacks": [
             {
               "type": "starting_cash",
-              "value": 1200
+              "value": 1470
             }
           ]
         },
@@ -1874,7 +2222,46 @@
           "drawbacks": [
             {
               "type": "starting_cash",
-              "value": 1190
+              "value": 1380
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            3
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1375
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": true,
+          "players": [
+            4
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1350
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            3
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1410
             }
           ]
         }
@@ -2007,7 +2394,7 @@
           "passives": [
             {
               "type": "dividend",
-              "rate": 0.03
+              "rate": 0.045
             }
           ]
         },
@@ -2020,7 +2407,20 @@
           "passives": [
             {
               "type": "dividend",
-              "rate": 0.035
+              "rate": 0.05
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            2
+          ],
+          "passives": [
+            {
+              "type": "dividend",
+              "rate": 0.055
             }
           ]
         }
@@ -2121,7 +2521,27 @@
             2
           ],
           "skill": {
-            "totalToSelf": 22
+            "totalToSelf": 35
+          }
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            2
+          ],
+          "skill": {
+            "totalToSelf": 40
+          }
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            3
+          ],
+          "skill": {
+            "totalToSelf": 45
           }
         }
       ]
@@ -2310,7 +2730,7 @@
           "drawbacks": [
             {
               "type": "starting_cash",
-              "value": 1400
+              "value": 1200
             }
           ],
           "skill": {
@@ -2334,7 +2754,7 @@
           "drawbacks": [
             {
               "type": "starting_cash",
-              "value": 1300
+              "value": 1100
             }
           ]
         },
@@ -2352,7 +2772,7 @@
           "drawbacks": [
             {
               "type": "starting_cash",
-              "value": 1150
+              "value": 1000
             }
           ]
         },
@@ -2384,7 +2804,7 @@
           "drawbacks": [
             {
               "type": "starting_cash",
-              "value": 1180
+              "value": 1000
             }
           ]
         },
@@ -2398,7 +2818,7 @@
           "drawbacks": [
             {
               "type": "starting_cash",
-              "value": 1130
+              "value": 1050
             }
           ]
         },
@@ -2412,6 +2832,111 @@
             {
               "type": "starting_cash",
               "value": 1430
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            2
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1475
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "dual": true,
+          "players": [
+            2
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1510
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            3
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1330
+            }
+          ]
+        },
+        {
+          "mode": "classic",
+          "dual": true,
+          "players": [
+            3
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1400
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            3
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1340
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "dual": true,
+          "players": [
+            3
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1400
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            4
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1280
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            5,
+            6
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1080
             }
           ]
         }
@@ -2511,6 +3036,27 @@
           "skill": {
             "rate": 0.35,
             "cooldownRounds": 3
+          }
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            3
+          ],
+          "skill": {
+            "rate": 0.25
+          }
+        },
+        {
+          "mode": "classic",
+          "teams": false,
+          "players": [
+            5,
+            6
+          ],
+          "skill": {
+            "cooldownRounds": 5
           }
         }
       ]
@@ -2865,6 +3411,20 @@
               "value": 1510
             }
           ]
+        },
+        {
+          "mode": "quick",
+          "teams": false,
+          "players": [
+            5,
+            6
+          ],
+          "drawbacks": [
+            {
+              "type": "starting_cash",
+              "value": 1490
+            }
+          ]
         }
       ],
       "byTableSize": [
@@ -3046,7 +3606,7 @@
             2
           ],
           "skill": {
-            "cooldownRounds": 6
+            "cooldownRounds": 8
           }
         },
         {
@@ -3056,7 +3616,17 @@
             3
           ],
           "skill": {
-            "cooldownRounds": 8
+            "cooldownRounds": 10
+          }
+        },
+        {
+          "mode": "quick",
+          "dual": true,
+          "players": [
+            3
+          ],
+          "skill": {
+            "cooldownRounds": 10
           }
         }
       ]
@@ -3205,7 +3775,7 @@
           "passives": [
             {
               "type": "opponent_go_donation",
-              "amount": 35
+              "amount": 50
             }
           ]
         },
@@ -3246,7 +3816,7 @@
           "passives": [
             {
               "type": "opponent_go_donation",
-              "amount": 25
+              "amount": 40
             }
           ]
         },
@@ -3259,7 +3829,7 @@
           "passives": [
             {
               "type": "opponent_go_donation",
-              "amount": 13
+              "amount": 20
             }
           ]
         }
@@ -3377,12 +3947,34 @@
             2
           ],
           "skill": {
-            "maxAmount": 170
-          }
+            "maxAmount": 120
+          },
+          "passives": [
+            {
+              "type": "tax_share",
+              "rate": 0.2
+            }
+          ]
         },
         {
           "mode": "classic",
           "dual": true,
+          "players": [
+            2
+          ],
+          "skill": {
+            "maxAmount": 120
+          },
+          "passives": [
+            {
+              "type": "tax_share",
+              "rate": 0.2
+            }
+          ]
+        },
+        {
+          "mode": "quick",
+          "teams": false,
           "players": [
             2
           ],
@@ -3616,7 +4208,7 @@
             },
             {
               "type": "starting_cash",
-              "value": 1560
+              "value": 1460
             }
           ]
         },

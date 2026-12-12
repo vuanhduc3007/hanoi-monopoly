@@ -3,7 +3,7 @@
  * descriptions are generated from the JSON effect data, so numbers stay in
  * sync with data/*.json.
  */
-import { contributionShares, modeOverrides, sicboStake, type Effect, type GameEvent } from '@hanoi-monopoly/engine';
+import { cashOnBoard, contributionShares, dataFor, modeOverrides, salaryOnBoard, sicboStake, type Effect, type GameEvent } from '@hanoi-monopoly/engine';
 import { charOf, D, tableKind, tableOpponents, tablePlayers } from '../lib/gameData';
 
 const nf = new Intl.NumberFormat('vi-VN');
@@ -1147,27 +1147,25 @@ function perOpponent(each: (opponents: number) => string): string {
   return opp === n - 1 ? ` — bàn ${n} người: mỗi đối thủ ${each(opp)}` : ` — ${opp} đối thủ (đội khác): mỗi người ${each(opp)}`;
 }
 
-/** Salary on the current board (longer boards multiply every salary). */
+/** Salary on the current board; " trên bàn này" where the 40-tile board pays another figure. */
 function boardSalary(value: number): string {
-  const m = D.economy.goSalaryMultiplier ?? 1;
-  const v = Math.ceil(value * m - 1e-9) + (D.economy.goSalaryBonus ?? 0);
-  return v === value ? money(value) : `${money(v)} trên bàn này`;
+  const v = salaryOnBoard(D, value);
+  return v === salaryOnBoard(dataFor('standard'), value) ? money(v) : `${money(v)} trên bàn này`;
 }
 
-/** Starting cash on the current board (bigger boards start richer, rounded up to tens). */
+/** Starting cash on the current board; " trên bàn này" where the 40-tile board starts with another figure. */
 function boardCash(value: number): string {
-  const m = D.economy.startingCashMultiplier ?? 1;
-  const v = m === 1 ? value : Math.ceil((value * m) / 10 - 1e-9) * 10;
-  return v === value ? money(value) : `${money(v)} trên bàn này`;
+  const v = cashOnBoard(D, value);
+  return v === cashOnBoard(dataFor('standard'), value) ? money(v) : `${money(v)} trên bàn này`;
 }
 
-/** "Bàn 56 ô: lương ×1,2, tiền khởi đầu ×1,3" — what this board changes. */
+/** "Bàn 56 ô: lương ×1,2, tiền khởi đầu ×1,3 so với bàn 40 ô" — what this board changes. */
 export function boardNote(): string | null {
   const parts: string[] = [];
   const fmt = (x: number) => String(x).replace('.', ',');
   if ((D.economy.goSalaryMultiplier ?? 1) !== 1) parts.push(`lương ×${fmt(D.economy.goSalaryMultiplier!)}`);
   if ((D.economy.startingCashMultiplier ?? 1) !== 1) parts.push(`tiền khởi đầu ×${fmt(D.economy.startingCashMultiplier!)}`);
-  return parts.length ? `Bàn ${D.board.length} ô: ${parts.join(', ')} (đã tính trong các con số dưới đây)` : null;
+  return parts.length ? `Bàn ${D.board.length} ô: ${parts.join(', ')} so với bàn 40 ô (đã tính trong các con số dưới đây)` : null;
 }
 
 const DECK_NAMES: Record<string, string> = { chance: 'Cơ hội', community: 'Cộng đồng', event: 'Hanoi Event' };

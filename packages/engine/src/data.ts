@@ -134,11 +134,16 @@ export interface Economy {
   currency: string;
   startingCash: number;
   goSalary: number;
+  /**
+   * Money on every board: multiplies `startingCash` and `goSalary`, the characters' own
+   * figures too, so their perks keep their size (economy.json; 1.500 → 2.000, 200 → 250).
+   */
+  moneyScale?: { startingCash?: number; goSalary?: number };
   /** Added to every salary (incl. character overrides) on longer boards. */
   goSalaryBonus?: number;
-  /** Multiplies every salary (incl. character overrides) on longer boards; applied before the bonus. */
+  /** A bigger board's salary against the 40-tile board's (on top of `moneyScale`); applied before the bonus. */
   goSalaryMultiplier?: number;
-  /** Multiplies every starting cash (incl. character overrides), rounded up to tens, on bigger boards. */
+  /** A bigger board's starting cash against the 40-tile board's (on top of `moneyScale`), rounded up to tens. */
   startingCashMultiplier?: number;
   taxes: Record<string, number>;
   jailFine: number;

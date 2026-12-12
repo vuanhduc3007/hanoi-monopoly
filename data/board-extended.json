@@ -16,6 +16,11 @@
       "hotels": 20
     },
     "startingCashMultiplier": 1.15,
+    "landRush": {
+      "fromRound": 20,
+      "everyRounds": 10,
+      "step": 1
+    },
     "utilityMultiplier": {
       "1": 3,
       "2": 9

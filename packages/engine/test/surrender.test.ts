@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { auctionStartBid, botActionFor, createGame, dataFor } from '../src';
-import { baseCharacters, D, G, has } from './helpers';
+import { auctionStartBid, botActionFor, createGame } from '../src';
+import { D, G, has, testData } from './helpers';
 
 function teams(chars: (string | null)[], team: number[]): G {
   const players = chars.map((character, i) => ({ id: `p${i + 1}`, character, team: team[i] }));
-  const d = baseCharacters(dataFor(undefined));
+  const d = testData();
   return new G(createGame({ players, seed: 42 }, d).state, d);
 }
 

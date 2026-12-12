@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, auctionStartBid, bailoutMax, botAction, dataFor, perPlayer, salaryOf, taxOf } from '../src';
-import { D, G, has, withCharacter } from './helpers';
+import { applyAction, auctionStartBid, bailoutMax, botAction, perPlayer, salaryOf, taxOf } from '../src';
+import { D, G, has, testData, withCharacter } from './helpers';
 
 // Character numbers come from characters.json so balancing never breaks the tests.
 const CH = D.characters;
@@ -108,12 +108,12 @@ describe('C01 Thiếu gia Vin', () => {
     expect(sk.scaleWithBoard).toBe(true);
     expect(bailoutMax(D, sk)).toBe(num(sk.maxAmount));
     for (const board of ['extended', 'large'] as const) {
-      const d = dataFor(board);
+      const d = testData(board);
       const m = d.economy.startingCashMultiplier!;
       expect(bailoutMax(d, sk)).toBe(Math.ceil((num(sk.maxAmount) * m) / 10 - 1e-9) * 10);
     }
     // a shortfall above the 40-tile cap but within the 56-tile one is covered there
-    const big = bailoutMax(dataFor('large'), sk);
+    const big = bailoutMax(testData('large'), sk);
     const g = G.create(['C01', null], { board: 'large' }).setCash('p1', 0);
     const p = g.p('p1');
     g.s.pending = {

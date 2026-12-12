@@ -245,7 +245,7 @@ export const TIPS: Tip[] = [
     scope: 'game',
     target: 'assets',
     when: (c) => {
-      if (c.self.cash >= D.economy.goSalary) return null;
+      if (c.self.cash >= salaryOf(c.state, c.self.id, D)) return null;
       const canMortgage = sideTiles(c.state, c.self.id).some((id) => !c.state.ownables[id].mortgaged && c.state.ownables[id].level === 0);
       return canMortgage ? { rate: Math.round(D.economy.mortgageRate * 100) } : null;
     },
@@ -257,7 +257,7 @@ export const TIPS: Tip[] = [
     when: (c) => {
       if (!freeTurn(c)) return null;
       const id = sideTiles(c.state, c.self.id).find(
-        (x) => c.state.ownables[x].mortgaged && c.self.cash >= unmortgageCost(c.state, c.self.id, x) + D.economy.goSalary,
+        (x) => c.state.ownables[x].mortgaged && c.self.cash >= unmortgageCost(c.state, c.self.id, x) + salaryOf(c.state, c.self.id, D),
       );
       return id ? { tile: id, interest: Math.round(D.economy.unmortgageInterest * 100) } : null;
     },

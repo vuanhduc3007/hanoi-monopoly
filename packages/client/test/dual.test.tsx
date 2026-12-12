@@ -175,7 +175,9 @@ describe('in the game', () => {
   });
 
   it('numbers of its own are announced on the character', () => {
-    const id = Object.keys(D.characters).find((x) => D.characters[x].byMode?.some((m) => m.dual && m.players?.includes(2)))!;
+    const id = Object.keys(D.characters).find((x) =>
+      D.characters[x].byMode?.some((m) => m.dual && m.mode !== 'quick' && m.players?.includes(2)),
+    )!;
     setTableKind({ mode: 'classic', dual: true });
     expect(describeCharacter(id, 2).tableNote).toContain('Song nhân vật');
     setTableKind({ mode: 'classic' });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, publicView, type GameState } from '@hanoi-monopoly/engine';
+import { applyAction, createGame, publicView, salaryOnBoard, type GameState } from '@hanoi-monopoly/engine';
 import { t } from '../src/i18n/vi';
-import { D } from '../src/lib/gameData';
+import { D, setBoard } from '../src/lib/gameData';
 import { nextTip, TIP_IDS, TIPS, type TipCtx, type TipScope } from '../src/lib/tutorial';
 
 function game(mutate?: (s: GameState) => void) {
@@ -51,8 +51,15 @@ describe('tutorial tips', () => {
       const { state } = createGame({ players: [{ id: 'u1', character }, { id: 'u2' }], seed: 3, config: { board } });
       return nextTip(ctx(state), 'game', new Set())!.params as { salary: number };
     };
-    expect(welcome(null, 'standard').salary).toBe(D.economy.goSalary);
-    expect(welcome('C01', 'standard').salary).toBeGreaterThan(D.economy.goSalary);
+    const salary = salaryOnBoard(D, D.economy.goSalary); // 250 on 40 tiles
+    expect(welcome(null, 'standard').salary).toBe(salary);
+    expect(welcome('C01', 'standard').salary).toBeGreaterThan(salary);
+    setBoard('extended'); // as the store does when the game arrives
+    try {
+      expect(welcome(null, 'extended').salary).toBeGreaterThan(salary);
+    } finally {
+      setBoard('standard');
+    }
   });
 
   it('a buy decision comes before everything else and says whether you can afford it', () => {

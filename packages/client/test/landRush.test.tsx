@@ -1,6 +1,6 @@
 /** Sốt đất on screen: the round, the factor now and the next one, the raised rents, the announcement. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { createGame, publicView, type GameEvent, type GameState } from '@hanoi-monopoly/engine';
+import { createGame, dataFor, publicView, type GameEvent, type GameState } from '@hanoi-monopoly/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import { TileDetail } from '../src/components/TileDetail';
@@ -102,6 +102,20 @@ describe('lobby setting', () => {
     expect(screen.getByText(t.lobby.landRushHint(rule))).toBeTruthy();
     fireEvent.click(screen.getByLabelText(t.lobby.landRush));
     expect(sent).toContainEqual({ type: 'setConfig', payload: { landRush: false } });
+  });
+
+  it('reads the board the room will play on: it starts earlier on the bigger boards', () => {
+    const big = dataFor('large').economy.landRush!;
+    expect(big.fromRound).not.toBe(rule.fromRound);
+    store.set({ room: room({ phase: 'lobby', settings: { ...room().settings, board: 'large' } }) });
+    render(<App />);
+    expect(screen.getByText(t.lobby.landRushHint(big))).toBeTruthy();
+    cleanup();
+    // 'auto' goes by the number of seats, as the server does when the game starts.
+    const seven = Array.from({ length: 7 }, (_, i) => ({ ...room().seats[0], id: `u${i + 1}`, host: i === 0 }));
+    store.set({ room: room({ phase: 'lobby', seats: seven }) });
+    render(<App />);
+    expect(screen.getByText(t.lobby.landRushHint(big))).toBeTruthy();
   });
 });
 

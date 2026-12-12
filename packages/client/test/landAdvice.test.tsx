@@ -1,6 +1,6 @@
 /** Buy prompt and auction: what the tile is worth to the player who has to decide. */
 import { cleanup, render, screen } from '@testing-library/react';
-import { createGame, publicView, type GameState, type PublicState } from '@hanoi-monopoly/engine';
+import { cashOnBoard, createGame, publicView, type GameState, type PublicState } from '@hanoi-monopoly/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Decision } from '../src/components/Decision';
 import { groupName, money, t } from '../src/i18n/vi';
@@ -96,7 +96,7 @@ describe('where it shows', () => {
     const price = D.ownables[A].price;
     show(table({ [B]: 'u3', [C]: 'u3' }, (s) => void (s.pending = { type: 'buy', player: 'u1', propertyId: A, price } as never)));
     expect(screen.getByText(new RegExp(t.land.rival('Tên 3', t.land.group(groupName(three)))))).toBeTruthy();
-    expect(screen.getByText(money(D.economy.startingCash - price))).toBeTruthy();
+    expect(screen.getByText(money(cashOnBoard(D, D.economy.startingCash) - price))).toBeTruthy();
   });
 
   it('auctions: for whoever may bid, in anybody’s turn; not for the others', () => {

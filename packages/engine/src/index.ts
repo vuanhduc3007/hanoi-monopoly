@@ -31,7 +31,7 @@ export { BOARDS, autoBoard, buildGameData, characterFor, dataFor, defaultData, e
 export type { GameData, CardDef, CharacterDef, ModeOverride, OwnableDef, TableKind, TableSizeOverride, TileDef } from './data';
 export { gambleWorst, rollSicbo, sicboStake } from './sicbo';
 export { contributionShares } from './engine';
-export { auditAmount, auctionPrice, bailoutMax, flashSalePrice } from './characters';
+export { auditAmount, auctionPrice, bailoutMax, cashOnBoard, flashSalePrice, salaryOnBoard } from './characters';
 export { charactersOf } from './roles';
 export { EFFECT_TYPES, perPlayer } from './cards';
 export * from './types';

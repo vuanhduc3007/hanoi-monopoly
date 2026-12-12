@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyActionInPlace, botAction, createGame, defaultData as D, type GameEvent } from '@hanoi-monopoly/engine';
+import { applyActionInPlace, botAction, cashOnBoard, createGame, defaultData as D, type GameEvent } from '@hanoi-monopoly/engine';
 import { describeCard, describeCharacter, describeEffect, ENGINE_EVENT_TYPES_HANDLED, formatEvent, money } from '../src/i18n/vi';
 import { charOf } from '../src/lib/gameData';
 import { tileCell } from '../src/lib/board';
@@ -28,7 +28,9 @@ describe('vi.ts', () => {
       const c = describeCharacter(id);
       for (const line of [...c.passives, ...c.drawbacks, c.skill]) expect(line).not.toMatch(/undefined|NaN|_/);
     }
-    expect(describeCharacter('C07').drawbacks).toContain('Bắt đầu 1.400 tỷ');
+    // characters.json lists 1.400; every board's money scale grows it (1.870 on 40 tiles)
+    expect(describeCharacter('C07').drawbacks).toContain(`Bắt đầu ${money(cashOnBoard(D, 1400))}`);
+    expect(cashOnBoard(D, 1400)).toBe(1870);
     expect(describeCharacter('C03').passives[0]).toContain(`tối đa ${charOf('C03').passives[0].maxUses} lần/ván`);
     expect(describeCharacter('C03').skill).toContain(`dùng lại sau ${charOf('C03').skill.cooldownRounds} lượt`);
     expect(describeCharacter('C07').skill).toContain(`dùng lại sau ${charOf('C07').skill.cooldownRounds} lượt`);
@@ -160,10 +162,10 @@ describe('character text follows the board', () => {
     const { describeCharacter, boardNote, describeCard } = await import('../src/i18n/vi');
     setBoard('standard');
     expect(boardNote()).toBeNull();
-    expect(describeCharacter('C01', 4).passives[0]).toBe('Lương 280 tỷ');
+    expect(describeCharacter('C01', 4).passives[0]).toBe('Lương 350 tỷ'); // 280 in characters.json × 1,25
     setBoard('large');
     expect(boardNote()).toContain('lương ×1,2');
-    expect(describeCharacter('C01', 8).passives[0]).toBe('Lương 336 tỷ trên bàn này');
+    expect(describeCharacter('C01', 8).passives[0]).toBe('Lương 420 tỷ trên bàn này'); // × 1,2 more on 56 tiles
     expect(describeCharacter('C08', 8).passives[0]).toMatch(/^Bắt đầu [\d.]+ tỷ trên bàn này$/);
     expect(describeCard('EV33')).toContain('Con bạc trả');
     setBoard('standard');

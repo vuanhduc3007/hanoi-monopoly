@@ -767,3 +767,180 @@ Mô phỏng seed 505, 21 kiểu bàn (C = Truyền thống, Q = Nhanh, T = Độ
 | Cán bộ thuế | +3,4 | +0,1 | -1,8 | -0,6 | +0,5 | +2,4 | -2,7 | -0,5 | -1,0 | -0,7 | -0,1 | -1,3 | -0,5 | -0,1 | -1,0 | -1,2 | -1,4 | +3,4 | -0,1 | +3,0 | -0,7 |
 | Đại Ái Tiên Tôn | -1,0 | +1,4 | -1,3 | +0,5 | +0,6 | -0,3 | -1,0 | +1,1 | -0,6 | -0,5 | -0,1 | +0,4 | -0,6 | -0,1 | -0,2 | +0,5 | -0,1 | -0,9 | +1,2 | -0,2 | -0,8 |
 | *Sai số (±)* | 2,5 | 2,0 | 1,9 | 1,7 | 1,4 | 2,5 | 2,0 | 1,7 | 1,6 | 1,3 | 2,0 | 2,1 | 2,0 | 1,7 | 2,0 | 2,0 | 1,7 | 1,7 | 1,4 | 1,7 | 1,4 |
+
+## Tiền nhiều hơn trên mọi bàn
+
+Yêu cầu: người chơi hết tiền mua đất quá sớm, thấy hụt hẫng hơn hẳn Business Tour. Xem lại, nêu ưu nhược điểm. Hỏi thêm: đủ 2/3 ô mà chỉ xây sớm được 1 nhà thì có ít quá không.
+
+### Đo trước khi đổi
+
+"Thiếu tiền" là tỉ lệ lần dừng ở đất chưa có chủ mà tiền mặt không đủ trả giá in. Máy đấu máy, có nhân vật, chế độ Truyền thống. Bàn 2–4 người chạy 400 ván, bàn 6 người 300 ván, bàn 8 người 200 ván. Mỗi ô ghi tiền cũ → tiền mới.
+
+| Bàn | Thiếu tiền vòng 6–10 | Vòng 11–15 | Vòng 16–20 | Tiền mặt ở vòng 10 |
+| --- | --- | --- | --- | --- |
+| 2 người, 40 ô | 12% → 3% | 38% → 17% | 49% → 31% | 323 → 868 |
+| 3 người, 40 ô | 8% → 2% | 23% → 7% | 33% → 16% | 442 → 1.028 |
+| 4 người, 40 ô | 5% → 1% | 11% → 3% | 13% → 6% | 630 → 1.216 |
+| 6 người, 48 ô | 3% → 1% | 4% → 1% | 7% → 4% | 997 → 1.644 |
+| 8 người, 56 ô | 3% → 0% | 6% → 2% | 6% → 3% | 1.144 → 1.858 |
+
+**Nguyên nhân.**
+
+- Bàn 40 ô có 5.750 tỷ đất. Tiền vào chỉ có 1.500 khởi đầu và 200 lương mỗi vòng, còn tiền thuê đất trống thì thấp.
+- Bàn 2–3 người thiếu nặng nhất, vì mỗi người phải tự mua phần đất lớn hơn.
+
+**So với Business Tour** (theo hướng dẫn do người chơi viết trên Steam và gameplay.tips, không phải số chính thức):
+
+- Lương ở đó bằng khoảng 1,5 lần giá một ô giao thông. Game mình bằng 1 lần (200 so với 200).
+- Ở đó được xây ngay trên ô vừa dừng, và được mua lại đất của đối thủ với giá gấp đôi. Vì vậy tiền chảy nhiều hơn hẳn.
+
+### Đã chọn
+
+`economy.json` vẫn ghi số gốc 1.500 / 200, và có thêm `moneyScale`: tiền khởi đầu ×1,3333, lương ×1,25, áp cho **mọi bàn**.
+
+| Bàn | Tiền khởi đầu | Lương |
+| --- | --- | --- |
+| 40 ô | 1.500 → 2.000 | 200 → 250 |
+| 48 ô | 1.730 → 2.300 | 240 → 300 |
+| 56 ô | 1.950 → 2.600 | 240 → 300 |
+
+- **Vì sao tăng mọi bàn.** Nếu chỉ tăng bàn 40 ô thì bàn nhỏ giàu hơn bàn lớn (2.000 / 250 so với 1.730 / 240). Trong khi đó bàn lớn có vòng dài hơn và tổng giá đất cao hơn (7.450 và 9.900 so với 5.750).
+- **Số riêng của nhân vật cũng nhân theo** (tiền khởi đầu, lương), nên nội tại và điểm yếu về tiền giữ đúng tỉ lệ.
+  - Ví dụ: lương Thiếu gia Vin 280 thành 350 trên bàn 40 ô.
+  - "Bố ơi cứu con" (`scaleWithBoard`) nhân theo hệ số tiền khởi đầu: 500 thành 670 / 770 / 870.
+- **Mọi khoản khác giữ nguyên**: giá đất, tiền thuê, thuế, phạt, phí, học bổng, quà.
+- **Làm tròn**: tiền khởi đầu làm tròn lên hàng chục, lương làm tròn lên, như bàn lớn vốn đã làm.
+- **Test.**
+  - Test luật vẫn đọc số gốc qua `baseMoney()` trong `test/helpers.ts`, giống `baseCharacters()`.
+  - Số thật của từng bàn có test riêng: "money on every board" trong `tablesize.test.ts`.
+- **Client.** Mẹo hướng dẫn khi ít tiền hoặc có đất thế chấp nay dùng lương thật của người chơi (`salaryOf`), thay vì số gốc.
+- **Xây sớm vẫn 1 nhà khi đủ 2/3 ô** (người chơi chọn).
+  - Nếu chỉ đổi luật này lên 2 nhà, tiền dồn vào nhà trên nhóm chưa đủ, nên thiếu tiền mua đất còn nặng hơn.
+  - Có thể xem lại khi người chơi đã quen với mức tiền mới.
+
+### Độ dài ván
+
+Mô phỏng seed 505, cùng 21 kiểu bàn như bảng cân bằng bên dưới, với nhân vật đã chỉnh. Mỗi ô ghi tiền cũ → tiền mới. Bàn 48 và 56 ô đã tính Sốt đất từ vòng 20 (xem dưới). "Người đi đầu thắng" là tỉ lệ thắng của người đi lượt đầu tiên. Mức công bằng là 1 chia số người (bàn Đội: 1 chia số đội).
+
+| Bàn | Số vòng (trung vị) | Số vòng (trung bình) | Ván Nhanh hết giờ | Người đi đầu thắng |
+| --- | --- | --- | --- | --- |
+| 2 người, 40 ô | 43 → 37 | 44 → 37 | 0% → 0% | 44% → 45% |
+| 3 người, 40 ô | 37 → 34 | 38 → 34 | 0% → 0% | 29% → 32% |
+| 4 người, 40 ô | 36 → 34 | 39 → 40 | 0% → 0% | 28% → 28% |
+| 6 người, 48 ô | 44 → 42 | 54 → 57 | 0% → 1% | 24% → 22% |
+| 8 người, 56 ô | 51 → 52 | 57 → 61 | 0% → 0% | 22% → 18% |
+| Đội 4 người | 22 → 21 | 22 → 21 | 0% → 0% | 46% → 49% |
+| Đội 6 người, 2 đội | 17 → 19 | 17 → 19 | 0% → 0% | 49% → 51% |
+| Đội 6 người, 3 đội | 23 → 23 | 23 → 23 | 0% → 0% | 33% → 36% |
+| Đội 8 người, 4 đội | 25 → 24 | 25 → 25 | 0% → 0% | 28% → 28% |
+| Song nhân vật 2 người | 41 → 36 | 42 → 36 | 0% → 0% | 44% → 46% |
+| Song nhân vật 3 người | 37 → 34 | 38 → 34 | 0% → 0% | 29% → 33% |
+| Nhanh 2 người | 41 → 41 | 40 → 38 | 91% → 70% | 41% → 44% |
+| Nhanh 3 người | 41 → 38 | 39 → 35 | 77% → 43% | 28% → 31% |
+| Nhanh 4 người | 38 → 33 | 35 → 32 | 42% → 33% | 27% → 29% |
+| Nhanh 6 người | 41 → 41 | 35 → 35 | 56% → 57% | 25% → 22% |
+| Nhanh 8 người | 41 → 41 | 36 → 35 | 60% → 60% | 22% → 18% |
+
+- **Bàn 2–3 người ngắn đi 3–7 vòng.** Đất được mua và xây sớm hơn, nên tiền thuê lớn cũng đến sớm hơn.
+- **Chế độ Nhanh** có nhiều ván phân thắng thua trước khi hết giờ hơn. Bàn 2 người: 91% → 70% số ván hết giờ. Bàn 3 người: 77% → 43%.
+- **Bàn 6 và 8 người gần như cũ.** Chỉ tăng tiền thì chúng dài hơn: trung bình 54 → 62 và 57 → 66 vòng, vì mỗi người có nhiều tiền đệm hơn nên lâu phá sản hơn. Bật Sốt đất từ vòng 20 trên bàn 48 và 56 ô đưa về 57 và 61 vòng.
+- **Đã áp dụng: Sốt đất từ vòng 20 trên bàn 48 và 56 ô** (người chơi chọn). Ghi trong khối `economy` của `board-extended.json` và `board-large.json`; bàn 40 ô vẫn từ vòng 25. Đo với nhân vật đã chỉnh:
+
+  | Sốt đất bắt đầu | 6 người, 48 ô | 8 người, 56 ô | Đội 6 người, 2 đội | Đội 6 người, 3 đội | Đội 8 người, 4 đội | Lệch nhân vật xa nhất |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Vòng 25 (như bàn 40 ô) | 45 / 62 | 57 / 66 | 19 | 25 | 26 | 3,3 |
+  | **Vòng 20 (đã chọn)** | 42 / 57 | 52 / 61 | 19 | 23 | 24 | 3,5 |
+  | Vòng 15 | 39 / 53 | 47 / 56 | 17 | 21 | 22 | 4,2 (phải chỉnh lại) |
+  | *Tiền cũ, vòng 25* | 44 / 54 | 51 / 57 | 17 | 23 | 25 | 3,1 |
+
+  Bàn 6 và 8 người ghi trung vị / trung bình số vòng; bàn Đội ghi trung vị. Cột cuối chỉ tính 5 kiểu bàn này. Sốt đất chỉ bật ở chế độ Truyền thống, nên bàn Nhanh không đổi. Vòng 20 không cần chỉnh lại nhân vật; vòng 15 thì phải.
+
+  Phòng chờ ghi vòng bắt đầu theo bàn sẽ chơi (chọn "Tự động" thì theo số người, như máy chủ), và giữa bàn cờ trong ván cũng vậy.
+
+### Cân bằng lại nhân vật
+
+Chưa chỉnh gì thì tiền mới làm lệch nhiều nhân vật (cùng seed):
+
+- **Nô lệ tư bản +5 đến +11 điểm %** ở mọi bàn không chia đội, +6 ở bàn Đội Nhanh 6–8 người. "Du lịch" bay tới ô giúp gom đủ nhóm màu, và giờ luôn đủ tiền mua ô đó.
+  - Tăng thời gian hồi 10 → 14 vòng không đổi gì ở bàn 6–8 người: máy chỉ bay khi có ô như vậy, mà cơ hội ít hơn số lần được dùng.
+  - Vì vậy chỉnh bằng tiền khởi đầu. GDD vẫn đúng: "vốn khởi đầu thấp, giảm theo số người".
+- **Thợ xây −6 đến −10** ở bàn 2–3 người. Ai cũng xây sớm được, nên lợi thế xây rẻ nhỏ lại.
+- **Tài xế Grab +5 đến +11** ở bàn 3–4 người. Tung lại để dừng đúng ô đất, giờ mua được ngay.
+- **Thánh săn sale +4 đến +8** ở nhiều bàn.
+- **Cán bộ thuế +7 đến +8** ở bàn 2 người.
+- **Idol TikTok và Bác sĩ lạ +6** ở bàn Nhanh 2 người.
+- **SVBK, Streamer Tộc trưởng, F0 chứng khoán, Tổ trưởng dân phố −4 đến −7** ở bàn 2–3 người. Học bổng, quà, cổ tức, tiền đóng góp là số cố định, không tăng theo lương.
+
+Đã chỉnh như sau. Số là số gốc trong `characters.json`; trong ván, tiền khởi đầu và lương nhân theo mục 3.1 của GDD. Ký hiệu bàn: C = Truyền thống, Q = Nhanh, T = Đội, S = Song nhân vật.
+
+- **Nô lệ tư bản**, tiền khởi đầu:
+  - C2 1.700 → 1.480, S2 1.520, Q2 1.570 → 1.425, SQ2 1.420
+  - C3 1.500 → 1.355, Q3 1.500 → 1.350
+  - C4 1.450 → 1.250, Q4 1.400 → 1.230
+  - C6 1.310 → 1.110, Q6 1.270 → 1.070, TQ6 1.150 → 930
+  - C8 1.130 → 940, Q8 1.150 → 940, T8 1.000 → 850, TQ8 1.000 → 765
+- **Thợ xây**, tiền khởi đầu:
+  - C2 1.200 → 1.470, Q2 1.190 → 1.380
+  - C3 1.200 → 1.375, Q3 1.200 → 1.410
+  - T4 1.300 → 1.350
+- **Tài xế Grab**:
+  - C3: lương 165 → 140, hồi 7 → 9. S3 tương tự (lương 155 → 140).
+  - Q3: lương 190 → 165, hồi 4 → 5. SQ3: lương 150.
+  - C4: ±1 tối đa 1 lần mỗi ván (trước: 2), hồi 7 → 8.
+  - Q4: lương 175 → 155, hồi 6 → 7.
+  - T4: ±1 tối đa 1 lần.
+  - TQ4: ±1 tối đa 1 lần, lương 150 → 120, hồi 6 → 9.
+  - TQ8: lương 120 → 105.
+- **Thánh săn sale**, tiền khởi đầu:
+  - C2 1.580 → 1.475, S2 1.510
+  - C3 1.460 → 1.330, S3 và SQ3 1.400, Q3 1.340
+  - Q4 1.400 → 1.280
+  - C6 1.180 → 1.000, Q6 1.250 → 1.080, TQ6 1.400 → 1.200
+  - C8 1.130 → 1.050, Q8 1.150 → 1.000, TQ8 1.300 → 1.100
+- **SVBK**:
+  - Tiền khởi đầu 1.400 → 1.480 ở bàn 2 người và Q3, 1.450 ở C3.
+  - C2 và S2: học bổng tối đa 60 → 100, khi Quỹ trống 30 → 50.
+  - SQ2: khi Quỹ trống 27 → 35.
+- **Streamer Tộc trưởng**, quà mỗi khi đối thủ qua Hoàng thành: C2 35 → 50, Q2 25 → 40, Q3 13 → 20.
+- **Cán bộ thuế**, bàn 2 người (C2, Q2): hưởng 30% → 20% thuế của người khác, truy thu tối đa 170 hoặc 200 → 120. Bằng số Song nhân vật vốn đã dùng.
+- **F0 chứng khoán**, cổ tức: C2 4% → 5,5%, Q2 3% → 4,5%, Q3 3,5% → 5%.
+- **Tổ trưởng dân phố**, tiền thu về mình: C2 30 → 40, Q2 22 → 35, Q3 35 → 45.
+- **Idol TikTok**, phần thưởng từ ngân hàng:
+  - Q2 70% → 50%
+  - S3 và T4 10% → 8%
+  - SQ3 25% → 15%
+- **Bác sĩ lạ**, thời gian hồi: Q2 6 → 8, Q3 8 → 10.
+- **Cò đất**, hoa hồng: Q2 25 → 35.
+- **Ninja Lead**, thời gian hồi: Q3 3 → 5, TQ4 6 → 7.
+- **Chủ trọ**: Q3 tăng giá 20% → 25%; C6 hồi 4 → 5.
+- **Tín dụng đen**, tiền khởi đầu: Q6 1.540 → 1.490.
+- **Thiếu gia Vin**, lương: TQ4 300 → 330, SQ2 258 → 270.
+- **Đại Ái Tiên Tôn**, tiền khởi đầu: C3 1.560 → 1.460.
+
+Mục `byMode` dành cho Song nhân vật (`dual`) phải đứng sau mục của bàn thường cùng cỡ. Công cụ chỉnh có kiểm tra điều này.
+
+Kết quả: lệch xa nhất ±3,5 điểm phần trăm, là F0 chứng khoán ở bàn 8 người (+3,5) sau khi bàn lớn bật Sốt đất từ vòng 20. Với Sốt đất từ vòng 25 ở mọi bàn thì là ±3,3; lần cân bằng trước: ±3,4. Cột C6, C8, T6x2, T6x3, T8x4 dưới đây đo với Sốt đất từ vòng 20. Tiền cũ, trước khi chỉnh, mọi nhân vật đều trong ±3,4; bảng đó ở mục "Cân bằng lại theo Sốt đất và Song nhân vật".
+
+| Nhân vật | C2 | C3 | C4 | C6 | C8 | Q2 | Q3 | Q4 | Q6 | Q8 | T4 | T6x2 | T6x3 | T8x4 | TQ4 | TQ6 | TQ8 | S2 | S3 | SQ2 | SQ3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Thiếu gia Vin | -1,1 | +0,9 | +0,8 | +0,1 | -1,1 | -1,1 | -0,3 | -0,3 | +0,6 | -0,1 | -2,8 | -1,7 | -1,2 | -0,9 | -1,8 | -2,2 | -1,8 | -1,0 | +0,8 | +0,4 | -0,0 |
+| Ninja Lead | +0,2 | -0,8 | +2,2 | +2,1 | -0,2 | -0,3 | +2,1 | +3,1 | +0,4 | +0,9 | +1,0 | +0,5 | +1,7 | +2,8 | +2,6 | +2,0 | +1,4 | +0,5 | +1,8 | +1,7 | +2,9 |
+| Tài xế Grab | +1,2 | +2,5 | +2,7 | +2,9 | +1,4 | -2,6 | -0,7 | +2,9 | +2,7 | +1,3 | +2,9 | +2,3 | +1,9 | +2,9 | +2,3 | +2,4 | +3,0 | +1,9 | +2,7 | +2,6 | -0,3 |
+| Idol TikTok | -2,1 | +2,0 | +2,3 | +2,5 | +1,3 | +1,5 | +1,7 | +1,2 | -0,1 | -0,5 | +3,1 | +0,9 | +2,0 | +2,3 | +1,1 | +2,0 | +1,3 | +0,0 | +3,1 | +0,5 | +2,8 |
+| Cò đất | -1,4 | +0,1 | +0,2 | -1,5 | -2,6 | +0,7 | -1,6 | -1,2 | -0,6 | +0,4 | +1,3 | +1,2 | +0,0 | +0,4 | -0,3 | -2,3 | +0,2 | -2,9 | +0,3 | -1,2 | -2,9 |
+| Nghiện Tarot | +2,3 | +0,1 | -2,7 | -1,5 | -2,1 | -2,7 | -2,2 | +0,7 | +0,5 | +1,2 | -1,2 | +1,1 | -0,3 | -0,4 | +1,6 | -0,3 | +0,9 | +0,8 | -1,2 | -3,2 | -0,6 |
+| SVBK | -1,0 | -1,5 | -0,4 | -1,8 | -2,1 | -1,9 | -1,0 | -1,8 | -1,7 | -0,4 | -1,9 | -1,1 | -1,8 | -2,4 | -1,8 | -0,5 | -0,7 | +1,0 | -1,8 | -1,5 | -1,6 |
+| Nô lệ tư bản | +0,5 | -0,3 | +2,0 | +1,9 | +1,0 | +1,7 | +2,3 | +0,3 | +1,2 | +2,6 | -0,7 | +2,3 | +1,8 | +1,2 | +1,5 | +1,0 | +2,0 | +1,0 | -0,6 | -0,5 | +1,0 |
+| Con bạc | -0,4 | -1,8 | -1,2 | -2,8 | -1,1 | +1,0 | -0,4 | +1,1 | -1,0 | -1,6 | +1,3 | +1,2 | -0,7 | -2,1 | +0,2 | +1,2 | +0,1 | -0,3 | -2,1 | +0,6 | +0,1 |
+| Thợ xây | -2,0 | -0,0 | -2,4 | +0,3 | +1,6 | -0,3 | +0,1 | -1,9 | -0,3 | -1,3 | -2,6 | -0,3 | +0,8 | -0,5 | -2,4 | -3,2 | -0,7 | -0,2 | -0,6 | -0,2 | -0,4 |
+| F0 chứng khoán | -1,8 | -2,6 | -0,7 | +1,1 | +3,5 | +0,7 | -1,2 | -2,3 | +0,0 | -1,0 | -2,7 | -3,3 | -1,9 | -0,9 | -3,0 | -1,6 | -1,7 | -2,1 | -2,2 | -1,2 | -1,2 |
+| Tổ trưởng dân phố | +0,1 | -2,4 | -1,4 | -2,5 | -0,6 | +0,3 | -0,2 | +0,9 | -1,5 | -0,6 | -1,1 | -2,1 | -0,8 | -1,1 | -2,3 | -0,3 | -1,1 | -2,7 | -2,8 | -0,2 | -0,9 |
+| Thánh săn sale | -0,4 | -0,1 | +2,6 | +1,5 | +2,9 | +1,7 | -1,0 | -0,5 | +0,7 | -0,2 | +2,3 | +0,3 | +1,3 | -0,2 | +1,1 | +0,6 | +0,6 | +0,7 | +0,4 | +0,3 | +1,3 |
+| Chủ trọ | -2,1 | -1,6 | -0,8 | +1,3 | +2,5 | -2,0 | -1,7 | -1,7 | -0,3 | -0,4 | -0,6 | -1,3 | -1,2 | -0,5 | +2,1 | +0,4 | -1,4 | -2,3 | -0,5 | -2,2 | -1,6 |
+| Thầy phong thủy | +1,2 | +1,4 | -0,9 | -0,9 | -2,4 | -1,5 | -1,0 | -1,1 | +1,0 | -0,5 | -1,8 | -0,6 | -0,1 | -0,7 | -1,1 | +0,3 | -0,9 | +0,0 | +1,1 | -0,3 | -0,9 |
+| Tín dụng đen | +2,7 | -0,7 | -2,1 | -0,7 | -0,0 | +2,8 | +0,8 | +2,1 | +1,5 | +2,6 | +0,9 | -0,6 | -0,7 | +1,7 | +0,3 | +1,5 | +0,3 | -0,0 | -1,2 | -0,5 | -1,7 |
+| Bác sĩ lạ | +0,9 | +2,0 | +0,1 | -0,0 | +1,2 | +2,0 | +2,6 | -0,1 | -0,6 | -0,2 | +3,3 | +1,6 | -0,5 | +0,1 | +0,5 | -2,6 | -1,5 | +2,6 | +1,7 | +3,3 | +2,5 |
+| Streamer Tộc trưởng | -1,7 | -1,2 | -1,4 | -1,7 | -2,9 | -0,5 | -0,9 | -0,6 | -2,2 | -0,8 | -1,7 | -3,4 | -0,9 | -1,0 | -3,0 | -0,0 | +0,6 | -0,7 | -1,2 | -0,7 | -0,8 |
+| Cán bộ thuế | +3,2 | +2,4 | -0,8 | -0,8 | -1,3 | +1,8 | +1,9 | -2,2 | -1,2 | -0,8 | +0,3 | +0,7 | -0,5 | -0,3 | +0,5 | -0,7 | -1,7 | +2,6 | +0,7 | +2,4 | +1,2 |
+| Đại Ái Tiên Tôn | +1,4 | +1,6 | +1,5 | +0,4 | +0,9 | -1,6 | +0,9 | +1,3 | +0,8 | -0,6 | +0,5 | +2,3 | +1,0 | -0,5 | +1,7 | +2,5 | +1,2 | +1,0 | +1,3 | -0,1 | +1,0 |
+| *Sai số (±)* | 2,5 | 2,0 | 1,9 | 1,7 | 1,4 | 2,5 | 2,0 | 1,7 | 1,6 | 1,3 | 2,0 | 2,1 | 2,0 | 1,7 | 2,0 | 2,0 | 1,7 | 1,7 | 1,4 | 1,7 | 1,4 |

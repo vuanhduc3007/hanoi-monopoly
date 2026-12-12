@@ -2,6 +2,7 @@
  * The real 3D scene without a GPU: when pieces arrive. Cash, the log, the prompts and the
  * computer players all wait for the moment the scene announces.
  */
+import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Anchor, BoardScene as Scene, PieceView } from '../src/three/boardScene';
 import { planFromEvents } from '../src/three/path';
@@ -41,6 +42,145 @@ afterEach(() => {
   scene.dispose();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('3D pieces stand on their own tile', () => {
+  /**
+   * The 40-tile board at 1050 px, as on a 1080p screen: corners 130 px, the left column
+   * (11–19) wide and short, the bottom row (1–9) narrow and tall. `nameTop` is how far
+   * below the tile's top its name starts: 8 for a three-line name (Metro Cát Linh – Hà
+   * Đông), 30 for a one-line one.
+   */
+  const board = (nameAt: number): Anchor[] =>
+    Array.from({ length: 40 }, (_, i) => {
+      if (i >= 11 && i <= 19) {
+        const top = 130 + (19 - i) * 87.8;
+        return { x: 65, y: top + 43.9, w: 130, h: 87.8, nameTop: top + nameAt };
+      }
+      const left = i >= 1 && i <= 9 ? 130 + (9 - i) * 87.8 : 0;
+      return { x: left + 43.9, y: 985, w: 87.8, h: 130, nameTop: 920 + 75 };
+    });
+  const W = 1050;
+  const H = 1155;
+
+  /** Where the piece's feet, the top of its head and the lower edge of its ring are on screen. */
+  function standing(tile: number, anchors: Anchor[]) {
+    scene.resize(W, H, anchors, { x: 525, y: 630 });
+    scene.sync([piece(tile)], []);
+    vi.advanceTimersByTime(3000);
+    const inner = scene as unknown as { camera: THREE.Camera; pieces: Map<string, { obj: THREE.Group }> };
+    const obj = inner.pieces.get('a')!.obj;
+    obj.updateMatrixWorld(true);
+    const y = (v: THREE.Vector3) => ((1 - v.project(inner.camera).y) / 2) * H;
+    return {
+      feet: y(obj.position.clone()),
+      head: y(obj.localToWorld(new THREE.Vector3(0, 0.97, 0))),
+      ring: y(obj.localToWorld(new THREE.Vector3(0, 0, 0.55))),
+    };
+  }
+
+  it.each([8, 30])('a short side tile (name %i px below its top): on that tile, not on the one above — "ra Metro Cát Linh mà cứ như đứng ở Long Biên"', (nameAt) => {
+    const anchors = board(nameAt);
+    for (const tile of [11, 15, 19]) {
+      const a = anchors[tile];
+      const top = a.y - a.h / 2;
+      const s = standing(tile, anchors);
+      expect(s.feet).toBeGreaterThan(top + a.h * 0.4);
+      expect(s.head).toBeGreaterThanOrEqual(top - 1);
+      expect(s.ring).toBeLessThanOrEqual(top + a.h);
+    }
+  });
+
+  it('a tall tile with room above its name: the ring still stops above the name', () => {
+    const anchors = board(8);
+    for (const tile of [1, 5, 9]) {
+      const a = anchors[tile];
+      const s = standing(tile, anchors);
+      expect(s.ring).toBeLessThan(a.nameTop!);
+      expect(s.head).toBeGreaterThanOrEqual(a.y - a.h / 2 - 1);
+    }
+  });
+
+  it('buildings on a short side tile stay on it: a hotel on Cầu Giấy hid "Hà Đông" of Metro Cát Linh above', () => {
+    const anchors = board(8);
+    scene.resize(W, H, anchors, { x: 525, y: 630 });
+    const built = (position: number, houses: number) => ({ id: `P${position}`, position, houses, hotel: houses === 5, color: '#3a5a8c' });
+    scene.sync([piece(0)], [built(14, 5), built(19, 5), built(13, 4), built(18, 1), built(1, 4), built(3, 5)]);
+    vi.advanceTimersByTime(3000);
+    const inner = scene as unknown as { camera: THREE.Camera; buildings: Map<string, { obj: THREE.Group }> };
+    /** Top and bottom of what is drawn (screen px): every vertex, through the real camera. */
+    const drawn = (o: THREE.Object3D) => {
+      o.updateMatrixWorld(true);
+      const v = new THREE.Vector3();
+      let top = Infinity;
+      let bottom = -Infinity;
+      o.traverse((c) => {
+        const pos = (c as THREE.Mesh).isMesh ? (c as THREE.Mesh).geometry.getAttribute('position') : undefined;
+        for (let i = 0; pos && i < pos.count; i++) {
+          const y = ((1 - v.fromBufferAttribute(pos, i).applyMatrix4(c.matrixWorld).project(inner.camera).y) / 2) * H;
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
+        }
+      });
+      return { top, bottom, tall: bottom - top };
+    };
+    const group = (position: number) => inner.buildings.get(`P${position}`)!.obj;
+    for (const position of [14, 19, 13, 18]) {
+      const a = anchors[position];
+      const d = drawn(group(position));
+      expect(d.top).toBeGreaterThanOrEqual(a.y - a.h / 2 - 0.5);
+      // Behind the pieces, which stand at the middle of these tiles.
+      expect(d.bottom).toBeLessThan(a.y + a.h * 0.1);
+    }
+    // Still a hotel, clearly bigger than a house beside it; the tall tiles keep their full size.
+    expect(drawn(group(14)).tall).toBeGreaterThan(drawn(group(13).children[0]).tall * 1.4);
+    expect(drawn(group(3)).tall).toBeGreaterThan(drawn(group(1).children[0]).tall * 1.4);
+    expect(drawn(group(3)).tall).toBeGreaterThan(anchors[3].w * 0.6);
+  });
+
+  it('your BẠN tag stays on your tile: beside your head on a short side tile, where the next tile\'s name is', () => {
+    // The tag is drawn on a canvas: any 2D context will do here.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(new Proxy({}, { get: () => () => undefined, set: () => true }) as never);
+    const anchors = board(8);
+    scene.resize(W, H, anchors, { x: 525, y: 630 });
+    const inner = scene as unknown as { camera: THREE.Camera; pieces: Map<string, { obj: THREE.Group; marker: THREE.Group }> };
+    for (const tile of [11, 15, 19, 5]) {
+      scene.sync([{ ...piece(tile), isMe: true }], []);
+      vi.advanceTimersByTime(3000);
+      const p = inner.pieces.get('a')!;
+      p.obj.updateMatrixWorld(true);
+      const tag = p.marker.children[1];
+      const half = tag.getWorldScale(new THREE.Vector3()).y / 2;
+      const at = tag.getWorldPosition(new THREE.Vector3()).project(inner.camera);
+      const x = ((at.x + 1) / 2) * W;
+      const y = ((1 - at.y) / 2) * H;
+      const a = anchors[tile];
+      if (tile === 5) {
+        // A tall tile has room: over the head, as before.
+        expect(Math.abs(x - a.x)).toBeLessThan(1);
+        continue;
+      }
+      expect(y - half).toBeGreaterThanOrEqual(a.y - a.h / 2);
+      expect(y + half).toBeLessThanOrEqual(a.y + a.h / 2);
+      // The left column: the board's centre is to the right.
+      expect(x).toBeGreaterThan(a.x);
+    }
+  });
+
+  it('two pieces on a short side tile stand side by side on it, not one on the tile above', () => {
+    const anchors = board(8);
+    scene.resize(W, H, anchors, { x: 525, y: 630 });
+    scene.sync([piece(15), { ...piece(15), id: 'b' }], []);
+    vi.advanceTimersByTime(3000);
+    const inner = scene as unknown as { camera: THREE.Camera; pieces: Map<string, { obj: THREE.Group }> };
+    const a = anchors[15];
+    const spots = ['a', 'b'].map((id) => {
+      const v = inner.pieces.get(id)!.obj.position.clone().project(inner.camera);
+      return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
+    });
+    for (const s of spots) expect(s.y).toBeGreaterThan(a.y - a.h / 2 + a.h * 0.4);
+    expect(Math.abs(spots[0].x - spots[1].x)).toBeGreaterThan(a.w * 0.3);
+  });
 });
 
 describe('3D pieces arrive when announced', () => {

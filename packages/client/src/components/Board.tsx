@@ -13,7 +13,7 @@ import { Dice } from './Dice';
 import { Pieces2D } from './Pieces2D';
 import { useViewMode } from '../lib/viewPref';
 import { hasWebGL } from '../three/webgl';
-import { useCallback, useEffect, useState } from 'react';
+import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { lazy, Suspense } from 'react';
 
 /** three.js comes with the 3D layer only: the 2D board never downloads it. */
@@ -25,6 +25,23 @@ interface Props {
   state: PublicState;
   room: RoomView;
   onTile: (pos: number) => void;
+}
+
+/**
+ * A 3D layer that breaks (its file gone after a new release, an error in the scene) leaves the
+ * 2D board in its place. Without this the whole game screen went blank.
+ */
+class ThreeGuard extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onFail();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 /** S4 — the tiles around the centre panel (40, 48 or 56). */
@@ -128,9 +145,11 @@ export function Board({ state, room, onTile }: Props) {
       })}
       <Center state={state} room={room} />
       {use3d ? (
-        <Suspense fallback={null}>
-          <Board3D state={state} room={room} onActive={onActive} onFail={onFail} />
-        </Suspense>
+        <ThreeGuard onFail={onFail}>
+          <Suspense fallback={null}>
+            <Board3D state={state} room={room} onActive={onActive} onFail={onFail} />
+          </Suspense>
+        </ThreeGuard>
       ) : (
         <Pieces2D state={state} room={room} />
       )}

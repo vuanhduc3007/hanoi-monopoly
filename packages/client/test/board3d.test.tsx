@@ -16,6 +16,8 @@ interface FakeStage {
 }
 const scenes: FakeStage[] = [];
 const showcases: FakeStage[] = [];
+/** Makes the fake scene throw, like a bug in the real one. */
+let broken = false;
 
 vi.mock('../src/three/webgl', () => ({ hasWebGL: () => true }));
 vi.mock('../src/three/boardScene', () => ({
@@ -27,6 +29,7 @@ vi.mock('../src/three/boardScene', () => ({
     }
     resize() {}
     sync() {
+      if (broken) throw new Error('scene bug');
       return 0;
     }
     start() {}
@@ -117,6 +120,24 @@ describe('the 3D board stays 3D', () => {
     const ui = await mountBoard();
     ui.unmount();
     expect(alive(scenes)).toHaveLength(0);
+  });
+
+  it('a 3D layer that breaks leaves the 2D board, not a blank game screen', async () => {
+    broken = true;
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { state } = createGame({ players: [{ id: 'u1' }, { id: 'u2' }], seed: 3 });
+      store.set({ room, conn: 'connected' });
+      receiveGame({ state: publicView(state), events: [], clock: null });
+      render(<Board state={publicView(state)} room={room} onTile={() => undefined} />);
+      await vi.waitFor(() => expect(document.querySelectorAll('.piece-2d')).toHaveLength(2));
+      expect(document.querySelectorAll('.board .tile')).toHaveLength(40);
+      expect(document.querySelector('canvas.board-3d')).toBeNull();
+      expect(alive(scenes)).toHaveLength(0);
+    } finally {
+      broken = false;
+      quiet.mockRestore();
+    }
   });
 
   it('the player switching to 2D does switch, and releases the context', async () => {

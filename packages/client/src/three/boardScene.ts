@@ -103,14 +103,73 @@ const MAX_PIXELS = 3_000_000;
 const TOUCH_MAX_RATIO = 1.25;
 const TOUCH_MAX_PIXELS = 1_500_000;
 
+/** Top of a figure's head and of most hats (model units above the feet). */
+const FIGURE_TOP = 1.05;
+/** Building sizes, in tile units. */
+const HOTEL_SIZE = 0.42;
+const HOUSE_SIZE = 0.34;
+
 /**
- * Where a piece's feet go (canvas px, down the screen): just above the tile's name. The
- * figure rises over the picture and the band, and the name at the bottom of the tile stays
- * readable. The ring around the feet reaches `ringDrop` px below them, so it is the ring's
- * lower edge that stops above the name.
+ * Where a building goes on tile `a` (canvas px, down the screen) and how much smaller it is
+ * drawn. `reach` is how far up the screen it rises at full size, `hotelReach` the same for a
+ * hotel. On the band, like the houses of a real board. Above a short side tile is the next
+ * tile, whose name sits at its bottom: there nothing rises above its own tile (a hotel on Cầu
+ * Giấy hid "Hà Đông" of Metro Cát Linh). Buildings stand at most a little lower, still behind
+ * the pieces, and are all drawn smaller alike, so a hotel stays bigger than a house.
  */
-export function feetLine(a: { y: number; h: number; nameTop?: number }, ringDrop: number): number {
-  return a.nameTop !== undefined ? Math.min(a.nameTop - 2 - ringDrop, a.y + a.h * 0.25) : a.y - a.h * 0.04;
+export function buildingSpot(
+  a: { y: number; h: number },
+  reach: number,
+  hotelReach: number,
+  short: boolean,
+): { ground: number; scale: number } {
+  const top = a.y - a.h / 2;
+  const usual = top + a.h * 0.32;
+  if (!short) return { ground: usual, scale: 1 };
+  const lowest = top + a.h * 0.4;
+  const scale = Math.min(1, (lowest - top - 1) / hotelReach);
+  return { ground: Math.min(lowest, Math.max(usual, top + 1 + reach * scale)), scale };
+}
+
+/** How far up the screen a model reaches above its ground point, at scale 1 (its depth counts: the back edge shows higher). */
+function screenReach(model: THREE.Object3D): number {
+  model.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  let reach = 0;
+  model.traverse((o) => {
+    const pos = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry.getAttribute('position') : undefined;
+    for (let i = 0; pos && i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      reach = Math.max(reach, v.y * Math.cos(ELEVATION) - v.z * Math.sin(ELEVATION));
+    }
+  });
+  disposeObject(model);
+  return reach;
+}
+let reaches: { hotel: number; house: number } | undefined;
+const reachOf = (hotel: boolean): number => {
+  reaches ??= { hotel: screenReach(makeHotel()), house: screenReach(makeHouse()) };
+  return hotel ? reaches.hotel : reaches.house;
+};
+
+/**
+ * Where a piece's feet go (canvas px, down the screen). Where the tile has room (the tall
+ * tiles of the top and bottom rows) just above its name: the figure rises over the picture
+ * and the band, and the name stays readable. The ring around the feet reaches `ringDrop` px
+ * below them, so it is the ring's lower edge that stops above the name; `lift` raises a piece
+ * that shares the tile.
+ *
+ * The figure, `rise` px tall, always stands inside its own tile. A short side tile has no room
+ * above its name: standing there put the piece on the tile above ("ra Metro Cát Linh mà cứ như
+ * đứng ở Long Biên"), so on those tiles it covers part of its own name instead.
+ */
+export function feetLine(a: { y: number; h: number; nameTop?: number }, ringDrop: number, rise = 0, lift = 0): number {
+  const top = a.y - a.h / 2;
+  const aboveName = a.nameTop !== undefined ? Math.min(a.nameTop - 2 - ringDrop, a.y + a.h * 0.25) : a.y - a.h * 0.04;
+  // The ring's lower edge inside the tile; the head too, when the figure fits.
+  const lowest = top + a.h - ringDrop - 1;
+  const highest = Math.min(top + rise, lowest);
+  return Math.min(lowest, Math.max(highest, aboveName - lift));
 }
 
 export class BoardScene {
@@ -186,6 +245,7 @@ export class BoardScene {
     for (const p of this.pieces.values()) {
       p.obj.scale.setScalar(this.pieceScale());
       if (!p.queue.length) p.obj.position.copy(this.pieceGround(p.view.id, p.tile));
+      this.placeMarker(p);
     }
     const keep = this.lastBuildings;
     for (const [id, b] of this.buildings) {
@@ -219,6 +279,11 @@ export class BoardScene {
     return this.unit * 0.42;
   }
 
+  /** How tall (canvas px) a figure stands on the screen. */
+  private rise(): number {
+    return FIGURE_TOP * this.pieceScale() * Math.cos(ELEVATION);
+  }
+
   /** Where a piece stands on a tile, shifted when several share it. */
   private pieceGround(id: string, tile: number): THREE.Vector3 {
     const a = this.anchors[tile];
@@ -226,9 +291,10 @@ export class BoardScene {
     const here = [...this.pieces.values()].filter((p) => p.tile === tile && !p.queue.length).map((p) => p.view.id);
     if (!here.includes(id)) here.push(id);
     here.sort();
-    const { dx, dy } = slotOffset(here.indexOf(id), here.length);
-    const feet = feetLine(a, this.ringDrop());
-    return this.groundAt(a.x + dx * a.w, Math.min(feet, feet + dy * a.h * 0.6));
+    // Side tiles are wide and short: pieces sharing one stand side by side.
+    const { dx, dy } = slotOffset(here.indexOf(id), here.length, a.w > a.h * 1.15);
+    const feet = feetLine(a, this.ringDrop(), this.rise(), Math.max(0, -dy * a.h * 0.6));
+    return this.groundAt(a.x + dx * a.w, feet);
   }
 
   /**
@@ -323,12 +389,27 @@ export class BoardScene {
     p.beacon = null;
     if (p.view.isMe) {
       const m = makeYouMarker(p.view.color);
-      m.position.y = 1.45;
       m.add(this.label(this.youLabel, p.view.color));
       p.marker = m;
       p.obj.add(m);
+      this.placeMarker(p);
     }
     p.obj.scale.setScalar(this.pieceScale());
+  }
+
+  /**
+   * Your BẠN tag floats over your head. Over a short side tile is the next tile's name (the tag
+   * sat on Long Biên while you stood on Metro Cát Linh): there it goes beside your head, on the
+   * side of the board's centre, and stays inside your tile.
+   */
+  private placeMarker(p: Piece): void {
+    const m = p.marker;
+    if (!m) return;
+    const a = this.anchors[p.tile];
+    const beside = !!a && !p.queue.length && a.w > a.h * 1.15;
+    m.children[0].visible = !beside;
+    if (beside) m.position.set(a.x < this.center.x ? 0.66 : -0.66, 0.2, 0);
+    else m.position.set(0, 1.45, 0);
   }
 
   private label(text: string, color: string): THREE.Sprite {
@@ -372,11 +453,13 @@ export class BoardScene {
       if (!a) continue;
       const group = new THREE.Group();
       const count = v.hotel ? 1 : v.houses;
+      const size = this.unit * (v.hotel ? HOTEL_SIZE : HOUSE_SIZE);
+      const { ground, scale } = buildingSpot(a, reachOf(v.hotel) * size, reachOf(true) * this.unit * HOTEL_SIZE, a.w > a.h * 1.15);
       for (let i = 0; i < count; i++) {
         const m = v.hotel ? makeHotel(v.color) : makeHouse(v.color);
         const spread = count > 1 ? (i - (count - 1) / 2) * (a.w * 0.2) : 0;
-        m.position.copy(this.groundAt(a.x + spread, a.y - a.h * 0.18));
-        m.scale.setScalar(this.unit * (v.hotel ? 0.42 : 0.34));
+        m.position.copy(this.groundAt(a.x + spread, ground));
+        m.scale.setScalar(size * scale);
         group.add(m);
       }
       this.scene.add(group);
@@ -484,6 +567,7 @@ export class BoardScene {
     // Still poses when idle (no bobbing / swaying): the loop can stop between moves.
     for (const p of this.pieces.values()) {
       this.advance(p, now);
+      this.placeMarker(p);
       p.ring.visible = p.view.isCurrent;
       if (!p.queue.length) p.obj.rotation.y = 0;
     }

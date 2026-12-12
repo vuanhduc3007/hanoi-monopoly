@@ -59,7 +59,12 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Nút Tài sản tự xuống dòng khi đồng hồ chạy | `regressions` — *keep their places whatever the clock shows* |
 | Tên dài tràn khỏi khung | `regressions` — *long names are cut with "…"* |
 | Ô cờ đè nhau trên màn hình nhỏ | `regressions` — *a tile never grows past its cell* |
-| Vòng chân quân cờ 3D đè lên dòng đầu của tên ô | `regressions` — *the ring around the feet stops above the tile name* |
+| Vòng chân quân cờ 3D đè lên dòng đầu của tên ô | `regressions` — *the ring around the feet stops above the tile name where the tile has room* |
+| Quân cờ 3D ở cột bên đứng sang ô phía trên ("ra Metro Cát Linh mà cứ như đứng ở Long Biên") | `boardScene` — *a short side tile (name %i px below its top): on that tile, not on the one above*, *two pieces on a short side tile stand side by side on it, not one on the tile above* |
+| Khách sạn 3D ở cột bên che tên ô phía trên (khách sạn Cầu Giấy che "Hà Đông") | `boardScene` — *buildings on a short side tile stay on it* |
+| Nhãn BẠN của quân 3D nằm trên ô phía trên, che tên ô đó | `boardScene` — *your BẠN tag stays on your tile* |
+| Lỗi trong lớp 3D làm cả màn hình chơi trắng xóa | `board3d` — *a 3D layer that breaks leaves the 2D board, not a blank game screen* |
+| Dòng "Bộ thẻ" bị nút 3D che mất chữ trên máy tính bảng | `regressions` — *the deck line stays clear of the board buttons* |
 | Chữ "Keangnam" tràn mép ô ở màn hình 1366×768 | `regressions` — *a name with one long word is set smaller* |
 | Chữ bàn cờ lộ qua cửa sổ, trông chồng chéo | `regressions` — *are solid: the board behind does not show through the text* |
 | Nhân vật ghi "rẻ hơn 0%" ở vài cỡ bàn | `i18n` — *never advertises "0%"* |

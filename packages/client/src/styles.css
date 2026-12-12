@@ -506,11 +506,12 @@ select {
 .effect {
   margin: 2px 0;
 }
-/* Centred: the quick-chat button sits over the bottom left corner. */
+/* Centred between the quick-chat button (bottom left) and the board tools (bottom right), never under them. */
 .decks {
   font-size: 12px;
   margin-top: auto;
   text-align: center;
+  padding-inline: 44px;
 }
 .card-flip {
   border-radius: var(--radius);
@@ -2146,6 +2147,10 @@ button.small {
 @media (max-width: 900px), (pointer: coarse) {
   .board-tools .zoom {
     display: inline-block;
+  }
+  /* Three buttons now: the deck line wraps instead ("Hanoi Even" cut by the 3D button). */
+  .decks {
+    padding-inline: 120px;
   }
 }
 

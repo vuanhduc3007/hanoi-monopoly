@@ -85,6 +85,28 @@ function style(selector: string): Record<string, string> {
   return out;
 }
 
+/** The declarations a selector gets inside every `@media <media>` block of styles.css. */
+function mediaStyle(media: string, selector: string): Record<string, string> {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const out: Record<string, string> = {};
+  for (let at = src.indexOf(`@media ${media} {`); at >= 0; at = src.indexOf(`@media ${media} {`, at + 1)) {
+    let i = src.indexOf('{', at);
+    const from = i + 1;
+    for (let depth = 0; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      if (src[i] === '}' && --depth === 0) break;
+    }
+    for (const [, head, body] of src.slice(from, i).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!head.split(',').some((x) => x.trim() === selector)) continue;
+      for (const line of body.split(';')) {
+        const k = line.indexOf(':');
+        if (k > 0) out[line.slice(0, k).trim()] = line.slice(k + 1).trim();
+      }
+    }
+  }
+  return out;
+}
+
 beforeEach(() => setViewMode('2d'));
 afterEach(() => {
   cleanup();
@@ -167,10 +189,18 @@ describe('2D pieces', () => {
 });
 
 describe('3D pieces', () => {
-  it('the ring around the feet stops above the tile name — "nhân vật đè lên tên ô"', () => {
+  it('the ring around the feet stops above the tile name where the tile has room — "nhân vật đè lên tên ô"', () => {
+    const tile = { y: 30, h: 61 };
+    const top = tile.y - tile.h / 2;
     for (const nameTop of [20, 32, 45, 60]) {
       for (const ring of [4, 8, 14]) {
-        expect(feetLine({ y: 30, h: 61, nameTop }, ring) + ring).toBeLessThan(nameTop);
+        for (const rise of [0, 12, 24]) {
+          const feet = feetLine({ ...tile, nameTop }, ring, rise);
+          if (nameTop - top >= rise + ring + 2) expect(feet + ring).toBeLessThan(nameTop);
+          // Never off its own tile: that put the piece on the tile above.
+          expect(feet - rise).toBeGreaterThanOrEqual(top);
+          expect(feet + ring).toBeLessThanOrEqual(top + tile.h);
+        }
       }
     }
   });
@@ -428,6 +458,18 @@ describe('board on small screens', () => {
     // A grid column of 1fr grows to its content unless the item clips it.
     expect(style('.tile').overflow).toBe('hidden');
     expect(style('.board')['grid-template-columns']).toContain('1fr');
+  });
+
+  it('the deck line stays clear of the board buttons — "Hanoi Even" cut off by the 3D button on a tablet', () => {
+    const px = (v: string | undefined) => parseFloat(v ?? 'NaN');
+    const narrow = '(max-width: 900px), (pointer: coarse)';
+    const gap = px(style('.board-tools').gap);
+    const button = Math.max(px(style('.board-tools button')['min-width']), px(mediaStyle(narrow, '.board-tools button')['min-width']));
+    // A mouse on a wide screen: the 3D button alone.
+    expect(px(style('.decks')['padding-inline'])).toBeGreaterThanOrEqual(button);
+    // Narrow or touch screens add the two zoom buttons.
+    expect(mediaStyle(narrow, '.board-tools .zoom').display).toBe('inline-block');
+    expect(px(mediaStyle(narrow, '.decks')['padding-inline'])).toBeGreaterThanOrEqual(3 * button + 2 * gap);
   });
 
   it('a name with one long word is set smaller, so "Keangnam" stays inside its tile', () => {

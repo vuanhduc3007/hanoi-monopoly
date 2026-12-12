@@ -20,9 +20,17 @@ export function walkPath(from: number, to: number, jumped = false, TILES: number
   return { tiles: [to], direct: true };
 }
 
-/** Offset (in tile fractions) of the i-th of n tokens sharing a tile. */
-export function slotOffset(i: number, n: number): { dx: number; dy: number } {
+/**
+ * Offset (in tile fractions) of the i-th of n tokens sharing a tile. On a `wide` tile (the
+ * short ones of the side columns) they stand in a row along its length: one behind another
+ * would rise onto the tile above.
+ */
+export function slotOffset(i: number, n: number, wide = false): { dx: number; dy: number } {
   if (n <= 1) return { dx: 0, dy: 0 };
+  if (wide) {
+    const step = n === 2 ? 0.44 : Math.min(0.3, 0.7 / (n - 1));
+    return { dx: (i - (n - 1) / 2) * step, dy: 0 };
+  }
   const r = n <= 2 ? 0.2 : 0.26;
   const a = (i / n) * Math.PI * 2 - Math.PI / 2;
   return { dx: Math.cos(a) * r, dy: Math.sin(a) * r * 0.7 };

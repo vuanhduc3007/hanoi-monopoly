@@ -36,6 +36,7 @@ import {
   flashSalePrice,
   onPurchase,
   onTurnStart,
+  ownerRentFactor,
   useUpSkill,
   postRollOptions,
   requireSkill,
@@ -1071,6 +1072,16 @@ export function listedRentOf(state: StateLike, propertyId: string, data?: GameDa
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   const owner = state.ownables[propertyId].owner;
   return owner ? Math.ceil(listedRent(c, owner, propertyId, {}, 1) - 1e-9) : 0;
+}
+
+/**
+ * How much the owner's characters raise this tile's rent (Chủ trọ's groups and Tăng giá phòng),
+ * for a room (`hotel` false) or a hotel; 1 when nobody owns it.
+ */
+export function ownerRentFactorOf(state: StateLike, propertyId: string, hotel: boolean, data?: GameData): number {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const owner = state.ownables[propertyId].owner;
+  return owner ? ownerRentFactor(c, getPlayer(c, owner), propertyId, hotel) : 1;
 }
 
 /** What passing GO pays this player, as the state stands (their characters and the board). */

@@ -9,7 +9,7 @@ import { characterFor, type GameData, type TableKind, type TileDef } from './dat
 import { expireEffectsOf, isImmune } from './effects';
 import { repayTasks } from './loans';
 import { charactersOf, combined, rolesOf, skillAvailable, skillOf, trait, traitsOf } from './roles';
-import { blockRewind, recordFlow, snapshotTurn } from './timeRewind';
+import { blockRewind, recordFlow, rewindBlock, snapshotTurn } from './timeRewind';
 import type { DeckName, Effect, PayTask, PlayerState, Task } from './types';
 
 // ---------------------------------------------------------------- queries
@@ -76,14 +76,18 @@ export function flashSalePrice(c: Ctx, sk: Effect, propertyId: string): number {
  * Chủ trọ: rent factor on the owner's tile from `rent_bonus_groups` and Tăng giá phòng
  * raises (`rentBoosts`), applied after the full-group doubling.
  */
-export function ownerRentFactor(c: Ctx, owner: PlayerState, propertyId: string): number {
+export function ownerRentFactor(
+  c: Ctx,
+  owner: PlayerState,
+  propertyId: string,
+  hotel = c.s.ownables[propertyId].level >= hotelLevel(c),
+): number {
   let f = 1;
   const group = c.d.ownables[propertyId].group;
   for (const t of traitsOf(c, owner, 'rent_bonus_groups')) {
     if (group && (t.groups as string[]).includes(group)) f *= 1 + (t.rate as number);
   }
   // Tăng giá phòng is for rooms: a hotel's rent is not raised (it would end the game alone).
-  const hotel = c.s.ownables[propertyId].level >= hotelLevel(c);
   const raises = hotel ? 0 : (owner.rentBoosts?.[propertyId] ?? 0);
   const sk = skillOf(c, owner, 'raise_rent');
   if (raises > 0 && sk) f *= 1 + raises * (sk.rate as number);
@@ -272,16 +276,18 @@ export function onLand(c: Ctx, p: PlayerState, tile: TileDef): { tasks: Task[]; 
 
 /**
  * Before rent is paid: the payer confirms with "Trả tiền" (and Ninja Lead may
- * use Ăn vạ instead). Short of cash without Ăn vạ, the payment goes straight to the
+ * use Ăn vạ instead, Đại Ái Tiên Tôn may turn the turn back). Short of cash without either, the payment goes straight to the
  * raise-cash decision. Returns true if a decision is pending.
  */
 export function onPayRent(c: Ctx, payer: PlayerState, task: PayTask, raw: number, propertyId: string): boolean {
   if (task.amount <= 0) return false;
   const discount = skillAvailable(c, payer, 'rent_discount');
+  // Đại Ái Tiên Tôn may turn the turn back right here instead of paying first.
+  const rewind = rewindBlock(c, payer) === null;
   // Short of cash and nothing to decide: straight to raising cash (one menu, not two steps).
-  if (!discount && payer.cash < task.amount) return false;
-  c.s.pending = { type: 'payRent', player: payer.id, task, raw, propertyId, discount };
-  emit(c, 'decisionRequired', { decision: 'payRent', player: payer.id, amount: task.amount, propertyId, discount });
+  if (!discount && !rewind && payer.cash < task.amount) return false;
+  c.s.pending = { type: 'payRent', player: payer.id, task, raw, propertyId, discount, ...(rewind ? { rewind: true as const } : {}) };
+  emit(c, 'decisionRequired', { decision: 'payRent', player: payer.id, amount: task.amount, propertyId, discount, rewind });
   return true;
 }
 

@@ -183,6 +183,8 @@ export function botActionFor(
       case 'revealCard':
         return { type: 'revealCard', player: playerId };
       case 'payRent': {
+        // Nghịch chuyển quang âm: turn back before paying a rent that costs a lot.
+        if (pend.rewind && pend.task.amount >= REWIND_LOSS) return { type: 'useSkill', player: playerId, skill: 'rewind' };
         const worth = pend.discount && (pend.task.amount >= o.rentDiscountFrom || pend.task.amount > me.cash);
         return worth ? { type: 'useSkill', player: playerId, skill: 'rent_discount' } : { type: 'payRent', player: playerId };
       }

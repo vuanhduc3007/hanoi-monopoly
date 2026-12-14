@@ -1,6 +1,6 @@
-import { landRush, salaryOf, taxOf, type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, ownerRentFactorOf, salaryOf, taxOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
-import { money, t } from '../i18n/vi';
+import { money, pct, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
 import { forSale, hotelLevel, me, nameOf, traitOf, unmortgageCost } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
@@ -55,6 +55,11 @@ export function TileDetail({
   const H = hotelLevel(state) - 1;
   // The table shows what is really charged: during a Sốt đất, the raised rents.
   const rush = landRush(state, D)?.factor ?? 1;
+  // …and what the owner's characters add (Chủ trọ's groups, Tăng giá phòng; not on a hotel).
+  const owned = def?.kind === 'property' && !!own.owner;
+  const roomF = owned ? ownerRentFactorOf(state, tile.ref, false, D) : 1;
+  const hotelF = owned ? ownerRentFactorOf(state, tile.ref, true, D) : 1;
+  const rent = (amount: number, f = roomF) => money(Math.ceil(amount * f * rush - 1e-9));
   const self = me(room, state);
   const playing = !!self && !self.bankrupt && state.status === 'playing';
   return (
@@ -87,6 +92,13 @@ export function TileDetail({
                 </td>
               </tr>
             )}
+            {roomF > 1 && (
+              <tr>
+                <td colSpan={2} className="tile-rush">
+                  🏠 {(hotelF === roomF ? t.tile.ownerBoost : t.tile.ownerBoostRooms)(pct(roomF - 1))}
+                </td>
+              </tr>
+            )}
             {def.rent && (
               <>
                 <tr className="section">
@@ -94,21 +106,21 @@ export function TileDetail({
                 </tr>
                 <tr className={own.level === 0 ? 'current' : ''}>
                   <th>{t.tile.base}</th>
-                  <td>{money(def.rent.base * rush)}</td>
+                  <td>{rent(def.rent.base)}</td>
                 </tr>
                 <tr>
                   <th>{state.players.some((p) => p.team !== undefined && p.team !== null) ? t.tile.baseGroupTeam : t.tile.baseGroup}</th>
-                  <td>{money(def.rent.base * D.economy.monopolyBaseRentMultiplier * rush)}</td>
+                  <td>{rent(def.rent.base * D.economy.monopolyBaseRentMultiplier)}</td>
                 </tr>
                 {Array.from({ length: H }, (_, i) => i + 1).map((n) => (
                   <tr key={n} className={own.level === n ? 'current' : ''}>
                     <th>{t.tile.house(n)}</th>
-                    <td>{money(def.rent![`h${n}` as 'h1'] * rush)}</td>
+                    <td>{rent(def.rent![`h${n}` as 'h1'])}</td>
                   </tr>
                 ))}
                 <tr className={own.level === H + 1 ? 'current' : ''}>
                   <th>{t.tile.hotel}</th>
-                  <td>{money(def.rent.hotel * rush)}</td>
+                  <td>{rent(def.rent.hotel, hotelF)}</td>
                 </tr>
                 <tr>
                   <th>{t.tile.buildCost}</th>

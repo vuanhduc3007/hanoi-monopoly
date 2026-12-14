@@ -17,6 +17,7 @@ export {
   raisableCash,
   landRush,
   listedRentOf,
+  ownerRentFactorOf,
   salaryOf,
   taxOf,
   whyCantRewind,

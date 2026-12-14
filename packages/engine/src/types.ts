@@ -151,8 +151,11 @@ export type Pending =
     }
   | { type: 'postRoll'; player: PlayerId; dice: number[]; context: 'normal' | 'jail' }
   | { type: 'chooseCard'; player: PlayerId; deck: DeckName; options: string[] }
-  /** Landed on someone's property: the payer presses "Trả tiền" (or uses Ăn vạ when `discount`). */
-  | { type: 'payRent'; player: PlayerId; task: PayTask; raw: number; propertyId: string; discount: boolean }
+  /**
+   * Landed on someone's property: the payer presses "Trả tiền" (or uses Ăn vạ when `discount`,
+   * or turns the turn back with Nghịch chuyển quang âm when `rewind`, before paying).
+   */
+  | { type: 'payRent'; player: PlayerId; task: PayTask; raw: number; propertyId: string; discount: boolean; rewind?: true }
   /** A card is drawn face down; the drawer flips it (its effect applies after). */
   | { type: 'revealCard'; player: PlayerId; deck: DeckName; cardId: string }
   | { type: 'eventCancel'; player: PlayerId; drawer: PlayerId; cardId: string }

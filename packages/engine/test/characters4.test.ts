@@ -100,6 +100,52 @@ describe('C20 Đại Ái Tiên Tôn', () => {
     expect(g.p('p1').skillUsed).toBe(true);
   });
 
+  it('rewind at the rent: offered as he lands, before paying — nothing is paid and he rolls again', () => {
+    const g = G.create(['C20', null]).give('p2', ['P01', 'P02'], { level: 3 });
+    g.auto = false;
+    g.at('p1', 0);
+    startTurn(g, 'p1');
+    const [c1, c2] = [g.cash('p1'), g.cash('p2')];
+    g.roll('p1', 1, 2); // P02 with 3 houses
+    expect(g.s.pending).toMatchObject({ type: 'payRent', player: 'p1', rewind: true });
+    expect(whyCantRewind(g.s, 'p1', g.d)).toBeNull();
+    const ev = g.do({ type: 'useSkill', player: 'p1', skill: 'rewind' });
+    expect(has(ev, 'skillUsed', { skill: 'rewind' })).toBe(true);
+    expect(has(ev, 'payment', { kind: 'rent' })).toBe(false);
+    expect(g.s.pending).toBeNull();
+    expect(g.s.queue).toEqual([]);
+    expect(g.p('p1')).toMatchObject({ position: 0, cash: c1, skillUsed: true });
+    expect(g.cash('p2')).toBe(c2);
+    expect(g.s.turn.phase).toBe('roll');
+    g.roll('p1', 2, 3);
+    expect(g.p('p1').position).toBe(5);
+  });
+
+  it('rewind at the rent: offered even when he is short of cash; not once it is used up', () => {
+    const g = G.create(['C20', null]).give('p2', ['P01', 'P02'], { level: 5 });
+    g.auto = false;
+    g.at('p1', 0);
+    startTurn(g, 'p1');
+    g.setCash('p1', 10);
+    g.p('p1').turnStart = { position: 0, cash: 10 };
+    g.roll('p1', 1, 2);
+    expect(g.s.pending).toMatchObject({ type: 'payRent', rewind: true });
+    g.do({ type: 'useSkill', player: 'p1', skill: 'rewind' });
+    expect(g.p('p1')).toMatchObject({ position: 0, cash: 10, bankrupt: false });
+    // Used up: the rent goes straight to raising cash, as for anybody.
+    g.roll('p1', 1, 2);
+    expect(g.s.pending).toMatchObject({ type: 'liquidation', player: 'p1' });
+  });
+
+  it('a bot turns back at the rent when it costs a lot', () => {
+    const g = G.create(['C20', null]).give('p2', ['P01', 'P02'], { level: 4 });
+    g.auto = false;
+    g.at('p1', 0);
+    startTurn(g, 'p1');
+    g.roll('p1', 1, 2);
+    expect(botActionFor(g.s, 'p1', g.d)).toEqual({ type: 'useSkill', player: 'p1', skill: 'rewind' });
+  });
+
   it('rewind: not after buying land, not before the turn is over', () => {
     const g = G.create(['C20', null]);
     g.at('p1', 0);

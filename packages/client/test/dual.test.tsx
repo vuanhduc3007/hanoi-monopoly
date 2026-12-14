@@ -1,9 +1,10 @@
 /** Song nhân vật on screen: switched on in the lobby, two rounds of picks, two skills in play. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { createGame, publicView, type GameEvent, type GameState } from '@hanoi-monopoly/engine';
+import { applyAction, characterFor, createGame, publicView, type GameEvent, type GameState } from '@hanoi-monopoly/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
-import { charName, charNames, describeCharacter, formatEvent, t } from '../src/i18n/vi';
+import { charName, charNames, describeCharacter, formatEvent, money, pct, t } from '../src/i18n/vi';
+import { TileDetail } from '../src/components/TileDetail';
 import { D, setTableKind } from '../src/lib/gameData';
 import { nextTip, TIP_IDS } from '../src/lib/tutorial';
 import { setViewMode } from '../src/lib/viewPref';
@@ -182,5 +183,46 @@ describe('in the game', () => {
     expect(describeCharacter(id, 2).tableNote).toContain('Song nhân vật');
     setTableKind({ mode: 'classic' });
     expect(describeCharacter(id, 2).tableNote ?? '').not.toContain('Song nhân vật');
+  });
+});
+
+describe('Chủ trọ + Đại Ái Tiên Tôn', () => {
+  /** Mine: Chủ trọ and Đại Ái Tiên Tôn; theirs: Thiếu gia Vin and Ninja Lead. */
+  const game = () =>
+    createGame({ players: [{ id: 'u1', character: 'C14', second: 'C20' }, { id: 'u2', character: 'C01', second: 'C02' }], seed: 3 }).state;
+
+  it('landing on a rent: the rewind is offered right there, before paying', () => {
+    let s = game();
+    Object.assign(s.ownables.P02, { owner: 'u2', level: 3 });
+    // Their turn first, so mine starts with these houses already standing.
+    s.turn.current = 1;
+    s.turn.phase = 'end';
+    s = applyAction(s, { type: 'endTurn', player: 'u2' }).state;
+    s.riggedDice = [1, 2];
+    const r = applyAction(s, { type: 'roll', player: 'u1' });
+    expect(r.state.players[0].position).toBe(D.ownables.P02.position);
+    store.set({ room: room(2), conn: 'connected' });
+    act(() => receiveGame({ state: publicView(r.state), events: r.events, clock: null }));
+    act(() => store.set({ animUntil: 0 }));
+    render(<App />);
+    fireEvent.click(screen.getByText(t.act.rewindUse(D.characters.C20.skill.name)));
+    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'rewind' } } });
+  });
+
+  it('the tile shows the rents as raised by Chủ trọ: his groups, and Tăng giá phòng except on a hotel', () => {
+    setTableKind({ mode: 'classic', dual: true });
+    const s = game();
+    Object.assign(s.ownables.P01, { owner: 'u1' });
+    s.players[0].rentBoosts = { P01: 1 };
+    const me = characterFor(D, 'C14', 2, { mode: 'classic', dual: true });
+    const bonus = 1 + (me.passives.find((x) => x.type === 'rent_bonus_groups')!.rate as number);
+    const room1 = bonus * (1 + (me.skill.rate as number));
+    expect(D.ownables.P01.group).toBe('brown');
+    render(<TileDetail pos={D.ownables.P01.position} state={publicView(s)} room={room(2)} onClose={() => undefined} />);
+    const rent = D.ownables.P01.rent!;
+    expect(screen.getByText(money(Math.ceil(rent.base * room1 - 1e-9)))).toBeTruthy();
+    expect(screen.getByText(money(Math.ceil(rent.h1 * room1 - 1e-9)))).toBeTruthy();
+    expect(screen.getByText(money(Math.ceil(rent.hotel * bonus - 1e-9)))).toBeTruthy();
+    expect(document.querySelector('.tile-rush')!.textContent).toContain(t.tile.ownerBoostRooms(pct(room1 - 1)));
   });
 });

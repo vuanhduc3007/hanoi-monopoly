@@ -179,6 +179,12 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
                 {t.act.rentDiscountUse(money(Math.ceil(pend.raw * (1 - off) - 1e-9)))}
               </button>
             )}
+            {/* Nghịch chuyển quang âm: turn the turn back instead of paying. */}
+            {pend.rewind && (
+              <button data-coach="skill" onClick={() => act({ type: 'useSkill', skill: 'rewind' })}>
+                {t.act.rewindUse(readySkill(self, 'rewind')?.name ?? '')}
+              </button>
+            )}
             {/* Short of cash: raise it right here (sell, mortgage, trade) before choosing. */}
             {self.cash < pend.task.amount && (
               <>

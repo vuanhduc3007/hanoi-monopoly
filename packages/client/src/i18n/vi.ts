@@ -317,6 +317,8 @@ export const t = {
     transportRent: (n: number) => `Sở hữu ${n} ô`,
     utilityRent: (n: number, mult: number) => `Sở hữu ${n} ô: ${mult} × tổng xúc xắc`,
     landRush: (factor: number) => `Đang Sốt đất: tiền thuê dưới đây đã nhân ${factor}`,
+    ownerBoost: (rate: string) => `Nhân vật của chủ đất: tiền thuê dưới đây đã tăng ${rate}`,
+    ownerBoostRooms: (rate: string) => `Nhân vật của chủ đất: tiền thuê dưới đây đã tăng ${rate} (trừ khách sạn)`,
     heritage: 'Di sản — không mua bán được',
     /** Tiles nobody can own: what happens to whoever stops there. */
     go: (salary: string) => `Mỗi lần đi qua hoặc dừng ở đây, bạn nhận lương ${salary}.`,
@@ -360,6 +362,7 @@ export const t = {
     rentDue: (tile: string, owner: string, amount: string) => `Bạn dừng ở ${tile} của ${owner}: phải trả ${amount}`,
     payRent: (amount: string) => `Trả tiền (${amount})`,
     rentDiscountUse: (amount: string) => `Ăn vạ: chỉ trả ${amount}`,
+    rewindUse: (name: string) => `${name}: quay ngược, không trả`,
     flipHint: 'Bấm vào lá bài giữa bàn để lật thẻ',
     moving: 'Đang di chuyển…',
     botPlaying: (why: string) => `Bot đang chơi thay bạn${why ? ` (${why})` : ''}.`,
@@ -391,7 +394,7 @@ export const t = {
     chooseTarget: 'Chọn đối thủ',
     rewindWhy: {
       notReady: '',
-      notEnd: 'Chỉ dùng ở cuối lượt của bạn',
+      notEnd: 'Chỉ dùng ở cuối lượt của bạn, hoặc lúc phải trả tiền thuê',
       jail: 'Không dùng khi đang ở Bãi giữ xe',
       changed: 'Lượt này đã mua, xây, bán, thế chấp, rút thẻ, giao dịch hoặc dùng kỹ năng khác — không quay ngược được',
     } as Record<string, string>,
@@ -1116,7 +1119,7 @@ export function describeTrait(e: Effect): string {
         e.maxAmount !== undefined ? `, tối đa ${money(e.maxAmount)}` : ''
       })`;
     case 'rewind':
-      return 'Cuối lượt của bạn: quay ngược cả lượt — về lại ô đầu lượt, tiền trao tay trong lượt đó hoàn lại như cũ, rồi tung lại. Không dùng được nếu trong lượt đã mua, xây, bán, thế chấp, rút thẻ, giao dịch, dùng kỹ năng khác, hoặc đang ở Bãi giữ xe';
+      return 'Cuối lượt của bạn, hoặc ngay khi dừng ở ô phải trả tiền thuê (trước khi trả): quay ngược cả lượt — về lại ô đầu lượt, tiền trao tay trong lượt đó hoàn lại như cũ, rồi tung lại. Không dùng được nếu trong lượt đã mua, xây, bán, thế chấp, rút thẻ, giao dịch, dùng kỹ năng khác, hoặc đang ở Bãi giữ xe';
     case 'revive':
       return 'Xuân Thu Thiền (1 lần mỗi ván): khi bán hết vẫn không trả nổi nợ, thời gian quay ngược — món nợ biến mất, bạn về lại ô đầu lượt gần nhất với số tiền lúc đó';
     case 'collect_contribution':

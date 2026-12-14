@@ -1,8 +1,8 @@
 /**
  * Đại Ái Tiên Tôn: turning time back.
- * - Nghịch chuyển quang âm (skill `rewind`): at the end of his own turn, undo it — back to
- *   the tile he started on, the money that changed hands with him this turn goes back, and
- *   he rolls again. Not after buying, building, mortgaging, a card, a trade or the other
+ * - Nghịch chuyển quang âm (skill `rewind`): at the end of his own turn, or as he lands on
+ *   someone's tile before paying the rent, undo it — back to the tile he started on, the
+ *   money that changed hands with him this turn goes back, and he rolls again. Not after buying, building, mortgaging, a card, a trade or the other
  *   character's skill (too much changed to undo); not from jail.
  * - Xuân Thu Thiền (passive `revive`, once a game): when he cannot pay a debt even after
  *   selling everything, time turns back instead — the debt is gone and he stands where his
@@ -57,12 +57,17 @@ const REWIND_TEXT: Record<RewindBlock, string> = {
   changed: 'Too much changed this turn',
 };
 
+/** He stands on someone's tile and has not paid the rent yet: he may turn back instead of paying. */
+function atRent(c: Ctx, p: PlayerState): boolean {
+  return c.s.pending?.type === 'payRent' && c.s.pending.player === p.id;
+}
+
 /** Why the rewind is not possible now (codes the client explains), or null. */
 export function rewindBlock(c: Ctx, p: PlayerState): RewindBlock | null {
   const r = c.s.turn.rewind;
   if (!skillAvailable(c, p, 'rewind')) return 'notReady';
   if (!r || r.player !== p.id || !p.turnStart) return 'notEnd';
-  if (c.s.pending || c.s.turn.phase !== 'end') return 'notEnd';
+  if (!atRent(c, p) && (c.s.pending || c.s.turn.phase !== 'end')) return 'notEnd';
   if (p.inJail) return 'jail';
   if (r.blocked || holdings(c) !== r.holdings) return 'changed';
   return null;
@@ -73,6 +78,11 @@ export function useRewind(c: Ctx, p: PlayerState): void {
   if (why) fail(REWIND_TEXT[why]);
   const r = c.s.turn.rewind!;
   const start = p.turnStart!;
+  // Turned back at the rent: the rent is never paid and the rest of the move is dropped.
+  if (atRent(c, p)) {
+    c.s.pending = null;
+    c.s.queue = [];
+  }
   // Money he paid others comes back (as far as they still have it); money they paid him goes back.
   for (const [id, net] of Object.entries(r.flows)) {
     const q = getPlayer(c, id);

@@ -26,6 +26,7 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Song nhân vật: giải ngân rồi quay ngược thời gian là lấy lại tiền mà người kia vẫn nợ | `dual` — *a forced loan would be free money* |
 | Máy nhận lời một giao dịch không còn thực hiện được, bị từ chối, cả bàn đứng chờ hết giờ | `bot` — *turns down an offer that can no longer go through* |
 | Máy nâng giá từng 10 tỷ, một ô đắt đấu mãi không xong | `bot` — *raises dear land by a share of its price* |
+| Đại Ái Tiên Tôn: dừng ở ô phải trả tiền thuê thì chỉ có nút Trả tiền, phải trả xong mới quay ngược được (thiếu tiền thì không quay được) | `characters4` — *rewind at the rent: offered as he lands*, *offered even when he is short of cash* |
 
 ## Phòng chơi và kết nối (`packages/server/test`)
 
@@ -108,6 +109,8 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Điện thoại thật: nút Mua, Trả giá nằm dưới mép màn hình vì thanh địa chỉ chiếm chỗ | `inSight` — *a purchase whose buttons are below the edge*, *beside the board (a phone held sideways) the column scrolls* |
 | Vào ván từ phòng chờ thì bàn cờ bị mất phần trên | `inSight` — *every screen opens at its top* |
 | Số tiền từ 10.000 tỷ tràn khỏi ô ví trên điện thoại | `table` — *five digits are set smaller* |
+| Chủ trọ: bảng thông tin ô vẫn ghi tiền thuê gốc, không cộng nội tại nhóm màu và Tăng giá phòng, nên trông như không có tác dụng | `dual` — *the tile shows the rents as raised by Chủ trọ* |
+| Đại Ái Tiên Tôn: bảng Trả tiền không có nút quay ngược | `dual` — *the rewind is offered right there, before paying* |
 
 ## Chưa có test tự động
 

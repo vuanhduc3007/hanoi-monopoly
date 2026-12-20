@@ -5,7 +5,7 @@ import { t } from '../i18n/vi';
 import { colorOf, currentPlayer, nameOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { store } from '../store';
-import { ARREST_MS, planFromEvents, stepMs, type Step } from '../three/path';
+import { ARREST_MS, PULL_MS, planFromEvents, stepMs, type Step } from '../three/path';
 import { Token } from './Token';
 
 /** Tile centre and size, in px relative to the board. */
@@ -45,7 +45,7 @@ function pieceTop(a: Anchor, size: number, dy: number): number {
 }
 
 function stepDuration(s: Step, walks: number): number {
-  if (s.mode === 'pause') return s.ms ?? (s.arrest ? ARREST_MS : 500);
+  if (s.mode === 'pause') return s.ms ?? (s.arrest ? ARREST_MS : s.pull ? PULL_MS : 500);
   if (s.mode === 'hop') return HOP_MS;
   return stepMs(walks);
 }
@@ -118,6 +118,10 @@ export function Pieces2D({ state, room }: { state: PublicState; room: RoomView }
           const tile = s.tile;
           const move = Math.min(ms, s.mode === 'hop' ? HOP_MS : 220);
           timers.current.push(setTimeout(() => setShown((x) => ({ ...x, [p.id]: { tile, ms: move } })), at - now));
+        }
+        if (s.pull) {
+          const event = s.pull;
+          timers.current.push(setTimeout(() => store.set({ pulled: { event, at: Date.now() } }), at - now));
         }
         at += ms;
       }

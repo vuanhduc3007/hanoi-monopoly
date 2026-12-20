@@ -108,7 +108,8 @@ export function ownerRentFactor(
     if ((t.properties as string[]).includes(propertyId)) f *= 1 + (t.rate as number);
   }
   if (owner.inJail) for (const t of traitsOf(c, owner, 'jail_rent_bonus')) f *= 1 + (t.rate as number);
-  if (!group) f *= powerPair(c, owner, propertyId);
+  const pair = group ? null : powerPair(c, owner);
+  if (pair && (pair.properties as string[]).includes(propertyId)) f *= pair.multiplier as number;
   return f;
 }
 
@@ -116,13 +117,14 @@ export function ownerRentFactor(
  * `power_pair`: the tiles it lists pay more while the owner's side (one player in a Song nhân
  * vật game) also has the `partner`. Both characters carry it; it counts once.
  */
-function powerPair(c: Ctx, owner: PlayerState, propertyId: string): number {
+export function powerPair(c: Ctx, owner: PlayerState): Effect | null {
   const side = activePlayers(c).filter((q) => q.id === owner.id || teammates(c, q.id, owner.id));
   for (const q of side) {
-    const t = traitsOf(c, q, 'power_pair').find((x) => (x.properties as string[]).includes(propertyId));
-    if (t && side.some((x) => charactersOf(x).includes(t.partner as string))) return t.multiplier as number;
+    for (const t of traitsOf(c, q, 'power_pair')) {
+      if (side.some((x) => charactersOf(x).includes(t.partner as string))) return t;
+    }
   }
-  return 1;
+  return null;
 }
 
 /** What is between this payer and this owner: money he owes Tín dụng đen, Kỹ thuật viên's own discount. */

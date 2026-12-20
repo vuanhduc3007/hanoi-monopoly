@@ -125,6 +125,7 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Icon một số ô bé xíu hoặc mất hẳn, giá tiền ở hai cạnh bên bị cắt ("icon 1 số ô tự nhiên bị nhỏ quá, còn 1 số ô giá tiền bị cắt mất") | `regressions` — *every tile of every board keeps room for its picture, its whole name and its price*, *the styles of a tile keep to the shares its name was measured with* |
 | Màn hình hẹp: nhãn tiền ở cột phải làm khung bàn hiện thanh cuộn và cả bàn co lại, nhãn ở hàng trên bị khung che mất | `regressions` — *a money label stays on the board* |
 | Trang mới nối vào máy chủ bản cũ: hiện đủ 30 nhân vật nhưng không chọn được ai từ Cảnh sát trở đi, không nói vì sao | `connection` — *a new page on a server that is not updated yet says so*; `integration` (server) — *the version comes with the welcome* |
+| Nâng đỡ kéo quân cờ sang ô khác mà không ai hiểu chuyện gì xảy ra | `newskills` — *Nâng đỡ: the piece waits on the first tile while the board says who pulls it where and for how much* |
 
 ## Chưa có test tự động
 

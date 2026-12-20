@@ -59,6 +59,9 @@ export const HOP_MS = PLAY.hopMs;
 /** CSGT's whistle before the piece goes to jail. */
 export const ARREST_MS = PLAY.arrestMs;
 
+/** Nâng đỡ: the piece stands where it stopped while the board says who pulls it where. */
+export const PULL_MS = PLAY.pullMs;
+
 /** One step of a piece's choreography. */
 export interface Step {
   tile: number;
@@ -66,6 +69,8 @@ export interface Step {
   ms?: number;
   /** Pause with the police beacon (CSGT thổi còi) before going to jail. */
   arrest?: boolean;
+  /** Pause while MC danh hài's Nâng đỡ is announced (its `promoted` event), before going to his tile. */
+  pull?: EventLike;
 }
 
 export interface TimedStep extends Step {
@@ -75,7 +80,7 @@ export interface TimedStep extends Step {
 /** Each step with its own length, settled once: the walk does not slow down as it nears its end. */
 export function timed(steps: Step[]): TimedStep[] {
   const walk = stepMs(steps.filter((s) => s.mode === 'walk').length);
-  const ms = (s: Step) => (s.mode === 'walk' ? walk : s.mode === 'hop' ? HOP_MS : s.arrest ? ARREST_MS : 500);
+  const ms = (s: Step) => (s.mode === 'walk' ? walk : s.mode === 'hop' ? HOP_MS : s.arrest ? ARREST_MS : s.pull ? PULL_MS : 500);
   return steps.map((s) => ({ ...s, ms: s.ms ?? ms(s) }));
 }
 
@@ -120,6 +125,9 @@ export function planFromEvents(
         pos[id] = to;
         break;
       }
+      case 'promoted':
+        push(id, { tile: pos[id], mode: 'pause', pull: e });
+        break;
       case 'jailed':
         push(id, { tile: pos[id] ?? jailTile, mode: 'pause', arrest: true }, { tile: jailTile, mode: 'hop' });
         pos[id] = jailTile;

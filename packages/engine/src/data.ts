@@ -246,7 +246,7 @@ export interface RoomConfigData {
    * and the server makes computer players wait for them; `readMs` is the time they leave
    * people to read a card.
    */
-  animation: { diceMs: number; stepMs: number; walkMaxMs: number; hopMs: number; arrestMs: number; readMs: number };
+  animation: { diceMs: number; stepMs: number; walkMaxMs: number; hopMs: number; arrestMs: number; pullMs: number; readMs: number };
   /**
    * Against offer spam: open offers one side may have waiting with another, and offers
    * it may send that side in one turn (a counter-offer does not count).

@@ -153,7 +153,7 @@ describe('choreography from server events', () => {
 
 describe('computer players wait for the board', () => {
   it('the server counts at least as long as the pieces need', async () => {
-    const { ARREST_MS, DICE_MS, HOP_MS, planFromEvents } = await import('../src/three/path');
+    const { ARREST_MS, DICE_MS, HOP_MS, PULL_MS, planFromEvents } = await import('../src/three/path');
     const { playbackMs } = await import('../../server/src/pace');
     const { D } = await import('../src/lib/gameData');
     const roll = { type: 'diceRolled', player: 'a', dice: [3, 4], purpose: 'normal' };
@@ -168,13 +168,14 @@ describe('computer players wait for the board', () => {
       [move(22, 21, 39, { direct: true })],
       [move(22, 5, 0, { direct: true, portal: true })],
       [move(22, 5, 0, { rewind: true })],
+      [roll, move(0, 12, 12), { type: 'promoted', player: 'a' }, move(12, 30, 0, { direct: true, portal: true })],
     ];
     for (const events of updates) {
       const plan = planFromEvents(events, { a: 0 }, 10);
       const steps = plan.steps.a ?? [];
       const walks = steps.filter((s) => s.mode === 'walk').length;
-      const ms = { walk: stepMs(walks), hop: HOP_MS, pause: ARREST_MS };
-      const board = (plan.dice ? DICE_MS : 0) + steps.reduce((sum, s) => sum + ms[s.mode], 0);
+      const ms = { walk: stepMs(walks), hop: HOP_MS };
+      const board = (plan.dice ? DICE_MS : 0) + steps.reduce((sum, s) => sum + (s.mode === 'pause' ? (s.pull ? PULL_MS : ARREST_MS) : ms[s.mode]), 0);
       expect(board, JSON.stringify(events)).toBeGreaterThan(0);
       expect(playbackMs(events, D.config.animation), JSON.stringify(events)).toBeGreaterThanOrEqual(board - 1);
     }

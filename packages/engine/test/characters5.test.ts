@@ -7,6 +7,7 @@ import {
   createGame,
   forceBuyOffer,
   listedRentOf,
+  powerPairOf,
   raisableCash,
   salaryOf,
   tourGuestsOf,
@@ -528,6 +529,11 @@ describe('C25 Phú thợ điện, C26 Thủy Tinh: works on Điện lực and N�
     expect(listedRentOf(d.s, 'U01', d.d)).toBe(one * num(multiplier));
     const apart = teamGame(['C25', 'C26', null, null]).give('p1', ['U01']);
     expect(listedRentOf(apart.s, 'U01', apart.d)).toBe(one);
+    // The page tells the whole table once it works, and stops when the partner is out.
+    const both = { properties: ['U01', 'U02'], multiplier };
+    expect(['p1', 'p2', 'p3', 'p4'].map((id) => powerPairOf(t.s, id, t.d))).toEqual([both, null, both, null]);
+    expect([powerPairOf(d.s, 'p1', d.d), powerPairOf(d.s, 'p2', d.d)]).toEqual([both, null]);
+    expect(powerPairOf(apart.s, 'p1', apart.d)).toBeNull();
   });
 });
 
@@ -557,7 +563,7 @@ describe('C27 MC danh hài', () => {
     expect(rent).toBeLessThan(own('P22').rent!.base);
     const c1 = g.cash('p1');
     const ev = g.setCurrent('p3').at('p3', 36).roll('p3', 1, 2);
-    expect(has(ev, 'promoted', { player: 'p3', host: 'p1', from: 'P22', propertyId: 'P21' })).toBe(true);
+    expect(has(ev, 'promoted', { player: 'p3', host: 'p1', from: 'P22', propertyId: 'P21', was: own('P22').rent!.base, amount: rent })).toBe(true);
     expect(g.p('p3')).toMatchObject({ position: own('P21').position, cash: 1500 - rent });
     expect([g.cash('p1'), g.cash('p2')]).toEqual([c1 + rent, 1500]);
     expect(g.s.activeEffects).toEqual([]);

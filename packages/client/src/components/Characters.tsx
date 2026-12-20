@@ -1,4 +1,4 @@
-import { charactersOf, type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
+import { charactersOf, powerPairOf, type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
 import { Avatar } from '../art/icons';
 import { boardNote, charName, describeCharacter, t } from '../i18n/vi';
 import { D } from '../lib/gameData';
@@ -19,7 +19,7 @@ export function Characters({ state, room, onClose }: { state: PublicState; room:
       <div className="char-list">
         {state.players.flatMap((p) =>
           skillsOf(p).map((own) => (
-            <CharacterCard key={own.character} id={own.character} players={players} player={p} own={own} room={room} />
+            <CharacterCard key={own.character} id={own.character} players={players} player={p} own={own} room={room} awake={!p.bankrupt && !!powerPairOf(state, p.id, D)} />
           )),
         )}
       </div>
@@ -37,9 +37,9 @@ export function Characters({ state, room, onClose }: { state: PublicState; room:
   );
 }
 
-/** Passives, drawbacks and skill, with the numbers of this table. */
-export function CharacterFacts({ id, players }: { id: string; players: number }) {
-  const c = describeCharacter(id, players);
+/** Passives, drawbacks and skill, with the numbers of this table; `awake`: with the hidden passive in words. */
+export function CharacterFacts({ id, players, awake }: { id: string; players: number; awake?: boolean }) {
+  const c = describeCharacter(id, players, awake);
   return (
     <>
       {c.tableNote && <p className="table-note">{c.tableNote}</p>}
@@ -61,7 +61,7 @@ export function CharacterFacts({ id, players }: { id: string; players: number })
   );
 }
 
-function CharacterCard({ id, players, player, own, room }: { id: string; players: number; player?: PlayerState; own?: OwnSkill; room: RoomView }) {
+function CharacterCard({ id, players, player, own, room, awake }: { id: string; players: number; player?: PlayerState; own?: OwnSkill; room: RoomView; awake?: boolean }) {
   const name = charName(id);
   const status = own
     ? own.used
@@ -79,7 +79,7 @@ function CharacterCard({ id, players, player, own, room }: { id: string; players
           {player && <span className="muted"> · {nameOf(room, player.id)}</span>}
         </h3>
       </header>
-      <CharacterFacts id={id} players={players} />
+      <CharacterFacts id={id} players={players} awake={awake} />
       {status && <p className={own?.used ? 'muted' : 'ok'}>{status}</p>}
     </article>
   );

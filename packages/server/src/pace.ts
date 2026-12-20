@@ -17,6 +17,7 @@ export function playbackMs(events: GameEvent[], a: GameData['config']['animation
     if (e.type === 'diceRolled' && MOVEMENT_ROLLS.includes(String(e.purpose))) dice = a.diceMs;
     else if (e.type === 'moved') add(e, e.portal || e.rewind ? a.hopMs : Math.min(a.walkMaxMs, Math.abs(e.steps as number) * a.stepMs));
     else if (e.type === 'jailed') add(e, a.arrestMs + a.hopMs);
+    else if (e.type === 'promoted') add(e, a.pullMs); // the hop itself is the `moved` after it
   }
   const read = events.some((e) => TO_READ.includes(e.type)) ? a.readMs : 0;
   return Math.max(read, dice + Math.max(0, ...Object.values(pieces)));

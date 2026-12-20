@@ -7,6 +7,7 @@ import { Clock } from '../components/Side';
 import { TeamTag } from '../components/TeamTag';
 import { charName, t } from '../i18n/vi';
 import { useMedia } from '../lib/media';
+import { pairPicked } from '../lib/pair';
 import { colorOf, nameOf } from '../lib/selectors';
 import { Model3D } from '../three/Model3D';
 import { send } from '../net/connection';
@@ -172,7 +173,7 @@ function Detail({
         )}
       </header>
       <div className="character">
-        <CharacterFacts id={id} players={players} />
+        <CharacterFacts id={id} players={players} awake={pairPicked(room, id)} />
       </div>
       <footer className="pick-choose">
         {owner ? (

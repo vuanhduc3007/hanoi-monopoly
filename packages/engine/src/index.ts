@@ -26,6 +26,7 @@ export {
   forceBuyOffer,
   worksOf,
   whyCantSolar,
+  powerPairOf,
   concertTicketOf,
   tourGuestsOf,
   sideOfTile,

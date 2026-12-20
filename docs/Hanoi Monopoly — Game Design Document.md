@@ -507,7 +507,7 @@ Con số trong hai bảng là của bàn 4 người. Bàn khác có số riêng,
 **Quy tắc và làm rõ:**
 
 - **Công trình** theo luật của nhà: chỉ xây và bán trong lượt của mình, bán lại được nửa giá, ô đang có công trình thì không thế chấp, không giao dịch được. Không lấy nhà từ kho ngân hàng.
-- **Nội tại ẩn của Phú thợ điện và Thủy Tinh**: hai người cùng đội (hoặc một người chơi cả hai ở Song nhân vật) thì tiền thuê Điện lực và Nước sạch của họ nhân đôi. Trong game chỉ ghi "Nội tại ẩn: ???" để người chơi tự khám phá.
+- **Nội tại ẩn của Phú thợ điện và Thủy Tinh**: hai người cùng đội (hoặc một người chơi cả hai ở Song nhân vật) thì tiền thuê Điện lực và Nước sạch của họ nhân đôi. Bình thường trong game chỉ ghi "Nội tại ẩn: ???". Khi hai nhân vật đã về cùng một phe thì nội tại tên là **Điện nước hợp bích** hiện ra cho cả bàn: ở màn chọn, lúc bắt đầu ván, trong mục Đang hiệu lực, trên ô điện nước và ở bảng nhân vật.
 - **Ép mua lại**: trong lượt của mình, khi không còn gì đang chờ. Chủ cũ không từ chối được. Ô có công trình thì chủ cũ được trả thêm nửa giá công trình; ô đang thế chấp thì ngân hàng thu tiền chuộc trước.
 - **Tăng ca**: ở ô dừng giữa chừng chỉ được mua đất trống (hoặc đấu giá) và nhận Quỹ ở Văn Miếu. Không trả tiền thuê, không nộp thuế, không rút thẻ, không bị vào Bãi giữ xe. Sau đó tung lượt chính như thường.
 - **Nâng đỡ**: bấm trước, kỹ năng chờ sẵn. Đối thủ sắp trả tiền thuê cho người khác bị chuyển sang ô đắt nhất của mình mà vẫn rẻ hơn ô đó, rồi trả cho mình thay vì cho chủ cũ. Chỉ còn hai phe thì không có "người khác" nữa: khi đó đối thủ dừng ở một ô của mình bị chuyển lên ô đắt hơn kế tiếp của mình.

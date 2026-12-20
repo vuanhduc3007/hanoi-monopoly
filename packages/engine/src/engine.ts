@@ -46,6 +46,7 @@ import {
   salaryFor,
   startingCash,
   taxAmount,
+  powerPair,
 } from './characters';
 import {
   activePlayers,
@@ -1312,6 +1313,13 @@ export function worksOf(
 /** Lắp điện mặt trời on `propertyId`: why not, or null. */
 export function whyCantSolar(state: StateLike, propertyId: string, data?: GameData): 'unowned' | 'taken' | null {
   return solarBlock({ s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) }, propertyId);
+}
+
+/** Phú thợ điện and Thủy Tinh on this player's side (or one player with both): the tiles that pay more and how much, or null. */
+export function powerPairOf(state: StateLike, playerId: PlayerId, data?: GameData): { properties: string[]; multiplier: number } | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const rule = powerPair(c, getPlayer(c, playerId));
+  return rule && { properties: rule.properties as string[], multiplier: rule.multiplier as number };
 }
 
 /** What a ticket costs if this player opens a concert on `propertyId` now. */

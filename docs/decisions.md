@@ -987,7 +987,8 @@ Từ phác họa của chủ dự án; cột cuối ghi chỗ đã đổi hoặc
 | C29 | J79 | ai tung đôi, kể cả mình, ngân hàng trả tiền bản quyền cho mình | Mở concert trên một ô đất của mình: đến lượt kế, đối thủ đi ngang qua hay dừng lại đều mua vé bằng 25% tiền thuê ô đó | Thêm nội tại. Lời thoại giữ trung tính, không nhắc người thật |
 | C30 | Tiếp viên hàng không | giữ Nội Bài (không thế chấp) thì đối thủ dừng ở ô **sát hai bên** được đưa ra sân bay và trả tiền ở đó; tiền thuê sân bay cao hơn; mua ô này giảm 30%, ép mua lại 150% | Bay nhanh: sau khi tung, tung thêm viên thứ ba và đi thêm | Ô bên cạnh tùy bàn: 40 ô là Hồ Tây và Hanoi Event, 48 ô P28 và P18, 56 ô P14 và P15. Ô đã có nhà thì không đưa đón, để không cướp tiền thuê lớn của chủ ô |
 
-- **Nội tại ẩn**: Phú thợ điện và Thủy Tinh cùng đội (hoặc cùng một người ở Song nhân vật) thì tiền thuê ô Điện lực và Nước sạch nhân đôi. Bảng nhân vật chỉ ghi "Nội tại ẩn: ???".
+- **Nội tại ẩn**: Phú thợ điện và Thủy Tinh cùng đội (hoặc cùng một người ở Song nhân vật) thì tiền thuê ô Điện lực và Nước sạch nhân đôi. Bảng nhân vật chỉ ghi "Nội tại ẩn: ???" cho đến khi cả hai về cùng một phe; lúc đó nó hiện ra cho cả bàn với tên "Điện nước hợp bích" (theo yêu cầu của chủ dự án).
+- **Hiệu ứng Nâng đỡ**: quân cờ dừng ở ô cũ 2 giây (`config.json` → `animation.pullMs`, máy chủ cũng tính vào thời gian chờ của máy) trong lúc bàn cờ báo ai kéo ai, từ ô nào sang ô nào, trả bao nhiêu thay vì bao nhiêu, kèm mũi tên nối hai ô.
 - Công trình trên bến, điện, nước dùng chung luật với nhà: chỉ xây trong lượt mình, không giao dịch, không thế chấp khi còn công trình, bán lại được nửa giá. Không tính vào kho nhà của ngân hàng.
 - Ép mua (`forceBuy`): chỉ trong lượt của mình, khi không còn gì đang chờ. Chủ cũ nhận đủ tiền; công trình trên ô được bán trả họ nửa giá; ô đang thế chấp thì ngân hàng thu tiền chuộc trước.
 

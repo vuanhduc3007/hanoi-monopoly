@@ -61,6 +61,8 @@ interface Piece {
   ring: THREE.Mesh;
   marker: THREE.Group | null;
   beacon: THREE.Group | null;
+  /** The last Nâng đỡ announced for this piece: each one is said once. */
+  pulled?: Step['pull'];
   tile: number;
   queue: TimedStep[];
   /** When the first step of the queue starts. */
@@ -203,6 +205,8 @@ export class BoardScene {
   private canvas: HTMLCanvasElement;
   /** Called when a piece starts its arrest pause (for the 2D banner + whistle). */
   onArrest?: (playerId: string) => void;
+  /** Called when a piece starts waiting to be pulled elsewhere (Nâng đỡ: the banner and the arrow). */
+  onPull?: (event: NonNullable<Step['pull']>) => void;
   /** The GPU dropped the context (driver reset, out of memory): the canvas is blank now. */
   onContextLost?: () => void;
 
@@ -598,6 +602,7 @@ export class BoardScene {
     const t = Math.min(1, (now - p.stepStart) / s.ms);
     if (s.mode === 'pause') {
       if (s.arrest) this.arrestPose(p, now, t);
+      if (s.pull && p.pulled !== s.pull) this.onPull?.((p.pulled = s.pull));
     } else {
       if (!p.from || !p.to) {
         p.from = p.obj.position.clone();

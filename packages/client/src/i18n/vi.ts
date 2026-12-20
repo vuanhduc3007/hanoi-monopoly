@@ -950,6 +950,21 @@ export const t = {
     title: (factor: number) => `🔥 Sốt đất! Tiền thuê ×${factor}`,
     body: 'Mọi ô đất, bến xe, điện nước đều tăng',
   },
+  /** Phú thợ điện and Thủy Tinh on one side: a secret until both are there. */
+  pair: {
+    name: 'Điện nước hợp bích',
+    title: '⚡💧 Điện nước hợp bích!',
+    body: (tiles: string, times: number) => `tiền thuê ${tiles} ×${times}`,
+    who: (names: string[]) => (names.length > 1 ? `${names.join(' và ')} cùng đội` : `${names[0]} giữ cả Phú thợ điện lẫn Thủy Tinh`),
+    always: 'nội tại ẩn',
+    tile: (times: number) => `Điện nước hợp bích: tiền thuê dưới đây đã nhân ${times}`,
+  },
+  /** MC danh hài's Nâng đỡ, while the piece is being pulled. */
+  pull: {
+    title: '🎤 Nâng đỡ!',
+    body: (host: string, who: string, from: string, to: string) => `${host} kéo ${who} từ ${from} sang ${to}`,
+    rent: (host: string, amount: string, was: string) => `Trả ${host} ${amount} thay vì ${was} ở ô cũ`,
+  },
   arrest: {
     title: '🚨 CSGT thổi còi!',
     body: (name: string) => `${name} bị giữ xe — về Bãi giữ xe vi phạm`,
@@ -1120,8 +1135,8 @@ export function describeCard(id: string): string {
 }
 
 /** Vietnamese description of a character passive / drawback / skill entry. */
-export function describeTrait(e: Effect): string {
-  if (e.hidden) return 'Nội tại ẩn: ???';
+export function describeTrait(e: Effect, awake = false): string {
+  if (e.hidden && !awake) return 'Nội tại ẩn: ???';
   const start = D.board[0].name;
   switch (e.type) {
     case 'go_salary':
@@ -1284,6 +1299,8 @@ export function describeTrait(e: Effect): string {
           return `${name} (${cost}, tiền thuê ${e.bonus ? `thêm ${money(e.bonus[i])}` : `${e.multipliers[i]} × tổng xúc xắc`})`;
         })
         .join(', ')}`;
+    case 'power_pair':
+      return `${t.pair.name} (nội tại ẩn, đang bật): ${t.pair.body(list(e.properties), e.multiplier)}`;
     case 'forced_purchase':
       return `Trong lượt của mình, ép mua lại ${list(e.properties)} từ đối thủ với ${pct(e.premium)} giá gốc`;
     case 'solar_panel':
@@ -1357,8 +1374,8 @@ export function boardNote(): string | null {
 
 const DECK_NAMES: Record<string, string> = { chance: 'Cơ hội', community: 'Cộng đồng', event: 'Hanoi Event' };
 
-/** A character's text at a table of `players` (defaults to the current table). */
-export function describeCharacter(id: string, players?: number) {
+/** A character's text at a table of `players` (defaults to the current table); `awake`: the hidden passive works and is no secret any more. */
+export function describeCharacter(id: string, players?: number, awake = false) {
   const c = charOf(id, players);
   // The note is about the rules. Starting cash is tuned for nearly every table and has its own line.
   const rules = (o: { passives?: unknown; drawbacks?: unknown; skill?: unknown }) => !!(o.passives || o.drawbacks || o.skill);
@@ -1380,8 +1397,8 @@ export function describeCharacter(id: string, players?: number) {
     name: c.name,
     /** Present when this table size / mode uses its own numbers. */
     tableNote: notes.length ? `Chỉ số riêng cho ${notes.join(', ')}` : null,
-    passives: working.length ? working.map(describeTrait) : ['Không'],
-    drawbacks: c.drawbacks.length ? c.drawbacks.map(describeTrait) : ['Không'],
+    passives: working.length ? working.map((e) => describeTrait(e, awake)) : ['Không'],
+    drawbacks: c.drawbacks.length ? c.drawbacks.map((e) => describeTrait(e)) : ['Không'],
     skill: `${c.skill.name}: ${describeTrait(c.skill)} (${skillRecharge(c.skill)})`,
   };
 }

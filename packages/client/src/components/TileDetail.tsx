@@ -1,4 +1,4 @@
-import { landRush, ownerRentFactorOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, ownerRentFactorOf, powerPairOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { money, pct, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
@@ -59,6 +59,9 @@ export function TileDetail({
   // Tiếp viên's airport, Tù nhân while he is in jail…).
   const roomF = own?.owner ? ownerRentFactorOf(state, tile.ref, false, D) : 1;
   const hotelF = own?.owner ? ownerRentFactorOf(state, tile.ref, true, D) : 1;
+  // The hidden passive has a line of its own; the rest of what the owner adds is told as a percentage.
+  const pair = own?.owner ? powerPairOf(state, own.owner, D) : null;
+  const otherF = roomF / (pair?.properties.includes(tile.ref) ? pair.multiplier : 1);
   const rent = (amount: number, f = roomF) => money(Math.ceil(amount * f * rush - 1e-9));
   const self = me(room, state);
   const playing = !!self && !self.bankrupt && state.status === 'playing';
@@ -101,10 +104,17 @@ export function TileDetail({
                 </td>
               </tr>
             )}
-            {roomF > 1 && (
+            {pair?.properties.includes(tile.ref) && (
               <tr>
                 <td colSpan={2} className="tile-rush">
-                  🏠 {(hotelF === roomF ? t.tile.ownerBoost : t.tile.ownerBoostRooms)(pct(roomF - 1))}
+                  ⚡💧 {t.pair.tile(pair.multiplier)}
+                </td>
+              </tr>
+            )}
+            {otherF > 1 && (
+              <tr>
+                <td colSpan={2} className="tile-rush">
+                  🏠 {(hotelF === roomF ? t.tile.ownerBoost : t.tile.ownerBoostRooms)(pct(otherF - 1))}
                 </td>
               </tr>
             )}

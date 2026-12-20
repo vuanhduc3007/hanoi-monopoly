@@ -21,9 +21,11 @@ import { moneyReason } from '../src/components/BoardFx';
 import { momentsFrom } from '../src/components/Celebration';
 import { describeCharacter, formatEvent, money, pct, sideName, t, tileName, worksName } from '../src/i18n/vi';
 import { D, setBoard, setTableKind } from '../src/lib/gameData';
+import { pairPicked } from '../src/lib/pair';
 import { setViewMode } from '../src/lib/viewPref';
 import type { RoomView } from '../src/net/protocol';
 import { receiveGame, store } from '../src/store';
+import { planFromEvents } from '../src/three/path';
 
 const sent: unknown[] = [];
 vi.mock('../src/net/connection', () => ({
@@ -90,6 +92,10 @@ const panel = () => document.querySelector<HTMLElement>('.decision')!;
 /** The skill's button on the decision panel. */
 const skillButton = (text: string) => within(panel()).getByText((_, el) => el?.tagName === 'BUTTON' && !!el.textContent?.includes(text)) as HTMLButtonElement;
 const own = (s: GameState, owner: string, ...ids: string[]) => ids.forEach((id) => (s.ownables[id].owner = owner));
+const openTile = (id: string) => {
+  fireEvent.click(document.querySelector(`[data-pos="${D.ownables[id].position}"]`)!);
+  return screen.getByRole('dialog');
+};
 /** What I sent is a move the rules accept. */
 const accepted = (s: GameState) => applyAction(s, { ...(sent.at(-1) as object), player: 'u1' } as Action);
 
@@ -295,10 +301,6 @@ describe('Đại Ái Tiên Tôn on a tax tile', () => {
 });
 
 describe('works, forced purchases and signs on the board', () => {
-  const openTile = (id: string) => {
-    fireEvent.click(document.querySelector(`[data-pos="${D.ownables[id].position}"]`)!);
-    return screen.getByRole('dialog');
-  };
   const assets = () => {
     fireEvent.click(screen.getByText(t.board.assets));
     return screen.getByRole('dialog');
@@ -440,6 +442,82 @@ describe('told in words', () => {
       const { passives } = describeCharacter(id);
       expect(passives.filter((x) => x.includes('???'))).toHaveLength(1);
       expect(passives.join(' ')).not.toMatch(/chung đội|nhân đôi|Thủy Tinh|Phú thợ điện/);
+    }
+  });
+
+  it('the hidden passive is told to the table once both are on one side, in a team or as one player', () => {
+    const two = (chars: (string | { character: string; second: string })[], teams = false) => {
+      const players = chars.map((c, i) => ({ id: `u${i + 1}`, ...(typeof c === 'string' ? { character: c } : c), ...(teams ? { team: i % 2 } : {}) }));
+      return createGame({ players, seed: 3 });
+    };
+    for (const [made, who] of [
+      [two(['C25', 'C01', 'C26', 'C05'], true), ['Đức', 'Minh']],
+      [two([{ character: 'C25', second: 'C26' }, { character: 'C01', second: 'C05' }]), ['Đức']],
+    ] as const) {
+      made.state.ownables.U01.owner = 'u1';
+      show(made.state, made.events);
+      const banner = document.querySelector('.pair')!;
+      expect(banner.textContent).toContain(t.pair.title);
+      expect(banner.textContent).toContain(t.pair.who([...who]));
+      expect(document.querySelector('.effects')!.textContent).toContain(t.pair.name);
+      expect(openTile('U01').textContent).toContain(t.pair.tile(2));
+      cleanup();
+    }
+    expect(describeCharacter('C25', 4, true).passives.join(' ')).toContain(t.pair.name);
+    // On two sides: still a secret, and nothing at work.
+    const apart = two(['C25', 'C26', 'C01', 'C05'], true);
+    show(apart.state, apart.events);
+    expect(document.querySelector('.pair')).toBeNull();
+    expect(document.querySelector('.effects')!.textContent).not.toContain(t.pair.name);
+  });
+
+  it('on the pick screen the secret is out once both are taken on one side', () => {
+    const r = room(4);
+    const seat = (i: number, character: string, team: number | null, second?: string) => Object.assign(r.seats[i], { character, team, second });
+    seat(0, 'C25', 0);
+    expect(pairPicked(r, 'C25')).toBe(false);
+    seat(2, 'C26', 0);
+    expect(pairPicked(r, 'C25')).toBe(false); // no teams in this room
+    r.settings.teams = 2;
+    expect([pairPicked(r, 'C25'), pairPicked(r, 'C26'), pairPicked(r, 'C01')]).toEqual([true, true, false]);
+    seat(2, 'C26', 1);
+    expect(pairPicked(r, 'C25')).toBe(false);
+    r.settings.teams = 0;
+    seat(2, 'C01', null);
+    seat(0, 'C25', null, 'C26');
+    expect(pairPicked(r, 'C26')).toBe(true);
+  });
+
+  it('Nâng đỡ: the piece waits on the first tile while the board says who pulls it where and for how much', () => {
+    vi.useFakeTimers();
+    try {
+      const s = game('C27', (x) => {
+        own(x, 'u2', 'P05');
+        own(x, 'u1', 'P03');
+        me(x).position = 0;
+      });
+      const [from, to] = [D.ownables.P05.position, D.ownables.P03.position];
+      show(s);
+      const events = [
+        { type: 'moved', player: 'u3', from: 0, to: from, steps: from },
+        { type: 'promoted', player: 'u3', host: 'u1', from: 'P05', propertyId: 'P03', was: 120, amount: 58 },
+        { type: 'moved', player: 'u3', from, to, steps: 0, direct: true, portal: true },
+      ] as GameEvent[];
+      const plan = planFromEvents(events, { u3: 0 }, 10).steps.u3;
+      expect(plan.slice(from).map((x) => [x.mode, x.tile])).toEqual([['pause', from], ['hop', to]]);
+      const after = structuredClone(s);
+      after.players.find((p) => p.id === 'u3')!.position = to;
+      settle(() => receiveGame({ state: publicView(after), events, clock: null }));
+      expect(document.querySelector('.pull-banner')).toBeNull(); // still walking
+      settle(() => vi.advanceTimersByTime(2_000));
+      const banner = document.querySelector('.pull-banner')!;
+      expect(banner.textContent).toContain(t.pull.body('Đức', 'Minh', tileName('P05'), tileName('P03')));
+      expect(banner.textContent).toContain(t.pull.rent('Đức', money(58), money(120)));
+      expect(document.querySelectorAll('.pull-arrow, .pull-from, .pull-to')).toHaveLength(3);
+      settle(() => vi.advanceTimersByTime(5_000));
+      expect(document.querySelector('.pull')).toBeNull();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

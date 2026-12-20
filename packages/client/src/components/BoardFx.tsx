@@ -3,18 +3,21 @@
  * (face down → the drawer flips it), being arrested by CSGT, and money
  * changing hands (who pays, how much, why).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type GameEvent, type PublicState } from '@hanoi-monopoly/engine';
 import { labelSpot } from '../lib/board';
 import { D } from '../lib/gameData';
 import { CardBack } from '../art/icons';
 import { cardName, describeCard, money, sicboName, t, tileName, worksName } from '../i18n/vi';
+import { pairAtWork } from '../lib/pair';
 import { colorOf, nameOf } from '../lib/selectors';
 import { act } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { play } from '../sound/sound';
 import { store, useAnimSettled, useStore, type MoneyChange } from '../store';
-import { DICE_MS, movementRoll } from '../three/path';
+import { DICE_MS, HOP_MS, movementRoll, PULL_MS } from '../three/path';
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 // ---------------------------------------------------------------- cards
 
@@ -156,13 +159,113 @@ export function LandRushBanner() {
   );
 }
 
+// ---------------------------------------------------------------- nội tại ẩn
+
+const PAIR_MS = 6000;
+
+/** The game starts with Phú thợ điện and Thủy Tinh on one side: the secret is out, for everybody. */
+export function PairBanner({ room }: { room: RoomView }) {
+  const game = useStore((s) => s.game);
+  const pulled = useStore((s) => s.pulled);
+  const [at, setAt] = useState(0);
+  useEffect(() => setAt(0), [pulled]); // the same place on the board
+  useEffect(() => {
+    if (game?.events.some((e) => e.type === 'gameCreated') && pairAtWork(game.state)) setAt(Date.now());
+  }, [game]);
+  useEffect(() => {
+    if (!at) return;
+    const hide = setTimeout(() => setAt(0), PAIR_MS);
+    return () => clearTimeout(hide);
+  }, [at]);
+  const pair = at && game ? pairAtWork(game.state) : null;
+  if (!pair) return null;
+  return (
+    <div className="arrest pair" role="status" key={at}>
+      <strong>{t.pair.title}</strong>
+      <span>{t.pair.who(pair.players.map((id) => nameOf(room, id)))}</span>
+      <span>{capital(t.pair.body(pair.properties.map(tileName).join(', '), pair.multiplier))}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- nâng đỡ
+
+/** Said while the piece waits, and a moment longer once it has landed on the MC's tile. */
+const PULL_SHOW_MS = PULL_MS + HOP_MS + 900;
+
+interface Spot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** MC danh hài pulls a piece to his tile: who, from where to where and for how much, with an arrow between the tiles. */
+export function PullFx({ room }: { room: RoomView }) {
+  const pulled = useStore((s) => s.pulled);
+  const layer = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState<typeof pulled>(null);
+  const [path, setPath] = useState<{ from: Spot; to: Spot; w: number; h: number } | null>(null);
+  useEffect(() => {
+    if (!pulled || Date.now() - pulled.at > PULL_SHOW_MS) return;
+    setShown(pulled);
+    play('drum');
+    const hide = setTimeout(() => setShown(null), PULL_SHOW_MS);
+    return () => clearTimeout(hide);
+  }, [pulled]);
+  useLayoutEffect(() => {
+    const el = layer.current;
+    if (!shown || !el) return setPath(null);
+    const box = el.getBoundingClientRect();
+    const spot = (id: unknown): Spot | null => {
+      const r = el.closest('.board')?.querySelector(`.tile[data-pos="${D.ownables[String(id)]?.position}"]`)?.getBoundingClientRect();
+      return r ? { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height } : null;
+    };
+    const [from, to] = [spot(shown.event.from), spot(shown.event.propertyId)];
+    setPath(from && to ? { from, to, w: box.width, h: box.height } : null);
+  }, [shown]);
+  if (!shown) return null;
+  const { event: e, at } = shown;
+  const host = nameOf(room, e.host as string);
+  const color = colorOf(room, e.host as string);
+  const mid = (s: Spot) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 });
+  let arrow: string | null = null;
+  if (path) {
+    const [a, b] = [mid(path.from), mid(path.to)];
+    // Bent towards the middle of the board, so that it never runs along the row of tiles.
+    const c = { x: (a.x + b.x) / 4 + path.w / 4, y: (a.y + b.y) / 4 + path.h / 4 };
+    arrow = `M${a.x} ${a.y} Q${c.x} ${c.y} ${b.x} ${b.y}`;
+  }
+  return (
+    <div className="pull" key={at}>
+      <div className="pull-layer" ref={layer} aria-hidden>
+        {path && arrow && (
+          <svg width="100%" height="100%">
+            <defs>
+              <marker id="pull-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+                <path d="M0 0L10 5L0 10z" fill={color} />
+              </marker>
+            </defs>
+            <rect className="pull-from" {...{ x: path.from.x, y: path.from.y, width: path.from.w, height: path.from.h }} />
+            <rect className="pull-to" {...{ x: path.to.x, y: path.to.y, width: path.to.w, height: path.to.h }} stroke={color} />
+            <path className="pull-halo" d={arrow} />
+            <path className="pull-arrow" d={arrow} stroke={color} markerEnd="url(#pull-head)" />
+          </svg>
+        )}
+      </div>
+      <div className="arrest pull-banner" role="status" style={{ borderColor: color }}>
+        <strong>{t.pull.title}</strong>
+        <span>{t.pull.body(host, nameOf(room, e.player as string), tileName(e.from as string), tileName(e.propertyId as string))}</span>
+        {typeof e.amount === 'number' && <span>{t.pull.rent(host, money(e.amount), money(e.was as number))}</span>}
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- money
 
 /** "Vé concert": a reason as the log has it, on its own. */
-const said = (reason: string): string | undefined => {
-  const text = t.reasons[reason];
-  return text && text.charAt(0).toUpperCase() + text.slice(1);
-};
+const said = (reason: string): string | undefined => t.reasons[reason] && capital(t.reasons[reason]);
 
 /** A short "why" for a player's cash change, from this update's events (pure — tested). */
 export function moneyReason(events: GameEvent[], player: string): string {

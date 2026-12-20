@@ -1,6 +1,7 @@
 import type { PublicState } from '@hanoi-monopoly/engine';
 import { cardName, describeEffect, money, sideName, t, tileName } from '../i18n/vi';
 import { D } from '../lib/gameData';
+import { pairAtWork } from '../lib/pair';
 import { nameOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 
@@ -24,10 +25,20 @@ function untilText(room: RoomView, e: Active): string {
   return (e.turns ?? 1) > 1 ? t.board.untilTurns(who, e.turns!) : t.board.until(who);
 }
 
-/** The ⏳ cards and skills in force: in the middle of the board, on small screens under the decision. */
+/** Is there anything to list? */
+export const anyActive = (state: PublicState): boolean => state.activeEffects.length > 0 || !!pairAtWork(state);
+
+/** The ⏳ cards and skills in force, and the hidden passive once it works: in the middle of the board, on small screens under the decision. */
 export function ActiveEffects({ state, room }: { state: PublicState; room: RoomView }) {
+  const pair = pairAtWork(state);
   return (
     <>
+      {pair && (
+        <div className="effect">
+          <strong>{t.pair.name}</strong> — {t.pair.who(pair.players.map((id) => nameOf(room, id)))}:{' '}
+          {t.pair.body(pair.properties.map(tileName).join(', '), pair.multiplier)} <span className="muted">({t.pair.always})</span>
+        </div>
+      )}
       {state.activeEffects.map((e) => (
         <div key={e.uid} className="effect">
           <strong>{e.source.kind === 'card' ? cardName(e.source.cardId) : D.characters[e.source.character]?.skill.name}</strong> —{' '}

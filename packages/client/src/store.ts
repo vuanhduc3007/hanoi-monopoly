@@ -50,6 +50,8 @@ export interface AppState {
   animUntil: number;
   /** A piece is being arrested right now (CSGT banner). */
   arrest: { player: string; at: number } | null;
+  /** MC danh hài is pulling a piece to his tile right now: the `promoted` event. */
+  pulled: { event: { type: string; [key: string]: unknown }; at: number } | null;
   /** The 3D board layer is running (it drives arrests and dice). */
   board3d: boolean;
   money: MoneyChange[];
@@ -73,6 +75,7 @@ export const initialState: AppState = {
   lastCard: null,
   animUntil: 0,
   arrest: null,
+  pulled: null,
   board3d: false,
   money: [],
   spotlight: null,

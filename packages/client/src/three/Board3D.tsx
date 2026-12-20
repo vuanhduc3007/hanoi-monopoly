@@ -64,6 +64,7 @@ export function Board3D({
     }
     scene.current = s;
     s.onArrest = (player) => store.set({ arrest: { player, at: Date.now() } });
+    s.onPull = (event) => store.set({ pulled: { event, at: Date.now() } });
     let retry: ReturnType<typeof setTimeout> | undefined;
     let healthy: ReturnType<typeof setTimeout> | undefined = setTimeout(() => (tries.current = 0), 30_000);
     s.onContextLost = () => {

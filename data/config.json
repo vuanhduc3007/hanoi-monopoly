@@ -57,6 +57,7 @@
     "walkMaxMs": 1600,
     "hopMs": 650,
     "arrestMs": 1500,
+    "pullMs": 2000,
     "readMs": 2000
   },
   "tradeLimits": {

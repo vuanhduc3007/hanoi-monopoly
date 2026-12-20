@@ -59,8 +59,8 @@ export function shuttle(c: Ctx, p: PlayerState): boolean {
 
 // ---------------------------------------------------------------- nâng đỡ
 
-/** The MC's tile this payer would be moved to instead of paying `amount` on `id`, or null. */
-function promotedTo(c: Ctx, mc: PlayerState, payer: PlayerState, id: string, amount: number, diceSum?: number): string | null {
+/** The MC's tile this payer would be moved to instead of paying `amount` on `id`, and its rent, or null. */
+function promotedTo(c: Ctx, mc: PlayerState, payer: PlayerState, id: string, amount: number, diceSum?: number): { id: string; amount: number } | null {
   const others = !ownedBySide(c, id, mc.id);
   // Only one side left to play against: nobody else collects rent any more.
   if (!others && aliveSides(c) > 2) return null;
@@ -71,7 +71,7 @@ function promotedTo(c: Ctx, mc: PlayerState, payer: PlayerState, id: string, amo
     if (x <= 0 || (others ? x >= amount : x <= amount)) continue;
     if (!best || (others ? x > best.amount : x < best.amount)) best = { id: own, amount: x };
   }
-  return best?.id ?? null;
+  return best;
 }
 
 /**
@@ -82,12 +82,13 @@ export function promote(c: Ctx, payer: PlayerState, id: string, amount: number, 
   for (const e of c.s.activeEffects) {
     if (e.effect.type !== 'promote' || e.activator === payer.id || teammates(c, e.activator, payer.id)) continue;
     const mc = getPlayer(c, e.activator);
-    const to = promotedTo(c, mc, payer, id, amount, diceSum);
-    if (!to) continue;
+    const pulled = promotedTo(c, mc, payer, id, amount, diceSum);
+    if (!pulled) continue;
+    const to = pulled.id;
     endEffect(c, e.uid);
     const from = payer.position;
     payer.position = c.d.ownables[to].position;
-    emit(c, 'promoted', { player: payer.id, host: mc.id, from: id, propertyId: to, was: amount });
+    emit(c, 'promoted', { player: payer.id, host: mc.id, from: id, propertyId: to, was: amount, amount: pulled.amount });
     emit(c, 'moved', { player: payer.id, from, to: payer.position, steps: 0, direct: true, portal: true });
     pushFront(c, { t: 'rent', player: payer.id, propertyId: to, ctx: { promoted: true } });
     return true;

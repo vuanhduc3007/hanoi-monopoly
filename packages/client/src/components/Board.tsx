@@ -9,7 +9,7 @@ import type { RoomView } from '../net/protocol';
 import { useStore } from '../store';
 import { CardBack, Flag, Hotel, House, TileIcon, Works } from '../art/icons';
 import { artFor } from '../art/tileArt';
-import { ActiveEffects } from './ActiveEffects';
+import { ActiveEffects, anyActive } from './ActiveEffects';
 import { Dice } from './Dice';
 import { Pieces2D } from './Pieces2D';
 import { useViewMode } from '../lib/viewPref';
@@ -18,7 +18,7 @@ import { hasWebGL } from '../three/webgl';
 /** three.js comes with the 3D layer only: the 2D board never downloads it. */
 const Board3D = lazy(() => import('../three/Board3D').then((m) => ({ default: m.Board3D })));
 import { Celebration } from './Celebration';
-import { ArrestBanner, CardDraw, DiceResult, LandRushBanner, MoneyFloaters, SicboResult, useMoneyChanges } from './BoardFx';
+import { ArrestBanner, CardDraw, DiceResult, LandRushBanner, MoneyFloaters, PairBanner, PullFx, SicboResult, useMoneyChanges } from './BoardFx';
 
 interface Props {
   state: PublicState;
@@ -215,6 +215,8 @@ export function Board({ state, room, onTile }: Props) {
       <DiceResult room={room} />
       <SicboResult room={room} />
       <LandRushBanner />
+      <PairBanner room={room} />
+      <PullFx room={room} />
       <MoneyFloaters state={state} room={room} />
     </div>
   );
@@ -252,7 +254,7 @@ function Center({ state, room }: { state: PublicState; room: RoomView }) {
       )}
       <div className="effects">
         <div className="label">{t.board.active}</div>
-        {state.activeEffects.length === 0 && <div className="muted">{t.board.noEffects}</div>}
+        {!anyActive(state) && <div className="muted">{t.board.noEffects}</div>}
         <ActiveEffects state={state} room={room} />
       </div>
       <div className="decks muted">

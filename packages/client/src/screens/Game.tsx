@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActiveEffects } from '../components/ActiveEffects';
+import { ActiveEffects, anyActive } from '../components/ActiveEffects';
 import { Assets } from '../components/Assets';
 import { Characters } from '../components/Characters';
 import { Coach, TutorialButton } from '../components/Coach';
@@ -289,7 +289,7 @@ export function Game({ room }: { room: RoomView }) {
             setPick={setPick}
           />
         </Asking>
-        {state.activeEffects.length > 0 && (
+        {anyActive(state) && (
           <div className="effects-strip">
             <span className="label">{t.board.active}</span>
             <ActiveEffects state={state} room={room} />

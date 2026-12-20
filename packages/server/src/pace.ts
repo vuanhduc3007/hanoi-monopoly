@@ -1,6 +1,6 @@
 import type { GameData, GameEvent } from '@hanoi-monopoly/engine';
 
-const MOVEMENT_ROLLS = ['normal', 'jail', 'reroll'];
+const MOVEMENT_ROLLS = ['normal', 'jail', 'reroll', 'overtime', 'thirdDie'];
 /** Announcements in the middle of the board that people want to read. */
 const TO_READ = ['cardDrawn', 'sicbo', 'sicboRolled', 'landRush'];
 

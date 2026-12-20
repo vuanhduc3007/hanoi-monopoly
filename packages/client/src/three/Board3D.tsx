@@ -115,7 +115,7 @@ export function Board3D({
     const s = scene.current;
     if (!s) return;
     const current = currentPlayer(state).id;
-    const H = hotelLevel(state);
+    const H = hotelLevel();
     const pieces: PieceView[] = state.players
       .filter((p) => !p.bankrupt)
       .map((p) => ({

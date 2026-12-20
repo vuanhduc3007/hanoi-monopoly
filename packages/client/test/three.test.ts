@@ -1,7 +1,8 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { defaultData as D } from '@hanoi-monopoly/engine';
 import { momentsFrom } from '../src/components/Celebration';
-import { CHARACTER_MODEL_IDS, makeCharacter, makeDeed, makeHotel, makeHouse, makeYouMarker } from '../src/three/models';
+import { CHARACTER_MODEL_IDS, flatten, makeCharacter, makeDeed, makeHotel, makeHouse, makeYouMarker } from '../src/three/models';
 import { easeOutBack, slotOffset, stepMs, walkPath } from '../src/three/path';
 
 describe('token paths', () => {
@@ -47,6 +48,36 @@ describe('3D models', () => {
     expect(makeDeed('#5F7F3A').getObjectByName('flag')).toBeTruthy();
     expect(makeDeed('#5F7F3A').getObjectByName('house')).toBeUndefined();
   });
+});
+
+describe('flattened models', () => {
+  const meshes = (o: THREE.Object3D) => {
+    const out: THREE.Mesh[] = [];
+    o.traverse((c) => void ((c as THREE.Mesh).isMesh && out.push(c as THREE.Mesh)));
+    return out;
+  };
+  const hex = (r: number, g: number, b: number) => new THREE.Color(r, g, b).getHexString();
+
+  it.each([...CHARACTER_MODEL_IDS.map((id) => [id, () => makeCharacter(id, '#2E4A7D')] as const), ['house', () => makeHouse('#2E4A7D')] as const, ['hotel', () => makeHotel('#2E4A7D')] as const])(
+    '%s: the same shape and colours in a handful of meshes',
+    (_, make) => {
+      const parts = make();
+      const size = new THREE.Box3().setFromObject(parts, true);
+      const bodies = meshes(parts).filter((m) => (m.material as THREE.Material).side !== THREE.BackSide);
+      const colors = new Set(bodies.map((m) => (m.material as THREE.MeshToonMaterial).color.getHexString()));
+      const flat = flatten(parts);
+      const after = new THREE.Box3().setFromObject(flat, true);
+      expect(after.min.distanceTo(size.min)).toBeLessThan(1e-4);
+      expect(after.max.distanceTo(size.max)).toBeLessThan(1e-4);
+      expect(meshes(flat).length).toBeLessThanOrEqual(4);
+      const painted = new Set<string>();
+      for (const m of meshes(flat)) {
+        const c = m.geometry.getAttribute('color');
+        for (let i = 0; c && i < c.count; i++) painted.add(hex(c.getX(i), c.getY(i), c.getZ(i)));
+      }
+      expect(painted).toEqual(colors);
+    },
+  );
 });
 
 describe('purchase / build pop-ups', () => {

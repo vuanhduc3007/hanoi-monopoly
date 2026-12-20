@@ -1,4 +1,4 @@
-import { dataFor, defaultData, type BoardId, type BotOptions, type CharacterDef, type GameData, type Mode } from '@hanoi-monopoly/engine';
+import { dataFor, defaultData, type BoardId, type BotOptions, type CharacterDef, type GameData } from '@hanoi-monopoly/engine';
 import { runGame } from './runGame';
 import { addRecord, newTotals, type Totals } from './stats';
 
@@ -8,7 +8,6 @@ export interface BatchOptions {
   seed: number;
   /** Fixed count, or [min, max] picked per game from the seed. */
   players: number | [number, number];
-  mode: Mode;
   /** Board layout (default standard). */
   board?: BoardId;
   characters: boolean;
@@ -19,7 +18,6 @@ export interface BatchOptions {
   /** Song nhân vật: everyone plays two characters. */
   dual?: boolean;
   maxRounds: number;
-  quickRounds: number;
   bot?: Partial<BotOptions>;
   /** Experiment overrides: replace fields of characters.json entries (balancing without editing data/). */
   patch?: DataPatch;
@@ -30,7 +28,7 @@ export interface DataPatch {
   economy?: Partial<GameData['economy']>;
   /** Override fields of characters.json → rules (e.g. skillCooldownRounds). */
   rules?: Partial<GameData['characterRules']>;
-  characters?: Record<string, Partial<Pick<CharacterDef, 'passives' | 'drawbacks' | 'skill' | 'byTableSize' | 'byMode'>>>;
+  characters?: Record<string, Partial<Pick<CharacterDef, 'startingCash' | 'passives' | 'drawbacks' | 'skill' | 'byTableSize' | 'byMode'>>>;
 }
 
 export function patchedData(patch?: DataPatch, base: GameData = defaultData): GameData {
@@ -65,13 +63,11 @@ export function simulateRange(o: BatchOptions, from: number, to: number): Totals
       runGame({
         seed,
         players: playersFor(o, seed),
-        mode: o.mode,
         characters: o.characters,
         pool: o.pool,
         teams: o.teams,
         dual: o.dual,
         maxRounds: o.maxRounds,
-        quickRounds: o.quickRounds,
         bot: o.bot,
       }, d),
     );

@@ -111,7 +111,7 @@ export function receiveGame(msg: GameMsg, now = Date.now()): void {
   const teams = new Map<number, number>();
   for (const p of msg.state.players) if (p.team !== undefined && p.team !== null) teams.set(p.team, (teams.get(p.team) ?? 0) + 1);
   setTeamSize(teams.size ? Math.max(...teams.values()) : 0);
-  setTableKind({ mode: msg.state.config.mode, teams: teams.size > 0, dual: msg.state.players.some((p) => p.second) });
+  setTableKind({ teams: teams.size > 0, dual: msg.state.players.some((p) => p.second) });
   store.set((s) => {
     const lines = msg.events.map((event) => ({ id: seq++, event }));
     const card = [...msg.events].reverse().find((e) => e.type === 'cardDrawn');

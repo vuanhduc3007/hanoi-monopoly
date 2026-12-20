@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { type GameEvent, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
-import { Flag, Hotel, House } from '../art/icons';
-import { money, t, tileName } from '../i18n/vi';
+import { Flag, Hotel, House, Works } from '../art/icons';
+import { artFor } from '../art/tileArt';
+import { money, t, tileName, worksName } from '../i18n/vi';
 import { nameOf, ownerColorOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { store, useAnimSettled } from '../store';
@@ -10,10 +11,12 @@ import { Model3D } from '../three/Model3D';
 
 export interface Moment {
   key: number;
-  kind: 'buy' | 'house' | 'hotel';
+  kind: 'buy' | 'house' | 'hotel' | 'works';
   player: string;
   propertyId: string;
   price?: number;
+  /** Works: how far up they are now. */
+  level?: number;
 }
 
 /** Which board events deserve the 3D pop-up (pure — tested). */
@@ -21,10 +24,12 @@ export function momentsFrom(events: GameEvent[], startKey = 0): Moment[] {
   const out: Moment[] = [];
   let key = startKey;
   for (const e of events) {
-    if (e.type === 'purchased') {
+    if (e.type === 'purchased' || e.type === 'forceBought') {
       out.push({ key: key++, kind: 'buy', player: e.player as string, propertyId: e.propertyId as string, price: e.price as number });
     } else if (e.type === 'auctionEnded' && e.winner) {
       out.push({ key: key++, kind: 'buy', player: e.winner as string, propertyId: e.propertyId as string, price: e.price as number });
+    } else if (e.type === 'built' && e.works) {
+      out.push({ key: key++, kind: 'works', player: e.player as string, propertyId: e.propertyId as string, level: e.level as number });
     } else if (e.type === 'built') {
       out.push({ key: key++, kind: e.hotel ? 'hotel' : 'house', player: e.player as string, propertyId: e.propertyId as string });
     }
@@ -83,28 +88,36 @@ export function Celebration({ state, room }: { state: PublicState; room: RoomVie
   const text =
     current.kind === 'buy'
       ? t.celebrate.bought(who, tile, D.ownables[current.propertyId]?.kind === 'property')
-      : current.kind === 'hotel' ? t.celebrate.hotel(who, tile) : t.celebrate.house(who, tile);
+      : current.kind === 'works'
+        ? t.celebrate.works(who, worksName(current.propertyId, current.level!), tile)
+        : current.kind === 'hotel' ? t.celebrate.hotel(who, tile) : t.celebrate.house(who, tile);
   const group = D.ownables[current.propertyId]?.group;
   return (
     <div className="celebration" key={current.key} role="status" onClick={() => setCurrent(null)}>
       {group && <div className="celebration-band" style={{ background: D.groups[group].color }} />}
-      <Model3D
-        id={`${current.key}`}
-        make={(m) => (current.kind === 'buy' ? m.makeDeed(color) : current.kind === 'hotel' ? m.makeHotel(color) : m.makeHouse(color))}
-        height={current.kind === 'hotel' ? 1.3 : current.kind === 'house' ? 0.75 : 1.05}
-        size={170}
-        fallback={
-          current.kind === 'buy' ? (
-            <span className="celebration-flag">
-              <Flag color={color} />
-            </span>
-          ) : current.kind === 'hotel' ? (
-            <Hotel size={64} />
-          ) : (
-            <House size={56} />
-          )
-        }
-      />
+      {current.kind === 'works' ? (
+        <span className="celebration-works">
+          <Works kind={artFor(current.propertyId) ?? ''} level={current.level!} color={color} size={110} />
+        </span>
+      ) : (
+        <Model3D
+          id={`${current.key}`}
+          make={(m) => (current.kind === 'buy' ? m.makeDeed(color) : current.kind === 'hotel' ? m.makeHotel(color) : m.makeHouse(color))}
+          height={current.kind === 'hotel' ? 1.3 : current.kind === 'house' ? 0.75 : 1.05}
+          size={170}
+          fallback={
+            current.kind === 'buy' ? (
+              <span className="celebration-flag">
+                <Flag color={color} />
+              </span>
+            ) : current.kind === 'hotel' ? (
+              <Hotel size={64} />
+            ) : (
+              <House size={56} />
+            )
+          }
+        />
+      )}
       <div className="celebration-text" style={{ borderColor: color }}>
         {text}
         {current.price !== undefined && <span className="muted"> · {money(current.price)}</span>}

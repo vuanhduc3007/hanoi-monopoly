@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, auctionStartBid, bailoutMax, botAction, perPlayer, salaryOf, taxOf } from '../src';
-import { D, G, has, testData, withCharacter } from './helpers';
+import {
+  applyAction,
+  auctionStartBid,
+  bailoutMax,
+  botAction,
+  cashOnBoard,
+  characterFor,
+  createGame,
+  dataFor,
+  defaultData,
+  perPlayer,
+  salaryOf,
+  taxOf,
+} from '../src';
+import { D, G, has, listedCash, testData, withCharacter } from './helpers';
 
 // Character numbers come from characters.json so balancing never breaks the tests.
 const CH = D.characters;
@@ -26,6 +39,10 @@ describe('character data', () => {
       'loan_shark', 'forced_loan', 'portal',
       // C18–C20: test/characters4.test.ts
       'opponent_go_donation', 'stream_fundraiser', 'tax_share', 'tax_multiplier', 'tax_audit', 'rewind', 'revive',
+      // C12 / C16 reworked, C21–C30: test/characters5.test.ts
+      'build_fee', 'debtor_rent', 'jail_bounty', 'arrest', 'salary_growth', 'tour', 'rent_discount_kinds', 'overtime',
+      'jail_rent_bonus', 'jail_wage', 'self_jail', 'tile_works', 'forced_purchase', 'power_pair', 'solar_panel', 'flood',
+      'show_fee', 'promote', 'sail', 'doubles_royalty', 'concert', 'airport_shuttle', 'rent_bonus_properties', 'third_die',
     ]);
     for (const ch of Object.values(D.characters)) {
       for (const t of [...ch.passives, ...ch.drawbacks, ch.skill]) expect(covered).toContain(t.type);
@@ -382,10 +399,12 @@ describe('C06 Nghiện Tarot', () => {
   });
 
   it('declining Giải hạn applies the event normally (with the card-payment drawback)', () => {
-    const g = G.create([null, 'C06']);
+    // Some tables leave this drawback out, so the test gives it to him itself.
+    const d = withCharacter('C06', { drawbacks: [{ type: 'card_payment_multiplier', value: 1.2 }] });
+    const g = G.createWith(d, [null, 'C06']);
     g.draw('p1', 'EV10');
     g.do({ type: 'declineSkill', player: 'p2' });
-    expect(g.cash('p2')).toBe(1500 - Math.ceil(150 * num(CH.C06.drawbacks[0].value)));
+    expect(g.cash('p2')).toBe(1500 - 180);
   });
 
   it('Giải hạn on a ⏳ card exempts the Tarot player for its duration (EV15)', () => {
@@ -410,20 +429,45 @@ describe('C06 Nghiện Tarot', () => {
   });
 });
 
-describe('C07 SVBK', () => {
-  it('starting_cash 1400', () => {
-    expect(G.create(['C07', null]).cash('p1')).toBe(1400);
+describe('starting cash (starting_cash)', () => {
+  it('everybody starts with the figure on the sheet at every kind of table: above the usual sum a strength, below it a weakness', () => {
+    const tables = [
+      [2, 'standard', {}], [3, 'standard', {}], [4, 'standard', {}], [6, 'extended', {}], [8, 'large', {}],
+      [4, 'standard', { teams: true }], [6, 'extended', { teams: true }], [8, 'large', { teams: true }],
+    ] as const;
+    const usual = defaultData.economy.startingCash;
+    for (const id of Object.keys(defaultData.characters)) {
+      for (const [n, board, kind] of tables) {
+        const table = `${id}, ${n} players ${JSON.stringify(kind)}`;
+        const sheet = characterFor(defaultData, id, n, kind);
+        const [up, down] = [sheet.passives, sheet.drawbacks].map((list) => list.filter((t) => t.type === 'starting_cash'));
+        expect(up.length + down.length, table).toBeLessThanOrEqual(1);
+        for (const t of up) expect(num(t.value), table).toBeGreaterThan(usual);
+        for (const t of down) expect(num(t.value), table).toBeLessThan(usual);
+        const teams = 'teams' in kind;
+        const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, character: i ? null : id, ...(teams ? { team: i % 2 } : {}) }));
+        const { state } = createGame({ players, seed: 1, config: { board } });
+        const d = dataFor(board);
+        // A team shares one wallet: his own money and the others' usual sums.
+        const others = teams ? (n / 2 - 1) * cashOnBoard(d, usual) : 0;
+        expect(state.players[0].cash, table).toBe(cashOnBoard(d, listedCash(sheet)) + others);
+      }
+    }
   });
+});
+
+describe('C07 SVBK', () => {
+  const start = () => D.economy.startingCash;
 
   it('park_bonus: +100 on top of the Quỹ; 150 when the Quỹ is off', () => {
     const g = G.create(['C07', null]);
     g.s.fund = 60;
     g.setCurrent('p1').at('p1', 17).roll('p1', 1, 2);
-    expect(g.cash('p1')).toBe(1400 + 60 + 100);
+    expect(g.cash('p1')).toBe(start() + 60 + 100);
 
     const h = G.create(['C07', null], { scholarshipFund: false });
     h.setCurrent('p1').at('p1', 17).roll('p1', 1, 2);
-    expect(h.cash('p1')).toBe(1550);
+    expect(h.cash('p1')).toBe(start() + 150);
   });
 
   it('purchase_discount 20% on the pink group', () => {
@@ -432,32 +476,34 @@ describe('C07 SVBK', () => {
     expect(g.s.pending).toMatchObject({ type: 'buy', propertyId: 'P06', price: 112 });
   });
 
-  it('auto_salary_upgrade (Tốt nghiệp, no longer shipped): the Nth GO pass already pays the upgrade', () => {
-    const grad = { type: 'auto_salary_upgrade', afterGoPasses: 4, value: 260 };
-    const g = G.createWith(withCharacter('C07', { passives: [...CH.C07.passives, grad] }), ['C07', null]);
+  it('auto_salary_upgrade (Tốt nghiệp): the Nth GO pass already pays the upgrade, in tỷ as listed on every board', () => {
+    const grad = CH.C07.passives.find((t) => t.type === 'auto_salary_upgrade')!;
+    const g = G.create(['C07', null]);
     g.p('p1').goPasses = num(grad.afterGoPasses) - 2;
     g.setCurrent('p1').at('p1', 38).roll('p1', 1, 2);
-    expect(g.cash('p1')).toBe(1600);
+    expect(g.cash('p1')).toBe(start() + 200);
+    expect(salaryOf(g.s, 'p1', g.d)).toBe(num(grad.salary)); // the sheet already tells the next one
     g.s.pending = null;
     g.s.turn.phase = 'roll';
-    g.at('p1', 38).roll('p1', 1, 2);
-    expect(g.cash('p1')).toBe(1600 + num(grad.value));
-    expect(g.p('p1').skillUsed).toBe(false); // a passive now: Săn học bổng stays ready
+    const ev = g.at('p1', 38).roll('p1', 1, 2);
+    expect(g.cash('p1')).toBe(start() + 200 + num(grad.salary));
+    expect(has(ev, 'skillTriggered', { skill: 'auto_salary_upgrade', amount: grad.salary })).toBe(true);
+    expect(g.p('p1').skillUsed).toBe(false); // a passive: Săn học bổng stays ready
+    // As shipped: 350 on the 40-tile board, 400 on the bigger ones.
+    const at = (n: number) => characterFor(defaultData, 'C07', n).passives.find((t) => t.type === 'auto_salary_upgrade')!.salary;
+    expect([2, 3, 4].map(at)).toEqual([350, 350, 350]);
+    expect([5, 6, 7, 8].map(at)).toEqual([400, 400, 400, 400]);
   });
 });
 
 describe('C08 Nô lệ tư bản', () => {
-  it('starting_cash', () => {
-    expect(G.create(['C08', null]).cash('p1')).toBe(num(CH.C08.passives[0].value));
-  });
-
   it('travel (Du lịch): instead of rolling, walk to any tile; salary when passing the start; land as usual', () => {
     const g = G.create(['C08', null]);
     g.setCurrent('p1').at('p1', 30);
     const ev = g.do({ type: 'useSkill', player: 'p1', position: 6 }); // P03, past the start
     expect(has(ev, 'skillUsed', { skill: 'travel', position: 6 })).toBe(true);
     expect(g.p('p1').position).toBe(6);
-    expect(g.cash('p1')).toBe(num(CH.C08.passives[0].value) + D.economy.goSalary);
+    expect(g.cash('p1')).toBe(D.economy.startingCash + D.economy.goSalary);
     expect(g.s.pending).toMatchObject({ type: 'buy', player: 'p1', propertyId: 'P03' });
     g.do({ type: 'declineBuy', player: 'p1' });
     expect(g.p('p1')).toMatchObject({ skillUsed: true, skillCooldown: num(CH.C08.skill.cooldownRounds) });
@@ -470,11 +516,11 @@ describe('C08 Nô lệ tư bản', () => {
     expect(() => g.do({ type: 'useSkill', player: 'p1', position: 0 })).toThrow(/another tile/);
     expect(() => g.do({ type: 'useSkill', player: 'p1' })).toThrow(/another tile/);
     g.roll('p1', 1, 3);
-    expect(() => g.do({ type: 'useSkill', player: 'p1', position: 20 })).toThrow(/replaces a roll/);
+    expect(() => g.do({ type: 'useSkill', player: 'p1', position: 20 })).toThrow(/instead of rolling/);
     const j = G.create(['C08', null]);
     j.p('p1').inJail = true;
     j.setCurrent('p1').at('p1', 10);
-    expect(() => j.do({ type: 'useSkill', player: 'p1', position: 20 })).toThrow(/replaces a roll/);
+    expect(() => j.do({ type: 'useSkill', player: 'p1', position: 20 })).toThrow(/not from jail/);
   });
 
   it('travel onto an owned utility: rent uses fresh dice (no roll this turn)', () => {
@@ -492,7 +538,7 @@ describe('C08 Nô lệ tư bản', () => {
     g.p('p1').inJail = true;
     g.p('p1').position = 10;
     g.setCurrent('p1').do({ type: 'useSkill', player: 'p1' });
-    expect(g.p('p1')).toMatchObject({ inJail: false, skillUsed: true, cash: num(CH.C08.passives[0].value) });
+    expect(g.p('p1')).toMatchObject({ inJail: false, skillUsed: true, cash: D.economy.startingCash });
     g.roll('p1', 1, 2);
     expect(g.p('p1').position).toBe(13);
   });

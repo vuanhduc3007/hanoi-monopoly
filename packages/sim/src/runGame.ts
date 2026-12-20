@@ -6,18 +6,14 @@ import {
   type BotOptions,
   type GameData,
   type GameEvent,
-  type Mode,
 } from '@hanoi-monopoly/engine';
 
 export interface SimGameOptions {
   seed: number;
   players: number;
-  mode: Mode;
   characters: boolean;
-  /** Classic: stop after this many rounds and rank by net worth. */
+  /** Stop after this many rounds and rank by net worth. */
   maxRounds: number;
-  /** Quick: rounds standing in for the 60-minute clock. */
-  quickRounds: number;
   bot?: Partial<BotOptions>;
   /** Song nhân vật: everyone plays two characters. */
   dual?: boolean;
@@ -29,7 +25,7 @@ export interface SimGameOptions {
   teams?: number;
 }
 
-export type EndReason = 'lastStanding' | 'quickBankrupt' | 'roundLimit';
+export type EndReason = 'lastStanding' | 'roundLimit';
 
 export interface PlayerRecord {
   seat: number;
@@ -45,7 +41,6 @@ export interface PlayerRecord {
 export interface GameRecord {
   seed: number;
   players: number;
-  mode: Mode;
   endedBy: EndReason;
   turns: number;
   rounds: number;
@@ -96,15 +91,11 @@ export function runGame(o: SimGameOptions, d: GameData = defaultData): GameRecor
     ...(teams > 1 ? { team: i % teams } : {}),
   }));
 
-  const created = createGame(
-    { players, seed: o.seed, config: { mode: o.mode, characters: o.characters, board: d.id } },
-    d,
-  );
+  const created = createGame({ players, seed: o.seed, config: { characters: o.characters, board: d.id } }, d);
   const s = created.state;
   const rec: GameRecord = {
     seed: o.seed,
     players: o.players,
-    mode: o.mode,
     endedBy: 'lastStanding',
     turns: 0,
     rounds: 0,
@@ -129,7 +120,7 @@ export function runGame(o: SimGameOptions, d: GameData = defaultData): GameRecor
           if (e.kind === 'rent') add(rec.rent, groupKey(d, e.reason as string), e.amount as number);
           break;
         case 'purchased':
-        case 'dealt':
+        case 'forceBought':
           add(rec.invested, groupKey(d, e.propertyId as string), e.price as number);
           break;
         case 'auctionEnded':
@@ -150,8 +141,7 @@ export function runGame(o: SimGameOptions, d: GameData = defaultData): GameRecor
   };
   absorb(created.events);
 
-  const limitRounds = o.mode === 'quick' ? o.quickRounds : o.maxRounds;
-  const turnLimit = limitRounds * o.players;
+  const turnLimit = o.maxRounds * o.players;
   let hitLimit = false;
   for (let n = 0; s.status === 'playing'; n++) {
     if (n > MAX_ACTIONS) throw new Error(`Game ${o.seed} exceeded ${MAX_ACTIONS} actions`);
@@ -167,8 +157,7 @@ export function runGame(o: SimGameOptions, d: GameData = defaultData): GameRecor
 
   rec.turns = s.turn.number;
   rec.rounds = Math.ceil(s.turn.number / o.players);
-  const alive = s.players.filter((p) => !p.bankrupt).length;
-  rec.endedBy = hitLimit ? 'roundLimit' : alive > 1 ? 'quickBankrupt' : 'lastStanding';
+  rec.endedBy = hitLimit ? 'roundLimit' : 'lastStanding';
   const ranking = s.ranking ?? [];
   rec.result = s.players.map((p, seat) => ({
     seat,

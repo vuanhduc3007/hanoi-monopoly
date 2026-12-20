@@ -10,11 +10,9 @@ const HELP = `Hanoi Monopoly — mô phỏng bot vs bot
 
   --games N          số ván (mặc định 10000)
   --players N|A-B    số người mỗi ván, hoặc khoảng ngẫu nhiên (mặc định 4)
-  --mode M           classic | quick (mặc định classic)
   --board B          standard (40 ô) | extended (48 ô) | large (56 ô) (mặc định standard)
   --seed S           seed ván đầu; ván i dùng S+i (mặc định 1)
-  --max-rounds R     Truyền thống: dừng sau R vòng, xếp hạng theo tài sản (mặc định 200)
-  --quick-rounds R   Nhanh: số vòng thay cho 60 phút (mặc định 40)
+  --max-rounds R     dừng sau R vòng, xếp hạng theo tài sản (mặc định 200)
   --no-characters    tắt nhân vật (Cổ điển)
   --pool C01,C02,…   chỉ chia các nhân vật này
   --teams N          chơi theo N đội (ghế xen kẽ; số người chia hết cho N)
@@ -36,10 +34,8 @@ function parseArgs(argv: string[]): CliOptions {
     games: 10_000,
     seed: 1,
     players: 4,
-    mode: 'classic',
     characters: true,
     maxRounds: 200,
-    quickRounds: 40,
     workers: Math.max(1, availableParallelism() - 1),
     tolerance: 3,
   };
@@ -66,12 +62,6 @@ function parseArgs(argv: string[]): CliOptions {
         o.players = m ? [Number(m[1]), Number(m[2])] : Number(x);
         break;
       }
-      case '--mode': {
-        const m = v();
-        if (m !== 'classic' && m !== 'quick') throw new Error('--mode must be classic or quick');
-        o.mode = m;
-        break;
-      }
       case '--board': {
         const b = v();
         if (b !== 'standard' && b !== 'extended' && b !== 'large') throw new Error('--board must be standard, extended or large');
@@ -79,7 +69,6 @@ function parseArgs(argv: string[]): CliOptions {
         break;
       }
       case '--max-rounds': o.maxRounds = int(); break;
-      case '--quick-rounds': o.quickRounds = int(); break;
       case '--no-characters': o.characters = false; break;
       case '--teams': o.teams = int(); break;
       case '--dual': o.dual = true; break;
@@ -127,7 +116,7 @@ async function main(): Promise<void> {
   }
   const seconds = (Date.now() - started) / 1000;
   const players = typeof o.players === 'number' ? `${o.players}` : o.players.join('-');
-  const title = `Hanoi Monopoly — ${o.mode === 'quick' ? 'Nhanh' : 'Truyền thống'}, ${players} người, ${dataFor(o.board).board.length} ô, ${o.characters ? 'có' : 'không'} nhân vật${o.dual ? ' (song)' : ''}${o.teams ? `, ${o.teams} đội` : ''}, seed ${o.seed}`;
+  const title = `Hanoi Monopoly — ${players} người, ${dataFor(o.board).board.length} ô, ${o.characters ? 'có' : 'không'} nhân vật${o.dual ? ' (song)' : ''}${o.teams ? `, ${o.teams} đội` : ''}, seed ${o.seed}`;
   const sum = summarize(totals, { tolerancePP: o.tolerance }, dataFor(o.board));
   process.stdout.write(formatReport(sum, { tolerancePP: o.tolerance, seconds, title }) + '\n');
   if (o.json) {

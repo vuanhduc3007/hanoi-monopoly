@@ -3,8 +3,9 @@
  *
  * - `loan_shark` (passive): a player short of cash for a debt may borrow the shortfall
  *   (up to `maxAmount`) from the lender, owing `1 + rate` times it.
- * - `forced_loan` (skill Giải ngân): the lender pushes `amount` onto a random opponent,
- *   who owes `amount × repayRate`.
+ * - `forced_loan` (skill Giải ngân): the lender pushes `amount` onto an opponent he picks
+ *   (nobody picked: a random one), who owes `amount × repayRate`.
+ * - `debtor_rent` (passive Siết nợ): whoever owes him pays more rent on his tiles.
  *
  * What is owed is repaid automatically the next time the debtor passes the start, before
  * the tile they reach is handled. If they cannot pay it is an ordinary debt to the lender
@@ -61,13 +62,14 @@ export function borrow(c: Ctx, debtor: PlayerState): void {
   emit(c, 'loan', { player: debtor.id, lender: lender.id, amount: offer.amount, owed: offer.owed });
 }
 
-/** Giải ngân: lend `amount` to a random opponent. Returns the borrower. */
-export function forcedLoan(c: Ctx, lender: PlayerState, sk: Effect): PlayerState {
+/** Giải ngân: lend `amount` to the opponent picked (or a random one). Returns the borrower. */
+export function forcedLoan(c: Ctx, lender: PlayerState, sk: Effect, target?: PlayerId): PlayerState {
   const pool = forcedLoanTargets(c, lender);
   if (pool.length === 0) fail('No opponent to lend to');
   const amount = sk.amount as number;
   if (lender.cash < amount) fail('Not enough cash');
-  const q = pool[randomInt(c.s, pool.length)];
+  const q = target === undefined ? pool[randomInt(c.s, pool.length)] : pool.find((x) => x.id === target);
+  if (!q) fail('Choose an opponent');
   const owed = up(amount * (sk.repayRate as number));
   lender.cash -= amount;
   q.cash += amount;
@@ -78,6 +80,10 @@ export function forcedLoan(c: Ctx, lender: PlayerState, sk: Effect): PlayerState
 
 export function forcedLoanTargets(c: Ctx, lender: PlayerState): PlayerState[] {
   return opponentsOf(c, lender);
+}
+
+export function owesTo(debtor: PlayerState, lender: PlayerId): boolean {
+  return (debtor.debts ?? []).some((d) => d.to === lender && d.amount > 0);
 }
 
 /** Passing the start: what the player owes becomes payments to the lenders. */

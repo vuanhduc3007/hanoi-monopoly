@@ -17,7 +17,7 @@ import {
 import { eventPercent, ownAmount, purchasePrice, salaryFor, taxAmount, cardPayMultiplier } from '../src/characters';
 import { isImmune } from '../src/effects';
 import { quoteRent } from '../src/rent';
-import { D, G, has } from './helpers';
+import { D, G, has, withCharacter } from './helpers';
 
 const E = D.economy;
 /** p1, p2… each with the two characters given. */
@@ -28,13 +28,13 @@ function dual(pairs: [string, string][], config: Partial<GameConfig> = {}, d: Ga
 const ctx = (g: G) => ({ s: g.s, ev: [], d: g.d });
 const value = (id: string, type: string) =>
   [...D.characters[id].passives, ...D.characters[id].drawbacks].find((x) => x.type === type)!;
-const cash = (id: string) => value(id, 'starting_cash').value as number;
 
 describe('setting up', () => {
   it('each player gets two characters; both differences in starting money count', () => {
-    const g = dual([['C08', 'C09'], ['C01', 'C05']]);
+    const d = withCharacter('C08', { startingCash: 1300 }, withCharacter('C09', { startingCash: 1650 }));
+    const g = dual([['C08', 'C09'], ['C01', 'C05']], {}, d);
     expect(charactersOf(g.p('p1'))).toEqual(['C08', 'C09']);
-    expect(g.cash('p1')).toBe(E.startingCash + (cash('C08') - E.startingCash) + (cash('C09') - E.startingCash));
+    expect(g.cash('p1')).toBe(E.startingCash - 200 + 150);
     expect(g.cash('p2')).toBe(E.startingCash);
   });
 
@@ -68,11 +68,11 @@ describe('setting up', () => {
 
 describe('traits of both characters', () => {
   it('money: salaries and taxes add their differences, card payments multiply, discounts all count', () => {
-    const g = dual([['C01', 'C18'], ['C06', 'C04'], ['C14', 'C07']]);
+    const g = dual([['C01', 'C18'], ['C11', 'C04'], ['C14', 'C07']]);
     const p = (id: string) => g.p(id);
     const c = ctx(g);
     expect(salaryFor(c, p('p1'))).toBe(E.goSalary + (value('C01', 'go_salary').value - E.goSalary) + (value('C18', 'go_salary').value - E.goSalary));
-    expect(cardPayMultiplier(c, p('p2'))).toBeCloseTo(value('C06', 'card_payment_multiplier').value * value('C04', 'card_payment_multiplier').value);
+    expect(cardPayMultiplier(c, p('p2'))).toBeCloseTo(value('C11', 'card_payment_multiplier').value * value('C04', 'card_payment_multiplier').value);
     const both = dual([['C01', 'C14'], ['C12', 'C05']]);
     const over = (id: string, tax: string) => D.characters[id].drawbacks.concat(D.characters[id].passives).find((x) => x.type === 'tax_override' && x.tax === tax)!.amount;
     expect(taxAmount(ctx(both), both.p('p1'), 'TAX1')).toBe(over('C01', 'TAX1') + over('C14', 'TAX1') - E.taxes.TAX1);

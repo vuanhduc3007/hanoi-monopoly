@@ -1,11 +1,11 @@
-import { landRush, ownerRentFactorOf, salaryOf, taxOf, type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, ownerRentFactorOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { money, pct, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
-import { forSale, hotelLevel, me, nameOf, traitOf, unmortgageCost } from '../lib/selectors';
+import { forSale, hotelLevel, me, nameOf, ownedBy, skillsOf, traitOf, unmortgageCost } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { Modal } from './Modal';
-import { MortgageBuy } from './MortgageBuy';
+import { ForceBuy, MortgageBuy } from './MortgageBuy';
 import { TeamTag } from './TeamTag';
 
 /** Tiles nobody can own: what happens to whoever stops there, in this player's own numbers. */
@@ -19,7 +19,7 @@ function whatHappens(pos: number, state: PublicState, self: ReturnType<typeof me
     case 'GO':
       return t.tile.go(money(salaryOf(view, id, D)));
     case 'JAIL':
-      return t.tile.jail(money(D.economy.jailFine), D.economy.jailMaxTurns[state.config.mode]);
+      return t.tile.jail(money(D.economy.jailFine), D.economy.jailMaxTurns);
     case 'GOTOJAIL':
       return self && traitOf(self, 'ignore_go_to_jail_tile')
         ? t.tile.goToJailImmune
@@ -52,16 +52,25 @@ export function TileDetail({
   const tile = D.board[pos];
   const def = D.ownables[tile.ref];
   const own = state.ownables[tile.ref];
-  const H = hotelLevel(state) - 1;
+  const H = hotelLevel() - 1;
   // The table shows what is really charged: during a Sốt đất, the raised rents.
   const rush = landRush(state, D)?.factor ?? 1;
-  // …and what the owner's characters add (Chủ trọ's groups, Tăng giá phòng; not on a hotel).
-  const owned = def?.kind === 'property' && !!own.owner;
-  const roomF = owned ? ownerRentFactorOf(state, tile.ref, false, D) : 1;
-  const hotelF = owned ? ownerRentFactorOf(state, tile.ref, true, D) : 1;
+  // …and what the owner's characters add (Chủ trọ's groups, Tăng giá phòng but not on a hotel,
+  // Tiếp viên's airport, Tù nhân while he is in jail…).
+  const roomF = own?.owner ? ownerRentFactorOf(state, tile.ref, false, D) : 1;
+  const hotelF = own?.owner ? ownerRentFactorOf(state, tile.ref, true, D) : 1;
   const rent = (amount: number, f = roomF) => money(Math.ceil(amount * f * rush - 1e-9));
   const self = me(room, state);
   const playing = !!self && !self.bankrupt && state.status === 'playing';
+  // Works: what its owner can build there, else what I could if it were mine.
+  const builder = def && def.kind !== 'property' ? [own.owner, self?.id].find((p) => p && worksOf(state, p, tile.ref, D)) : undefined;
+  const works = builder ? worksOf(state, builder, tile.ref, D)! : null;
+  const built = (list: 'bonus' | 'multipliers') => (own?.works && works ? ((works.rule[list] as number[] | undefined)?.[own.works - 1] ?? 0) : 0);
+  /** Stations and utilities: how many the owner holds. */
+  const held = own?.owner && def && def.kind !== 'property' ? ownedBy(state, own.owner).filter((id) => D.ownables[id].kind === def.kind).length : 0;
+  const host = state.players.find((p) => p.id === own?.solar);
+  const solarRate = host && (skillsOf(host).find((x) => x.skill.type === 'solar_panel')?.skill.rate as number | undefined);
+  const concert = state.activeEffects.find((e) => e.effect.type === 'concert' && e.effect.propertyId === tile.ref);
   return (
     <Modal title={tile.name} onClose={onClose}>
       {def?.group && <div className="detail-band" style={{ background: groupColor(def.group) }}>{D.groups[def.group].name}</div>}
@@ -130,17 +139,46 @@ export function TileDetail({
             )}
             {def.kind === 'transport' &&
               D.economy.transportRent.map((r, i) => (
-                <tr key={i}>
+                <tr key={i} className={held === i + 1 ? 'current' : ''}>
                   <th>{t.tile.transportRent(i + 1)}</th>
-                  <td>{money(r * rush)}</td>
+                  <td>{rent(r + built('bonus'))}</td>
                 </tr>
               ))}
             {def.kind === 'utility' &&
               Object.entries(D.economy.utilityMultiplier).map(([n, m]) => (
-                <tr key={n}>
-                  <th colSpan={2}>{t.tile.utilityRent(Number(n), m * rush)}</th>
+                <tr key={n} className={held === Number(n) ? 'current' : ''}>
+                  <th colSpan={2}>{t.tile.utilityRent(Number(n), Math.max(m, built('multipliers')) * roomF * rush)}</th>
                 </tr>
               ))}
+            {works && (
+              <>
+                <tr className="section">
+                  <th colSpan={2}>{t.tile.works}</th>
+                </tr>
+                {(works.rule.levels as string[]).map((name, i) => (
+                  <tr key={name} className={works.level === i + 1 ? 'current' : ''}>
+                    <th>
+                      {name} <span className="muted">({t.tile.worksCost(money((works.rule.costs as number[])[i]))})</span>
+                    </th>
+                    <td>
+                      {works.rule.bonus
+                        ? t.tile.worksBonus(rent((works.rule.bonus as number[])[i]))
+                        : t.tile.worksMultiplier((works.rule.multipliers as number[])[i] * roomF * rush)}
+                    </td>
+                  </tr>
+                ))}
+              </>
+            )}
+            {host && (
+              <tr>
+                <td colSpan={2}>{t.tile.solar(nameOf(room, host.id), pct(solarRate ?? 0))}</td>
+              </tr>
+            )}
+            {concert && (
+              <tr>
+                <td colSpan={2}>🎤 {t.board.concert(tile.name, money(concert.effect.ticket as number), nameOf(room, concert.activator))}</td>
+              </tr>
+            )}
             <tr className="section">
               <th>{t.tile.mortgage}</th>
               <td>
@@ -157,6 +195,7 @@ export function TileDetail({
           </tbody>
         </table>
       )}
+      {def && playing && <ForceBuy id={tile.ref} state={state} playerId={self.id} onDone={onClose} />}
       {def && playing && <MortgageBuy id={tile.ref} state={state} playerId={self.id} onDone={onClose} />}
       {onAskBuy && (
         <div className="buttons">

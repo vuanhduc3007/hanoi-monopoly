@@ -22,7 +22,7 @@ vi.mock('../src/net/connection', async (original) => ({
 const MAX = D.config.room.dualMaxPlayers;
 const room = (n: number, patch: Partial<RoomView> = {}): RoomView => ({
   code: 'ABC234', phase: 'playing', you: 'u1', spectators: 0, picking: null,
-  settings: { mode: 'classic', board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 8, allowSpectators: true, teams: 0, draft: 'pick', dual: true },
+  settings: { board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 8, allowSpectators: true, teams: 0, draft: 'pick', dual: true },
   seats: Array.from({ length: n }, (_, i) => ({ id: `u${i + 1}`, name: `Tên ${i + 1}`, host: i === 0, ready: true, character: null, second: null, connected: true, control: 'human' as const, botReason: null, team: null })),
   ...patch,
 });
@@ -176,13 +176,14 @@ describe('in the game', () => {
   });
 
   it('numbers of its own are announced on the character', () => {
-    const id = Object.keys(D.characters).find((x) =>
-      D.characters[x].byMode?.some((m) => m.dual && m.mode !== 'quick' && m.players?.includes(2)),
-    )!;
-    setTableKind({ mode: 'classic', dual: true });
-    expect(describeCharacter(id, 2).tableNote).toContain('Song nhân vật');
-    setTableKind({ mode: 'classic' });
-    expect(describeCharacter(id, 2).tableNote ?? '').not.toContain('Song nhân vật');
+    // Rules of its own, not just its own starting cash (most have that).
+    const rules = (id: string) => D.characters[id].byMode?.find((m) => m.dual && (m.passives || m.drawbacks || m.skill));
+    const id = Object.keys(D.characters).find(rules)!;
+    const n = rules(id)!.players![0];
+    setTableKind({ dual: true });
+    expect(describeCharacter(id, n).tableNote).toContain('Song nhân vật');
+    setTableKind({});
+    expect(describeCharacter(id, n).tableNote ?? '').not.toContain('Song nhân vật');
   });
 });
 
@@ -210,11 +211,11 @@ describe('Chủ trọ + Đại Ái Tiên Tôn', () => {
   });
 
   it('the tile shows the rents as raised by Chủ trọ: his groups, and Tăng giá phòng except on a hotel', () => {
-    setTableKind({ mode: 'classic', dual: true });
+    setTableKind({ dual: true });
     const s = game();
     Object.assign(s.ownables.P01, { owner: 'u1' });
     s.players[0].rentBoosts = { P01: 1 };
-    const me = characterFor(D, 'C14', 2, { mode: 'classic', dual: true });
+    const me = characterFor(D, 'C14', 2, { dual: true });
     const bonus = 1 + (me.passives.find((x) => x.type === 'rent_bonus_groups')!.rate as number);
     const room1 = bonus * (1 + (me.skill.rate as number));
     expect(D.ownables.P01.group).toBe('brown');

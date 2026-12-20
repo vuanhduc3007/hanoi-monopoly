@@ -181,10 +181,10 @@
     },
     {
       "id": "CH22",
-      "name": "Đi xem pháo hoa Hồ Tây đêm giao thừa",
+      "name": "Xem pháo hoa từ đài quan sát Lotte",
       "effect": {
         "type": "move_to",
-        "tile": "P20"
+        "tile": "P16"
       }
     },
     {
@@ -218,6 +218,126 @@
         "type": "gain",
         "amount": 60
       }
+    },
+    {
+      "id": "CH27",
+      "name": "Viếng Lăng Bác sáng sớm",
+      "effect": {
+        "type": "move_to",
+        "tile": "P19"
+      }
+    },
+    {
+      "id": "CH28",
+      "name": "Ăn đêm ở phố cổ",
+      "effect": {
+        "type": "move_to",
+        "tile": "P21"
+      }
+    },
+    {
+      "id": "CH29",
+      "name": "Nhận việc ở tòa Keangnam",
+      "effect": {
+        "type": "move_to",
+        "tile": "P17"
+      }
+    },
+    {
+      "id": "CH30",
+      "name": "Dạo Vincom Bà Triệu tránh nóng",
+      "effect": {
+        "type": "move_to",
+        "tile": "P15"
+      }
+    },
+    {
+      "id": "CH31",
+      "name": "Ôn thi ở quán cà phê Cầu Giấy",
+      "effect": {
+        "type": "move_to",
+        "tile": "P08"
+      }
+    },
+    {
+      "id": "CH32",
+      "name": "Cốc trà đá vỉa hè, tỉnh cả người",
+      "effect": {
+        "type": "skill_ready",
+        "orGain": 50
+      }
+    },
+    {
+      "id": "CH33",
+      "name": "Trả lại ví nhặt được, được hậu tạ",
+      "effect": {
+        "type": "gain",
+        "amount": 40
+      }
+    },
+    {
+      "id": "CH34",
+      "name": "Xe thủng săm giữa cầu Chương Dương",
+      "effect": {
+        "type": "pay_bank",
+        "amount": 30
+      }
+    },
+    {
+      "id": "CH35",
+      "name": "Sao Thủy nghịch hành, thầy bói cũng xui",
+      "effect": {
+        "type": "character_pays",
+        "character": "C06",
+        "amount": 80,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "needsCharacter": "C06"
+    },
+    {
+      "id": "CH36",
+      "name": "Tờ rơi cho vay dán kín cột điện",
+      "effect": {
+        "type": "character_gain",
+        "character": "C16",
+        "amount": 100,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "needsCharacter": "C16"
+    },
+    {
+      "id": "CH37",
+      "name": "Xuân Thu Thiền kêu một tiếng",
+      "effect": {
+        "type": "character_skill_ready",
+        "character": "C20",
+        "orGain": 60,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "needsCharacter": "C20"
+    },
+    {
+      "id": "CH38",
+      "name": "Tái phạm lần nữa",
+      "effect": {
+        "type": "character_jail",
+        "character": "C24",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "needsCharacter": "C24"
     }
   ],
   "community": [
@@ -413,6 +533,92 @@
         "type": "gain",
         "amount": 20
       }
+    },
+    {
+      "id": "CD25",
+      "name": "Quỹ khuyến học trao học bổng",
+      "effect": {
+        "type": "fund_share",
+        "rate": 0.5,
+        "min": 40
+      }
+    },
+    {
+      "id": "CD26",
+      "name": "Rủ cả xóm chè chén, tỉnh táo hẳn",
+      "effect": {
+        "type": "skill_ready",
+        "orGain": 40
+      }
+    },
+    {
+      "id": "CD27",
+      "name": "Rửa xe, thay dầu đón Tết",
+      "effect": {
+        "type": "pay_bank",
+        "amount": 30
+      }
+    },
+    {
+      "id": "CD28",
+      "name": "Hàng xóm cho mâm cỗ, khỏi nấu cơm",
+      "effect": {
+        "type": "gain",
+        "amount": 30
+      }
+    },
+    {
+      "id": "CD29",
+      "name": "Đi họp lớp, cả hội góp tiền",
+      "effect": {
+        "type": "collect_from_each",
+        "total": 60,
+        "roundTo": 10
+      }
+    },
+    {
+      "id": "CD30",
+      "name": "Ninja Lead đi chợ sớm, mua được giá hời",
+      "effect": {
+        "type": "character_gain",
+        "character": "C02",
+        "amount": 80,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "needsCharacter": "C02"
+    },
+    {
+      "id": "CD31",
+      "name": "Nối nhầm dây, kỹ thuật viên đền thiết bị",
+      "effect": {
+        "type": "character_pays",
+        "character": "C23",
+        "amount": 80,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "needsCharacter": "C23"
+    },
+    {
+      "id": "CD32",
+      "name": "Kể chuyện cười nhạt, khán giả đòi lại vé",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C27",
+        "total": 80,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "needsCharacter": "C27"
     }
   ],
   "event": [
@@ -582,7 +788,7 @@
       "name": "Ngân hàng hạ lãi suất",
       "effect": {
         "type": "unmortgage_interest",
-        "value": 0.0
+        "value": 0
       },
       "kind": "duration"
     },
@@ -762,7 +968,8 @@
           "to": "fund"
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C03"
     },
     {
       "id": "EV28",
@@ -810,7 +1017,8 @@
           "amount": 50
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C04"
     },
     {
       "id": "EV32",
@@ -838,7 +1046,8 @@
           "amount": 30
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C09"
     },
     {
       "id": "EV34",
@@ -852,7 +1061,8 @@
           "amount": 20
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C11"
     },
     {
       "id": "EV35",
@@ -868,7 +1078,8 @@
           "to": "fund"
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C11"
     },
     {
       "id": "EV36",
@@ -894,7 +1105,8 @@
           "to": "fund"
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C12"
     },
     {
       "id": "EV38",
@@ -909,7 +1121,8 @@
           "amount": 30
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C04"
     },
     {
       "id": "EV39",
@@ -933,7 +1146,8 @@
           "amount": 20
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C08"
     },
     {
       "id": "EV41",
@@ -948,7 +1162,8 @@
           "amount": 30
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C16"
     },
     {
       "id": "EV42",
@@ -962,7 +1177,8 @@
           "amount": 20
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C14"
     },
     {
       "id": "EV43",
@@ -976,7 +1192,8 @@
           "amount": 20
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C13"
     },
     {
       "id": "EV44",
@@ -991,7 +1208,8 @@
           "to": "fund"
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C17"
     },
     {
       "id": "EV45",
@@ -1005,7 +1223,8 @@
           "amount": 20
         }
       },
-      "kind": "instant"
+      "kind": "instant",
+      "needsCharacter": "C15"
     },
     {
       "id": "EV46",
@@ -1028,6 +1247,659 @@
         "amount": 30
       },
       "kind": "instant"
+    },
+    {
+      "id": "EV48",
+      "name": "Đặc xá ngày Quốc khánh",
+      "effect": {
+        "type": "amnesty",
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant"
+    },
+    {
+      "id": "EV49",
+      "name": "Thanh lý đất công",
+      "effect": {
+        "type": "auction_random",
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant"
+    },
+    {
+      "id": "EV50",
+      "name": "Nắng nóng, cả phố tranh nhau nước sạch",
+      "effect": {
+        "type": "all_pay_owner",
+        "property": "U02",
+        "amount": 20
+      },
+      "kind": "instant"
+    },
+    {
+      "id": "EV51",
+      "name": "Nội Bài khánh thành nhà ga mới",
+      "effect": {
+        "type": "bank_pays_owners",
+        "properties": [
+          "T04"
+        ],
+        "amountPerProperty": 100
+      },
+      "kind": "instant"
+    },
+    {
+      "id": "EV52",
+      "name": "Tập đoàn nhà báo lãi kỷ lục",
+      "effect": {
+        "type": "character_gain",
+        "character": "C01",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C01"
+    },
+    {
+      "id": "EV53",
+      "name": "Siêu xe dính phạt nguội liên hoàn",
+      "effect": {
+        "type": "character_pays",
+        "character": "C01",
+        "amount": 150,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C01"
+    },
+    {
+      "id": "EV54",
+      "name": "Xi nhan trái rẽ phải, Ninja Lead đền cả phố",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C02",
+        "total": 120,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C02"
+    },
+    {
+      "id": "EV55",
+      "name": "Tài xế công nghệ bị bùng đơn hàng loạt",
+      "effect": {
+        "type": "character_pays",
+        "character": "C03",
+        "amount": 80,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C03"
+    },
+    {
+      "id": "EV56",
+      "name": "Cò đất chốt cọc cả dãy phố trong đêm",
+      "effect": {
+        "type": "character_gain",
+        "character": "C05",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C05"
+    },
+    {
+      "id": "EV57",
+      "name": "Khách đòi lại tiền cọc, cò đất tắt máy",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C05",
+        "total": 120,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C05"
+    },
+    {
+      "id": "EV58",
+      "name": "Trải bài đầu năm, cả xóm xếp hàng xem",
+      "effect": {
+        "type": "all_pay_character",
+        "character": "C06",
+        "amount": 15,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C06"
+    },
+    {
+      "id": "EV59",
+      "name": "Sinh viên Bách khoa vô địch Robocon",
+      "effect": {
+        "type": "character_gain",
+        "character": "C07",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C07"
+    },
+    {
+      "id": "EV60",
+      "name": "Thi lại Giải tích lần thứ năm",
+      "effect": {
+        "type": "character_pays",
+        "character": "C07",
+        "amount": 80,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C07"
+    },
+    {
+      "id": "EV61",
+      "name": "Bị cắt thưởng vì đi muộn hai phút",
+      "effect": {
+        "type": "character_pays",
+        "character": "C08",
+        "amount": 80,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C08"
+    },
+    {
+      "id": "EV62",
+      "name": "Con bạc trúng Vietlott",
+      "effect": {
+        "type": "character_gain",
+        "character": "C09",
+        "amount": 150,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C09"
+    },
+    {
+      "id": "EV63",
+      "name": "Thép với xi măng tăng giá, thầu xây bù lỗ",
+      "effect": {
+        "type": "character_pays",
+        "character": "C10",
+        "amount": 100,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C10"
+    },
+    {
+      "id": "EV64",
+      "name": "Loa phường bị phản ánh, tổ trưởng khao cả ngõ",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C12",
+        "total": 100,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C12"
+    },
+    {
+      "id": "EV65",
+      "name": "Quên xem giỏ hàng, đơn về chật nhà",
+      "effect": {
+        "type": "character_pays",
+        "character": "C13",
+        "amount": 100,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C13"
+    },
+    {
+      "id": "EV66",
+      "name": "Kiểm tra phòng cháy nhà trọ",
+      "effect": {
+        "type": "character_pays",
+        "character": "C14",
+        "amount": 120,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C14"
+    },
+    {
+      "id": "EV67",
+      "name": "Xem nhầm hướng nhà, thầy đền gia chủ",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C15",
+        "total": 100,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C15"
+    },
+    {
+      "id": "EV68",
+      "name": "Cổng không gian mở nhầm phòng mổ",
+      "effect": {
+        "type": "character_pays",
+        "character": "C17",
+        "amount": 100,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C17"
+    },
+    {
+      "id": "EV69",
+      "name": "Buổi live phá kỷ lục người xem",
+      "effect": {
+        "type": "all_pay_character",
+        "character": "C18",
+        "amount": 15,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C18"
+    },
+    {
+      "id": "EV70",
+      "name": "Đang live thì rớt mạng",
+      "effect": {
+        "type": "character_pays",
+        "character": "C18",
+        "amount": 80,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C18"
+    },
+    {
+      "id": "EV71",
+      "name": "Thu thuế vượt chỉ tiêu, được thưởng",
+      "effect": {
+        "type": "character_gain",
+        "character": "C19",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C19"
+    },
+    {
+      "id": "EV72",
+      "name": "Kê khai nhầm mã số thuế",
+      "effect": {
+        "type": "character_pays",
+        "character": "C19",
+        "amount": 80,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C19"
+    },
+    {
+      "id": "EV73",
+      "name": "Thiên kiếp giáng xuống phố cổ",
+      "effect": {
+        "type": "character_pays",
+        "character": "C20",
+        "amount": 100,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C20"
+    },
+    {
+      "id": "EV74",
+      "name": "Phá án lớn, cảnh sát được thưởng nóng",
+      "effect": {
+        "type": "character_gain",
+        "character": "C21",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C21"
+    },
+    {
+      "id": "EV75",
+      "name": "Đuổi quái xế, mô tô đặc chủng hỏng",
+      "effect": {
+        "type": "character_pays",
+        "character": "C21",
+        "amount": 80,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C21"
+    },
+    {
+      "id": "EV76",
+      "name": "Đoàn khách quốc tế bo đậm",
+      "effect": {
+        "type": "character_gain",
+        "character": "C22",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C22"
+    },
+    {
+      "id": "EV77",
+      "name": "Lạc đoàn ở phố cổ, hướng dẫn viên đền tour",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C22",
+        "total": 100,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C22"
+    },
+    {
+      "id": "EV78",
+      "name": "Mạng cả ngõ sập, gọi kỹ thuật viên",
+      "effect": {
+        "type": "all_pay_character",
+        "character": "C23",
+        "amount": 15,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C23"
+    },
+    {
+      "id": "EV79",
+      "name": "Thư nhà gửi vào trại",
+      "effect": {
+        "type": "character_gain",
+        "character": "C24",
+        "amount": 100,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C24"
+    },
+    {
+      "id": "EV80",
+      "name": "Nóng 40 độ, thợ điện chạy không kịp",
+      "effect": {
+        "type": "all_pay_character",
+        "character": "C25",
+        "amount": 15,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C25"
+    },
+    {
+      "id": "EV81",
+      "name": "Chập điện đầu ngõ, thợ điện đền dây",
+      "effect": {
+        "type": "character_pays",
+        "character": "C25",
+        "amount": 100,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C25"
+    },
+    {
+      "id": "EV82",
+      "name": "Mưa trắng trời, Thủy Tinh nổi giận",
+      "effect": {
+        "type": "character_skill_ready",
+        "character": "C26",
+        "orGain": 80,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C26"
+    },
+    {
+      "id": "EV83",
+      "name": "Sơn Tinh đến trước, Thủy Tinh mất lễ vật",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C26",
+        "total": 120,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C26"
+    },
+    {
+      "id": "EV84",
+      "name": "Gala cười cháy vé",
+      "effect": {
+        "type": "all_pay_character",
+        "character": "C27",
+        "amount": 15,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C27"
+    },
+    {
+      "id": "EV85",
+      "name": "Tàu du lịch sông Hồng kín khách",
+      "effect": {
+        "type": "character_gain",
+        "character": "C28",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C28"
+    },
+    {
+      "id": "EV86",
+      "name": "Bão lớn, tàu phải neo bến",
+      "effect": {
+        "type": "character_pays",
+        "character": "C28",
+        "amount": 100,
+        "to": "bank",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C28"
+    },
+    {
+      "id": "EV87",
+      "name": "Vé concert bán hết trong năm phút",
+      "effect": {
+        "type": "character_gain",
+        "character": "C29",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C29"
+    },
+    {
+      "id": "EV88",
+      "name": "Dời lịch diễn phút chót, hoàn tiền vé",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C29",
+        "total": 120,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C29"
+    },
+    {
+      "id": "EV89",
+      "name": "Đường bay mới kín chỗ",
+      "effect": {
+        "type": "character_gain",
+        "character": "C30",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C30"
+    },
+    {
+      "id": "EV90",
+      "name": "Chuyến bay hoãn, tiếp viên xin lỗi cả khoang",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C30",
+        "total": 100,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C30"
     }
   ]
 }

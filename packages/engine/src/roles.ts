@@ -18,10 +18,9 @@ export function charactersOf(p: Pick<PlayerState, 'character' | 'second'>): stri
   return [p.character, p.second?.character].filter((x): x is string => !!x);
 }
 
-/** Mode, team-ness and Song nhân vật: characters can have their own numbers for them. */
+/** Team games and Song nhân vật: characters can have their own numbers for them. */
 export function tableKind(c: Ctx): TableKind {
   return {
-    mode: c.s.config.mode,
     teams: c.s.players.some((p) => p.team !== undefined),
     dual: c.s.players.some((p) => p.second),
   };

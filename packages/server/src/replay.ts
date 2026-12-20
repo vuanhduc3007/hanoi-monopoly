@@ -9,6 +9,7 @@ export function replay(log: GameLog, data?: GameData): GameState {
       players: log.players.map((p) => ({ ...p, name: p.name ?? undefined })),
       seed: log.seed,
       config: log.config,
+      recentCards: log.recentCards,
     },
     d,
   ).state;

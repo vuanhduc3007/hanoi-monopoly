@@ -8,9 +8,9 @@ Game Cờ Tỷ Phú phiên bản Hà Nội, chơi online nhiều người trên 
 - `data/*.json` — toàn bộ số liệu game. **Không hard-code số liệu trong logic**; luôn đọc từ JSON.
   - `board.json`: 40 ô, 8 nhóm màu, 22 BĐS, 4 giao thông, 2 tiện ích
   - `economy.json`: tiền khởi đầu, lương, thuế, phạt, thế chấp, đấu giá
-  - `cards.json`: 17 Cơ hội, 16 Cộng đồng, 32 Hanoi Event (mỗi thẻ có `effect.type`)
-  - `characters.json`: 8 nhân vật (passives, drawbacks, skill)
-  - `config.json`: cấu hình phòng, đồng hồ, chế độ Nhanh, Quỹ khuyến học
+  - `cards.json`: 38 Cơ hội, 32 Cộng đồng, 90 Hanoi Event (mỗi thẻ có `effect.type`; thẻ của nhân vật có `needsCharacter`)
+  - `characters.json`: 30 nhân vật (startingCash, passives, drawbacks, skill; số riêng theo cỡ bàn và cách chơi ở `byTableSize`, `byMode`)
+  - `config.json`: cấu hình phòng, đồng hồ, Quỹ khuyến học
 - Nếu GDD và JSON lệch nhau: JSON quyết định con số, GDD quyết định ý đồ. Gặp chỗ mơ hồ thì hỏi tôi, đừng tự đoán.
 
 ## Công nghệ
@@ -46,4 +46,4 @@ Làm xong mỗi bước thì dừng, tóm tắt, và chờ tôi duyệt trước
 ## Quy ước
 
 - Code, tên biến, commit: tiếng Anh. Text hiển thị cho người chơi: tiếng Việt, gom vào `packages/client/src/i18n/vi.ts`.
-- ID cố định theo GDD: P01–P22, T01–T04, U01–U02, CH01–CH17, CD01–CD16, EV01–EV32, C01–C08.
+- ID cố định theo GDD: P01–P22, T01–T04, U01–U02, CH01–CH38, CD01–CD32, EV01–EV90, C01–C30.

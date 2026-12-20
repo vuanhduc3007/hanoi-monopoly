@@ -1,4 +1,5 @@
-import { emit, groupProperties, type Ctx } from './ctx';
+import { emit, groupProperties, ownedBySide, type Ctx } from './ctx';
+import type { GameData } from './data';
 import { charactersOf, traitsOf } from './roles';
 import type { ActiveEffect, Effect, PlayerId, PlayerState } from './types';
 
@@ -39,11 +40,23 @@ export function rentBlocked(c: Ctx, ownerId: PlayerId): boolean {
   return c.s.activeEffects.some((e) => e.effect.type === 'block_rent' && e.effect.target === ownerId);
 }
 
-/** Rent multipliers (cards ⏳ and Tung tin quy hoạch) for a property, in draw order. */
+/** Side of the board (0–3, each from its corner on) a board index lies on. */
+export function boardSide(d: GameData, position: number): number {
+  return Math.floor(position / (d.board.length / 4));
+}
+
+/** Rent multipliers (cards ⏳, Tung tin quy hoạch, Dâng nước) for a property, in draw order. */
 export function rentMultipliers(c: Ctx, propertyId: string, payer: PlayerState, ownerId: PlayerId): number[] {
   const def = c.d.ownables[propertyId];
   const out: number[] = [];
   for (const e of c.s.activeEffects) {
+    // Dâng nước: a whole side under water; only the houses of Thủy Tinh's own side float.
+    if (e.effect.type === 'flood') {
+      const bonus = (e.effect.ownBonus as number | undefined) ?? 0;
+      const change = ownedBySide(c, propertyId, e.activator) ? bonus : -(e.effect.rate as number);
+      if (change && boardSide(c.d, def.position) === e.effect.side) out.push(1 + change);
+      continue;
+    }
     if (e.effect.type !== 'rent_multiplier') continue;
     if (e.exempt.includes(payer.id) || e.exempt.includes(ownerId)) continue;
     const props: string[] = e.effect.properties ?? [];
@@ -69,11 +82,32 @@ export function addActiveEffect(c: Ctx, e: Omit<ActiveEffect, 'uid'>): void {
   });
 }
 
-export function expireEffectsOf(c: Ctx, playerId: PlayerId): void {
+/** Ends every effect `over` picks. */
+function endEffects(c: Ctx, over: (e: ActiveEffect) => boolean): void {
   const keep: ActiveEffect[] = [];
   for (const e of c.s.activeEffects) {
-    if (e.activator === playerId) emit(c, 'effectExpired', { uid: e.uid, source: e.source });
+    if (over(e)) emit(c, 'effectExpired', { uid: e.uid, source: e.source });
     else keep.push(e);
   }
   c.s.activeEffects = keep;
+}
+
+/** The player's turn starts: their effects end, or have a turn less to go. One that waits to be used stays. */
+export function expireEffectsOf(c: Ctx, playerId: PlayerId): void {
+  endEffects(c, (e) => {
+    if (e.activator !== playerId || e.untilUsed) return false;
+    const left = (e.turns ?? 1) - 1;
+    if (left > 0) e.turns = left;
+    return left <= 0;
+  });
+}
+
+/** The player is out of the game: nothing of theirs goes on, their solar panels come down. */
+export function dropEffectsOf(c: Ctx, playerId: PlayerId): void {
+  endEffects(c, (e) => e.activator === playerId);
+  for (const own of Object.values(c.s.ownables)) if (own.solar === playerId) delete own.solar;
+}
+
+export function endEffect(c: Ctx, uid: number): void {
+  endEffects(c, (e) => e.uid === uid);
 }

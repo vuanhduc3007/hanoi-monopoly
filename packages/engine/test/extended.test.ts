@@ -74,7 +74,7 @@ describe('48-tile extended board', () => {
   it('bots finish 6-player games on the extended board', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const chars = Object.keys(X.characters);
-      const s = createGame({ players: chars.slice(0, 6).map((c, i) => ({ id: `p${i}`, character: c })), seed, config: { board: 'extended', mode: 'quick' } }).state;
+      const s = createGame({ players: chars.slice(0, 6).map((c, i) => ({ id: `p${i}`, character: c })), seed, config: { board: 'extended' } }).state;
       for (let k = 0; k < 40000 && s.status === 'playing'; k++) applyActionInPlace(s, botAction(s)!);
       for (const p of s.players) expect(p.position).toBeLessThan(48);
     }

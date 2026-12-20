@@ -11,7 +11,7 @@ const three = () => G.create([null, null, null]);
 describe('setup', () => {
   it('starting cash, positions, decks and determinism', () => {
     const a = G.create(['C07', 'C08', null]);
-    expect(a.s.players.map((p) => p.cash)).toEqual([1400, D.characters.C08.passives[0].value, 1500]);
+    expect(a.s.players.map((p) => p.cash)).toEqual([1500, 1500, 1500]);
     expect(a.s.players.every((p) => p.position === 0)).toBe(true);
     const b = G.create(['C07', 'C08', null]);
     expect(b.s.decks).toEqual(a.s.decks);
@@ -74,8 +74,8 @@ describe('movement, salary, doubles', () => {
 });
 
 describe('Bãi giữ xe', () => {
-  const jailed = (mode: 'classic' | 'quick' = 'classic') => {
-    const g = G.create([null, null], { mode });
+  const jailed = () => {
+    const g = G.create([null, null]);
     g.p('p1').inJail = true;
     g.p('p1').position = 10;
     return g;
@@ -99,13 +99,6 @@ describe('Bãi giữ xe', () => {
     g.roll('p1', 1, 2);
     expect(g.p('p1')).toMatchObject({ inJail: false, position: 13, cash: 1450 });
     expect(g.s.fund).toBe(50);
-  });
-
-  it('quick mode: at most 2 turns', () => {
-    const g = jailed('quick');
-    g.p('p1').jailTurns = 1;
-    g.roll('p1', 1, 2);
-    expect(g.p('p1').inJail).toBe(false);
   });
 
   it('pay the fine, then roll normally (doubles continue)', () => {
@@ -400,7 +393,7 @@ describe('bankruptcy', () => {
     expect(g.owner('P01')).toBe('p3');
   });
 
-  it('classic: last player standing wins', () => {
+  it('the last player standing wins', () => {
     const g = two().give('p2', ['P22'], { level: 5 }).setCash('p1', 0);
     g.setCurrent('p1').at('p1', 36).roll('p1', 1, 2);
     g.do({ type: 'declareBankruptcy', player: 'p1' });
@@ -409,44 +402,17 @@ describe('bankruptcy', () => {
   });
 });
 
-describe('quick mode', () => {
-  it('deals 2 properties per player at list price, Quỹ off by default', () => {
-    const g = G.create([null, null, null], { mode: 'quick' });
-    expect(g.s.config.scholarshipFund).toBe(false);
-    for (const p of g.s.players) {
-      const owned = Object.keys(g.s.ownables).filter((id) => g.s.ownables[id].owner === p.id);
-      expect(owned).toHaveLength(2);
-      const paid = owned.reduce((a, id) => a + D.ownables[id].price, 0);
-      expect(p.cash).toBe(1500 - paid);
-    }
-  });
-
-  it('a character is never dealt a forbidden tile', () => {
-    const d = withCharacter('C06', { drawbacks: [{ type: 'forbidden_properties', properties: ['P08', 'P14', 'P20'] }] });
-    for (let seed = 1; seed < 30; seed++) {
-      const g = G.createWith(d, ['C06', null, null, null, null, null], { mode: 'quick' }, seed);
-      for (const id of ['P08', 'P14', 'P20']) expect(g.owner(id)).not.toBe('p1');
-    }
-  });
-
-  it('hotel after 3 houses', () => {
-    const g = G.create([null, null], { mode: 'quick' });
-    for (const id of Object.keys(g.s.ownables)) g.s.ownables[id].owner = null;
-    g.give('p1', ['P01', 'P02'], { level: 3 });
-    g.do({ type: 'build', player: 'p1', propertyId: 'P01' });
-    expect(has(g.events, 'built', { hotel: true, level: 4 })).toBe(true);
-  });
-
-  it('ends at the 2nd bankruptcy and ranks by net worth', () => {
-    const g = G.create([null, null, null, null], { mode: 'quick' });
-    for (const id of Object.keys(g.s.ownables)) g.s.ownables[id] = { owner: null, mortgaged: false, level: 0 };
+describe('endGame (the simulator’s round limit)', () => {
+  it('ranks whoever is left by net worth, then the others by how long they lasted', () => {
+    const g = G.create([null, null, null, null]);
     g.give('p3', ['P21', 'P22'], { level: 4 }).give('p4', ['P01'], { mortgaged: true });
     g.setCash('p1', 0).setCash('p2', 0).setCash('p3', 100).setCash('p4', 100);
     g.setCurrent('p1').at('p1', 1).roll('p1', 1, 2);
     g.do({ type: 'declareBankruptcy', player: 'p1' });
-    expect(g.s.status).toBe('playing');
     g.setCurrent('p2').at('p2', 1).roll('p2', 1, 2);
     g.do({ type: 'declareBankruptcy', player: 'p2' });
+    expect(g.s.status).toBe('playing');
+    g.do({ type: 'endGame' });
     expect(g.s.status).toBe('over');
     // p3: 100 + both prices + 4 houses each at build cost ; p4: 100 + half of P01
     const p21 = D.ownables.P21;
@@ -458,13 +424,6 @@ describe('quick mode', () => {
       { player: 'p1', score: 0 },
     ]);
     expect(g.s.winner).toBe('p3');
-  });
-
-  it('endGame (time limit) finishes with a ranking', () => {
-    const g = G.create([null, null], { mode: 'quick' });
-    g.do({ type: 'endGame' });
-    expect(g.s.status).toBe('over');
-    expect(g.s.ranking).toHaveLength(2);
   });
 });
 

@@ -58,3 +58,5 @@ itch.io chạy game trong một khung nhúng và không chuyển phần `?room=`
 Gói miễn phí của Render ngủ khi không ai chơi. Game gọi server dậy ngay khi mở trang chủ; ai bấm **Tạo phòng** quá sớm sẽ thấy lời giải thích và có thể bấm thôi chờ (khoảng 1 phút).
 
 Mỗi lần đổi luật hoặc số liệu: đẩy code cho Render cập nhật **trước**, rồi mới tải gói itch.io mới lên. Làm ngược lại thì bản mới trên itch.io nói chuyện với server cũ.
+
+Khi danh sách nhân vật hoặc thẻ thay đổi, server **từ chối trang của bản cũ** và báo tải lại trang (bản cũ không biết vẽ nhân vật, thẻ mới). Trong lúc itch.io còn giữ zip cũ thì không ai vào phòng từ itch.io được, tải lại trang cũng vậy. Ngược lại, tải zip mới lên **trước** khi Render chạy bản mới thì trang báo máy chủ chưa cập nhật. Nên tải zip mới lên ngay khi Render cập nhật xong, vào giờ vắng người.

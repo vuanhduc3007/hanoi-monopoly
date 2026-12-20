@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'colyseus.js';
 import type { Server } from '@colyseus/core';
+import { gameVersion } from '@hanoi-monopoly/engine';
 import { createServer, ROOM_NAME } from '../src';
 
 const PORT = 30_000 + Math.floor(Math.random() * 5000);
@@ -74,7 +75,7 @@ describe('HTTP on the game server', () => {
   });
 
   it('still hosts game rooms on the same port', async () => {
-    const room = await new Client(`ws://localhost:${PORT}`).create(ROOM_NAME, { name: 'A' });
+    const room = await new Client(`ws://localhost:${PORT}`).create(ROOM_NAME, { version: gameVersion(), name: 'A' });
     expect(room.roomId).toHaveLength(6);
     await room.leave();
   });

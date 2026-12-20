@@ -28,9 +28,11 @@ describe('vi.ts', () => {
       const c = describeCharacter(id);
       for (const line of [...c.passives, ...c.drawbacks, c.skill]) expect(line).not.toMatch(/undefined|NaN|_/);
     }
-    // characters.json lists 1.400; every board's money scale grows it (1.870 on 40 tiles)
-    expect(describeCharacter('C07').drawbacks).toContain(`Bắt đầu ${money(cashOnBoard(D, 1400))}`);
+    // Starting cash in characters.json is a base figure: every board's money scale grows it (1.400 → 1.870 on 40 tiles).
     expect(cashOnBoard(D, 1400)).toBe(1870);
+    const cash = D.characters.C07.startingCash!;
+    expect(cash).toBeLessThan(D.economy.startingCash);
+    expect(describeCharacter('C07').drawbacks).toContain(`Bắt đầu ${money(cashOnBoard(D, cash))}`);
     expect(describeCharacter('C03').passives[0]).toContain(`tối đa ${charOf('C03').passives[0].maxUses} lần/ván`);
     expect(describeCharacter('C03').skill).toContain(`dùng lại sau ${charOf('C03').skill.cooldownRounds} lượt`);
     expect(describeCharacter('C07').skill).toContain(`dùng lại sau ${charOf('C07').skill.cooldownRounds} lượt`);
@@ -40,9 +42,12 @@ describe('vi.ts', () => {
 
   it('formats every event a real game produces, without crashing or leaking placeholders', () => {
     const seen = new Set<string>();
-    for (let seed = 1; seed <= 9; seed++) {
-      const roster = seed <= 6 ? ['C01', 'C02', 'C03', 'C04', 'C05', 'C06'] : ['C13', 'C14', 'C15', 'C16', 'C17', 'C10'];
-      const players = roster.slice(0, 2 + (seed % 5)).map((c, i) => ({ id: `p${i}`, character: c }));
+    const ids = Object.keys(D.characters);
+    // Every character sits down at least once, at tables of 2 to 6.
+    let dealt = 0;
+    for (let seed = 1; dealt < ids.length; seed++) {
+      const roster = Array.from({ length: 2 + (seed % 5) }, () => ids[dealt++ % ids.length]);
+      const players = roster.map((c, i) => ({ id: `p${i}`, character: c }));
       const created = createGame({ players, seed });
       const s = created.state;
       const all: GameEvent[] = [...created.events];
@@ -81,7 +86,7 @@ describe('trade summary', () => {
   it('lists each side once', async () => {
     const { bundleText } = await import('../src/components/Trade');
     expect(bundleText({ cash: 120, properties: [], jailCards: [] })).toBe('120 tỷ');
-    expect(bundleText({ cash: 0, properties: ['P03'], jailCards: ['CH11'] })).toBe('Hoàng Mai, Giấy tờ xe (CH11)');
+    expect(bundleText({ cash: 0, properties: ['P03'], jailCards: ['CH11'] })).toBe('Hoàng Mai, Giấy tờ xe');
     expect(bundleText({ cash: 0, properties: [], jailCards: [] })).toBe('Không có');
   });
 });
@@ -151,7 +156,14 @@ describe('56-tile board and new characters', () => {
     expect(describeCharacter('C15').passives[0]).toContain('Cải tạo toàn bộ công trình');
     expect(describeCharacter('C16').skill).toContain(money(D.characters.C16.skill.amount));
     expect(describeCharacter('C01', 3).tableNote).toContain('bàn 3 người');
-    expect(describeCharacter('C01', 6).tableNote).toBeNull();
+    // A starting cash of its own is no reason for the note: it has a line already.
+    for (const id of Object.keys(D.characters)) {
+      for (let n = 2; n <= 8; n++) {
+        const o = D.characters[id].byTableSize?.find((x) => x.players.includes(n));
+        const own = !!(o?.passives || o?.drawbacks || o?.skill);
+        expect(describeCharacter(id, n).tableNote, `${id} ${n}`).toBe(own ? `Chỉ số riêng cho bàn ${n} người` : null);
+      }
+    }
     expect(describeCard('CH16')).toContain('chia đều');
   });
 });
@@ -166,7 +178,8 @@ describe('character text follows the board', () => {
     setBoard('large');
     expect(boardNote()).toContain('lương ×1,2');
     expect(describeCharacter('C01', 8).passives[0]).toBe('Lương 420 tỷ trên bàn này'); // × 1,2 more on 56 tiles
-    expect(describeCharacter('C08', 8).passives[0]).toMatch(/^Bắt đầu [\d.]+ tỷ trên bàn này$/);
+    const slave = describeCharacter('C08', 8);
+    expect([...slave.passives, ...slave.drawbacks]).toContainEqual(expect.stringMatching(/^Bắt đầu [\d.]+ tỷ trên bàn này$/));
     expect(describeCard('EV33')).toContain('Con bạc trả');
     setBoard('standard');
   });
@@ -175,15 +188,13 @@ describe('character text follows the board', () => {
 describe('character text at every kind of table', () => {
   it('never advertises "0%"', async () => {
     const { setTableKind } = await import('../src/lib/gameData');
-    for (const mode of ['classic', 'quick'] as const) {
-      for (const teams of [false, true]) {
-        setTableKind({ mode, teams });
-        for (const id of Object.keys(D.characters)) {
-          for (let n = 2; n <= 8; n++) {
-            const c = describeCharacter(id, n);
-            for (const line of [...c.passives, ...c.drawbacks, c.skill]) {
-              expect(line, `${id}, ${n} players, ${mode}${teams ? ', teams' : ''}`).not.toMatch(/(^|[^\d.,])0%/);
-            }
+    for (const kind of [{}, { teams: true }, { dual: true }]) {
+      setTableKind(kind);
+      for (const id of Object.keys(D.characters)) {
+        for (let n = 2; n <= 8; n++) {
+          const c = describeCharacter(id, n);
+          for (const line of [...c.passives, ...c.drawbacks, c.skill]) {
+            expect(line, `${id}, ${n} players, ${JSON.stringify(kind)}`).not.toMatch(/(^|[^\d.,])0%/);
           }
         }
       }

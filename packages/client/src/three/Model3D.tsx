@@ -57,28 +57,26 @@ export function Model3D({
 
   useEffect(() => {
     if (flat || !k || !host.current) return;
-    // A fresh canvas per mount: the disposed renderer releases its GPU context for good.
-    const canvas = document.createElement('canvas');
+    let s: Showcase;
+    try {
+      s = k.Showcase.take();
+    } catch {
+      return setOk(false);
+    }
+    const { canvas } = s;
     canvas.className = `model-3d ${className}`;
     canvas.style.width = `${size}px`;
     canvas.style.height = `${size}px`;
     canvas.setAttribute('aria-hidden', 'true');
     host.current.appendChild(canvas);
-    try {
-      const s = new k.Showcase(canvas);
-      s.setSize(size, size);
-      s.start();
-      s.show(make(k.models), height);
-      stage.current = s;
-      return () => {
-        s.dispose();
-        canvas.remove();
-        stage.current = null;
-      };
-    } catch {
-      canvas.remove();
-      setOk(false);
-    }
+    s.setSize(size, size);
+    s.start();
+    s.show(make(k.models), height);
+    stage.current = s;
+    return () => {
+      s.release();
+      stage.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flat, k, size]);
 

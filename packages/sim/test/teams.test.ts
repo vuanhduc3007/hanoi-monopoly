@@ -7,7 +7,7 @@ describe('team games in the simulator', () => {
   it('seats alternate teams; a player wins with the team; the fair share is one team', () => {
     const t = newTotals(defaultData.board.length);
     for (let seed = 1; seed <= 6; seed++) {
-      const r = runGame({ seed, players: 4, mode: 'quick', characters: true, maxRounds: 200, quickRounds: 15, teams: 2 });
+      const r = runGame({ seed, players: 4, characters: true, maxRounds: 15, teams: 2 });
       expect(r.teams).toBe(2);
       expect(r.result.map((p) => p.team)).toEqual([0, 1, 0, 1]);
       addRecord(t, r);

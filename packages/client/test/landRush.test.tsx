@@ -23,7 +23,7 @@ vi.mock('../src/net/connection', async (original) => ({
 const rule = D.economy.landRush!;
 const room = (patch: Partial<RoomView> = {}): RoomView => ({
   code: 'ABC234', phase: 'playing', you: 'u1', spectators: 0, picking: null,
-  settings: { mode: 'classic', board: 'auto', characters: false, scholarshipFund: true, buildingLimit: true, landRush: true, maxPlayers: 8, allowSpectators: true, teams: 0, draft: 'pick' },
+  settings: { board: 'auto', characters: false, scholarshipFund: true, buildingLimit: true, landRush: true, maxPlayers: 8, allowSpectators: true, teams: 0, draft: 'pick' },
   seats: [1, 2].map((i) => ({ id: `u${i}`, name: `Tên ${i}`, host: i === 1, ready: true, character: null, connected: true, control: 'human' as const, botReason: null, team: null })),
   ...patch,
 });

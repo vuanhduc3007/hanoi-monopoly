@@ -8,9 +8,8 @@ describe('bot policy (GDD 7.4)', () => {
     let finished = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const n = 2 + (seed % 5);
-      const players = Array.from({ length: n }, (_, i) => ({ id: `b${i}`, character: chars[(seed * 3 + i) % 8] }));
-      const mode = seed % 3 === 0 ? 'quick' : 'classic';
-      const s = createGame({ players, seed, config: { mode } }).state;
+      const players = Array.from({ length: n }, (_, i) => ({ id: `b${i}`, character: chars[(seed * 3 + i) % chars.length] }));
+      const s = createGame({ players, seed }).state;
       for (let k = 0; k < 20_000 && s.status === 'playing'; k++) {
         const a = botAction(s)!;
         expect(() => applyActionInPlace(s, a), `seed ${seed}: ${JSON.stringify(a)}`).not.toThrow();
@@ -165,7 +164,8 @@ describe('botActionFor / actorOf / publicView', () => {
     expect(v.decks).toBeUndefined();
     expect(v.rng).toBeUndefined();
     expect(v.seed).toBeNull();
-    expect(v.deckSizes).toEqual({ chance: D.decks.chance.length, community: D.decks.community.length, event: D.decks.event.length });
+    const { chance, community, event } = g.s.decks;
+    expect(v.deckSizes).toEqual({ chance: chance.length, community: community.length, event: event.length });
     g.do({ type: 'endGame' });
     expect(publicView(g.s).seed).toBe(42);
   });

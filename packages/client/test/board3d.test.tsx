@@ -15,7 +15,6 @@ interface FakeStage {
   onContextLost?: () => void;
 }
 const scenes: FakeStage[] = [];
-const showcases: FakeStage[] = [];
 /** Makes the fake scene throw, like a bug in the real one. */
 let broken = false;
 
@@ -39,29 +38,14 @@ vi.mock('../src/three/boardScene', () => ({
     }
   },
 }));
-vi.mock('../src/three/showcase', () => ({
-  Showcase: class {
-    disposed = false;
-    constructor(public canvas: HTMLCanvasElement) {
-      showcases.push(this);
-    }
-    setSize() {}
-    start() {}
-    show() {}
-    dispose() {
-      this.disposed = true;
-    }
-  },
-}));
 
 const { Board } = await import('../src/components/Board');
-const { Model3D } = await import('../src/three/Model3D');
 const { setViewMode } = await import('../src/lib/viewPref');
 
 const room = {
   code: 'ABC234',
   phase: 'playing',
-  settings: { mode: 'classic', board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick' },
+  settings: { board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick' },
   you: 'u1',
   seats: ['u1', 'u2'].map((id, i) => ({ id, name: `Người ${i + 1}`, host: i === 0, ready: true, character: null, connected: true, control: 'human', botReason: null, team: null })),
   spectators: 0,
@@ -94,7 +78,6 @@ afterEach(() => {
   store.reset();
   localStorage.clear();
   scenes.length = 0;
-  showcases.length = 0;
 });
 
 describe('the 3D board stays 3D', () => {
@@ -147,17 +130,5 @@ describe('the 3D board stays 3D', () => {
     expect(document.querySelectorAll('.piece-2d')).toHaveLength(2);
     expect(document.querySelector('canvas.board-3d')).toBeNull();
     expect(alive(scenes)).toHaveLength(0);
-  });
-});
-
-describe('3D pop-ups', () => {
-  it('30 pop-ups one after the other leave no GPU context open', async () => {
-    for (let i = 0; i < 30; i++) {
-      const ui = render(<Model3D id={`house-${i}`} make={() => ({}) as never} fallback={null} />);
-      await vi.waitFor(() => expect(showcases).toHaveLength(i + 1));
-      ui.unmount();
-      expect(alive(showcases)).toHaveLength(0);
-    }
-    expect(document.querySelectorAll('canvas')).toHaveLength(0);
   });
 });

@@ -154,7 +154,7 @@ export function syncRedeem(c: Ctx): void {
 }
 
 export function housesForHotel(c: Ctx): number {
-  return c.d.economy.housesForHotel[c.s.config.mode];
+  return c.d.economy.housesForHotel;
 }
 
 export function hotelLevel(c: Ctx): number {
@@ -162,7 +162,7 @@ export function hotelLevel(c: Ctx): number {
 }
 
 export function jailMaxTurns(c: Ctx): number {
-  return c.d.economy.jailMaxTurns[c.s.config.mode];
+  return c.d.economy.jailMaxTurns;
 }
 
 /** Houses and hotels standing on a property. */

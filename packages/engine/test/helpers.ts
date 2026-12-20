@@ -3,6 +3,7 @@ import {
   createGame,
   dataFor,
   defaultData,
+  type CharacterDef,
   type GameData,
   type Action,
   type GameConfig,
@@ -14,7 +15,7 @@ import {
 /**
  * Board data with the characters' table-size and mode overrides (`byTableSize`, `byMode`)
  * removed, so the trait tests check the base numbers whatever the test table size or
- * mode. The overrides have their own tests (test/tablesize.test.ts).
+ * kind. The overrides have their own tests (test/tablesize.test.ts).
  */
 export function baseCharacters(d: GameData): GameData {
   const characters = Object.fromEntries(
@@ -35,12 +36,28 @@ export function baseMoney(d: GameData): GameData {
   return { ...d, economy };
 }
 
-/** Test data for a board: the characters' base numbers and the base money. */
-export function testData(board?: Parameters<typeof dataFor>[0]): GameData {
-  return baseMoney(baseCharacters(dataFor(board)));
+/**
+ * Board data where every character starts with the usual cash. Starting cash is the knob that keeps
+ * characters even (nearly everybody has a figure of his own), so a rule test that counted it would
+ * change with every rebalancing. The trait itself: test/characters.test.ts › "starting cash".
+ */
+export function evenCash(d: GameData): GameData {
+  const characters = Object.fromEntries(Object.entries(d.characters).map(([id, ch]) => [id, { ...ch, startingCash: undefined }]));
+  return { ...d, characters };
 }
 
-export const D = baseMoney(baseCharacters(defaultData));
+/** The starting cash on a character's sheet: no line means the usual sum. */
+export function listedCash(ch: Pick<CharacterDef, 'passives' | 'drawbacks'>): number {
+  const line = [...ch.passives, ...ch.drawbacks].find((t) => t.type === 'starting_cash');
+  return (line?.value as number | undefined) ?? defaultData.economy.startingCash;
+}
+
+/** Test data for a board: the characters' base numbers, the base money, the usual cash for everybody. */
+export function testData(board?: Parameters<typeof dataFor>[0]): GameData {
+  return evenCash(baseMoney(baseCharacters(dataFor(board))));
+}
+
+export const D = testData();
 
 /** `D` with one character's fields replaced. */
 export function withCharacter(id: string, fields: Partial<GameData['characters'][string]>, base: GameData = D): GameData {
@@ -84,7 +101,7 @@ export class G {
       const p = this.s.pending;
       let next: Action | null = null;
       if (p?.type === 'revealCard') next = { type: 'revealCard', player: p.player };
-      else if (p?.type === 'payRent' && !p.discount) next = { type: 'payRent', player: p.player };
+      else if ((p?.type === 'payRent' && !p.discount) || p?.type === 'payTax') next = { type: 'payRent', player: p.player };
       if (!next) break;
       const r2 = applyAction(this.s, next, this.d);
       this.s = r2.state;
@@ -173,6 +190,17 @@ export class G {
   owner(prop: string): string | null {
     return this.s.ownables[prop].owner;
   }
+}
+
+/** Hands the turn to `id` the way the game does (his turn-start hooks run). */
+export function startTurn(g: G, id: string): G {
+  const i = g.s.players.findIndex((p) => p.id === id);
+  const prev = g.s.players[(i - 1 + g.s.players.length) % g.s.players.length].id;
+  g.setCurrent(prev);
+  g.s.turn.phase = 'end';
+  g.s.turn.extraRoll = false;
+  g.do({ type: 'endTurn', player: prev });
+  return g;
 }
 
 export function has(events: GameEvent[], type: string, match: Record<string, unknown> = {}): boolean {

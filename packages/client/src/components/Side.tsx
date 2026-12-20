@@ -15,11 +15,7 @@ import { money as fmtMoney } from '../i18n/vi';
 export function PlayerList({ state: latest, room }: { state: PublicState; room: RoomView }) {
   const state = useSettled(latest);
   const current = currentPlayer(state).id;
-  const quick = state.config.mode === 'quick';
   const worth = (id: string) => netWorth(state as never, id, D);
-  // Quick mode ranks by net worth: show each player's place.
-  const alive = state.players.filter((p) => !p.bankrupt);
-  const place = (id: string) => [...alive].sort((a, b) => worth(b.id) - worth(a.id)).findIndex((p) => p.id === id) + 1;
   const teams = [...new Set(state.players.map((p) => p.team).filter((x): x is number => x !== undefined && x !== null))];
   return (
     <section className="panel players">
@@ -101,9 +97,8 @@ export function PlayerList({ state: latest, room }: { state: PublicState; room: 
             <div className="player-cash">
               {p.bankrupt ? '—' : money(p.cash)}
               <CashDelta player={p.id} />
-              {(quick || teams.length > 0) && !p.bankrupt && (
+              {teams.length > 0 && !p.bankrupt && (
                 <div className="player-worth muted" title={t.board.worthTitle}>
-                  {quick && teams.length === 0 && <strong>#{place(p.id)} </strong>}
                   {t.board.worth(money(worth(p.id)))}
                 </div>
               )}

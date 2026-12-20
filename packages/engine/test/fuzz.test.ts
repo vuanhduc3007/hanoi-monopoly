@@ -50,9 +50,10 @@ describe('random self-play', () => {
     for (let seed = 1; seed <= 16; seed++) {
       const board = (['standard', 'extended', 'large'] as const)[seed % 3];
       const n = board === 'large' ? 7 + (seed % 2) : 2 + (seed % 5);
-      const mode = seed % 4 === 0 ? 'quick' : 'classic';
       const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, character: chars[(seed + i) % chars.length] }));
-      let s = createGame({ players, seed, config: { mode, board } }).state;
+      let s = createGame({ players, seed, config: { board } }).state;
+      const count = (x: GameState) => x.decks.chance.length + x.decks.community.length + x.decks.event.length;
+      const inPlay = count(s);
       for (let k = 0; k < 2500 && s.status === 'playing'; k++) {
         s = step(s, k);
         if (k % 5 !== 0) continue;
@@ -64,12 +65,12 @@ describe('random self-play', () => {
           expect(own.level).toBeGreaterThanOrEqual(0);
           // A mortgaged tile always has its redeem clock, anything else never.
           expect(!!own.redeem, id).toBe(own.mortgaged && !!own.owner);
-          if (own.mortgaged) expect(own.level, id).toBe(0);
+          if (own.mortgaged) expect(own.level + (own.works ?? 0), id).toBe(0);
         }
-        const cards = s.decks.chance.length + s.decks.community.length + s.decks.event.length;
+        const cards = count(s);
         const kept = s.players.reduce((a, p) => a + p.jailCards.length, 0);
         const inHand = s.pending?.type === 'chooseCard' ? 2 : s.pending?.type === 'revealCard' ? 1 : 0;
-        expect(cards + kept + inHand, `seed ${seed} step ${k}`).toBe(Object.keys(D.cards).length);
+        expect(cards + kept + inHand, `seed ${seed} step ${k}`).toBe(inPlay);
       }
       expect(s.fund).toBeGreaterThanOrEqual(0);
       if (s.status === 'over') finished++;

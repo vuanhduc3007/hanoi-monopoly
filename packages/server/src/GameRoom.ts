@@ -1,7 +1,7 @@
 import { Room, ServerError, type Client } from '@colyseus/core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultData } from '@hanoi-monopoly/engine';
+import { defaultData, gameVersion } from '@hanoi-monopoly/engine';
 import { allocateCode, releaseCode } from './codes';
 import { GameController, RoomError, type GameLog, type JoinOptions, type Timer } from './controller';
 
@@ -12,6 +12,12 @@ export interface GameRoomOptions {
 }
 
 const SPECTATOR_SLOTS = 50;
+
+/**
+ * The page is from before an update (or the server has not been updated yet). Vietnamese on
+ * purpose: pages older than this check have no text for it and show the code as it is.
+ */
+export const OLD_PAGE = 'CO_BAN_MOI_TAI_LAI_TRANG';
 
 /** Thin Colyseus adapter: the rules of the room live in GameController. */
 export class GameRoom extends Room {
@@ -78,10 +84,11 @@ export class GameRoom extends Room {
     });
   }
 
-  onJoin(client: Client, options: JoinOptions = {}): void {
+  onJoin(client: Client, options: JoinOptions & { version?: unknown } = {}): void {
+    if (options.version !== gameVersion()) throw new ServerError(4000, OLD_PAGE);
     try {
       const role = this.ctl.join(client.sessionId, options);
-      client.send('joined', { role, code: this.roomId });
+      client.send('joined', { role, code: this.roomId, version: gameVersion() });
     } catch (e) {
       if (e instanceof RoomError) throw new ServerError(4000, e.code);
       throw e;

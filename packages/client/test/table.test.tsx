@@ -24,7 +24,7 @@ const EMOTE_MAX = 32;
 const room = (n: number, patch: Partial<RoomView> = {}): RoomView => ({
   code: 'ABC234',
   phase: 'playing',
-  settings: { mode: 'classic', board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 8, allowSpectators: true, teams: 0, draft: 'pick' },
+  settings: { board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 8, allowSpectators: true, teams: 0, draft: 'pick' },
   you: 'u1',
   seats: Array.from({ length: n }, (_, i) => ({ id: `u${i + 1}`, name: `Tên ${i + 1}`, host: i === 0, ready: true, character: null, connected: true, control: 'human' as const, botReason: null, team: null })),
   spectators: 0,

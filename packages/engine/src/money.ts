@@ -1,6 +1,6 @@
 import { mortgageProperty, sellOneLevel } from './assets';
 import { canOwn, cardPayMultiplier, onBankrupt, onRentPaid } from './characters';
-import { trait } from './roles';
+import { trait, traitsOf } from './roles';
 import { recordFlow, tryRevive } from './timeRewind';
 import {
   activePlayers,
@@ -15,10 +15,11 @@ import {
   sideTiles,
   teammates,
 } from './ctx';
-import { expireEffectsOf } from './effects';
+import { dropEffectsOf } from './effects';
 import { dropLoansOf, loanBalance } from './loans';
 import { gambleRule, gambleWorst } from './sicbo';
 import type { PayKind, PayTarget, PayTask, PlayerState, Task } from './types';
+import { clearWorks, sellWorksLevel, worksCost, worksLevel, worksRefund, worksRule } from './works';
 
 /** Fund payments fall back to the bank when Quỹ khuyến học is off. */
 export function resolveTarget(c: Ctx, to: PayTarget): PayTarget {
@@ -108,7 +109,7 @@ export function execPay(c: Ctx, task: PayTask): void {
       reason: task.reason,
       ...(dest !== to ? { stream: true } : {}),
     });
-    if (task.kind === 'rent' && task.owner) onRentPaid(c, task.owner, task.amount);
+    if (task.kind === 'rent' && task.owner) onRentPaid(c, from.id, task.owner, task.amount, task.reason);
     if (task.kind === 'tax') taxShare(c, from, task.amount);
     return;
   }
@@ -167,6 +168,7 @@ export function liquidationValue(c: Ctx, p: PlayerState): number {
       const levels = own.level === hotelLevel(c) ? hotelLevel(c) : own.level;
       total += Math.floor(levels * def.buildCost * c.d.economy.buildingSellRate);
     }
+    total += worksRefund(c, id);
     if (!own.mortgaged) total += def.mortgage;
   }
   return total;
@@ -188,7 +190,13 @@ export function autoLiquidate(c: Ctx, p: PlayerState, target: number): void {
     const top = inGroup.reduce((a, b) => (c.s.ownables[b].level > c.s.ownables[a].level ? b : a));
     sellOneLevel(c, p, top);
   }
-  // 2. Mortgage.
+  // 2. Works, the same way.
+  while (p.cash < target) {
+    const built = byPrice().find((id) => worksLevel(c, id) > 0);
+    if (!built) break;
+    sellWorksLevel(c, p, built);
+  }
+  // 3. Mortgage.
   while (p.cash < target) {
     const free = byPrice().filter((id) => !c.s.ownables[id].mortgaged);
     if (free.length === 0) break;
@@ -231,7 +239,7 @@ export function goBankrupt(c: Ctx, p: PlayerState, task: PayTask): void {
     p.jailCards.push(...q.jailCards);
     q.jailCards = [];
     q.cash = 0;
-    expireEffectsOf(c, q.id);
+    dropEffectsOf(c, q.id);
   }
 
   // Buildings back to the bank at the sell rate, cash goes with the rest.
@@ -243,16 +251,17 @@ export function goBankrupt(c: Ctx, p: PlayerState, task: PayTask): void {
       p.cash += Math.floor(levels * def.buildCost * c.d.economy.buildingSellRate);
       own.level = 0;
     }
+    p.cash += clearWorks(c, id);
   }
   const paid = p.cash;
-  expireEffectsOf(c, p.id);
+  dropEffectsOf(c, p.id);
   const out = new Set([p.id, ...fallen.map((q) => q.id)]);
   c.s.trades = c.s.trades.filter((t) => !out.has(t.from) && !out.has(t.to));
 
   const creditor = target.kind === 'player' ? getPlayer(c, target.id) : null;
   if (creditor && !creditor.bankrupt) {
     creditor.cash += paid;
-    if (task.kind === 'rent' && task.owner) onRentPaid(c, task.owner, paid);
+    if (task.kind === 'rent' && task.owner) onRentPaid(c, p.id, task.owner, paid, task.reason);
     for (const id of ownedBy(c, p.id)) {
       const own = c.s.ownables[id];
       if (!canOwn(c, creditor, id)) {
@@ -326,10 +335,16 @@ export function surrender(c: Ctx, p: PlayerState): void {
     goBankrupt(c, p, payTask(p.id, { kind: 'bank' }, 0, 'fee', 'surrender'));
     return;
   }
+  // Works only he could run are sold; the money stays with the team.
+  const his = traitsOf(c, p, 'tile_works');
+  for (const id of sideTiles(c, p.id)) {
+    const rule = worksLevel(c, id) ? worksRule(c, p.id, id) : undefined;
+    if (rule && his.includes(rule)) heir.cash += clearWorks(c, id);
+  }
   for (const id of ownedBy(c, p.id)) c.s.ownables[id].owner = heir.id;
   heir.jailCards.push(...p.jailCards);
   p.jailCards = [];
-  expireEffectsOf(c, p.id);
+  dropEffectsOf(c, p.id);
   // Offers stay open for the team: the heir sends or answers them now.
   c.s.trades = c.s.trades.map((t) => (t.from === p.id ? { ...t, from: heir.id } : t.to === p.id ? { ...t, to: heir.id } : t));
   // The wallet stays with the team (the sync skips players who are out).
@@ -348,7 +363,7 @@ export function surrender(c: Ctx, p: PlayerState): void {
 
 // ---------------------------------------------------------------- game end
 
-/** Quick-mode net worth: cash + list price (mortgaged 50%) + build cost, ± loans owed. */
+/** Net worth: cash + list price (mortgaged 50%) + build cost, ± loans owed. */
 export function score(c: Ctx, p: PlayerState): number {
   let total = p.cash + loanBalance(c, p);
   for (const id of ownedBy(c, p.id)) {
@@ -356,6 +371,7 @@ export function score(c: Ctx, p: PlayerState): number {
     const own = c.s.ownables[id];
     total += own.mortgaged ? Math.ceil(def.price * c.d.economy.mortgageRate) : def.price;
     if (def.buildCost) total += own.level * def.buildCost;
+    total += worksCost(c, id);
   }
   return total;
 }
@@ -410,9 +426,7 @@ function rankTeams(c: Ctx): void {
 
 export function checkGameEnd(c: Ctx): boolean {
   if (c.s.status === 'over') return true;
-  const quickEnd =
-    c.s.config.mode === 'quick' && c.s.bankruptOrder.length >= c.d.config.quickMode.endWhenBankrupt;
-  if (aliveSides(c) <= 1 || quickEnd) {
+  if (aliveSides(c) <= 1) {
     finishGame(c);
     return true;
   }

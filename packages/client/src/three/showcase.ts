@@ -2,7 +2,32 @@
 import * as THREE from 'three';
 import { disposeObject } from './models';
 
+/**
+ * The stage left over from the last pop-up. Opening a GPU context and compiling its shaders takes
+ * long enough to be seen as a stutter, and a game shows a pop-up for every purchase and house:
+ * they all use this one.
+ */
+let spare: Showcase | null = null;
+
 export class Showcase {
+  /** A stage to show a model on: the spare one, or a new one. Throws when WebGL does not work. */
+  static take(): Showcase {
+    const s = spare;
+    spare = null;
+    if (s && !s.renderer.getContext().isContextLost()) return s;
+    s?.dispose();
+    return new Showcase(document.createElement('canvas'));
+  }
+
+  /** Done with it: keep one for next time. */
+  release(): void {
+    this.stop();
+    this.clear();
+    this.canvas.remove();
+    if (spare) this.dispose();
+    else spare = this;
+  }
+
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
@@ -10,7 +35,7 @@ export class Showcase {
   private frame = 0;
   private born = performance.now();
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x000000, 0);
@@ -31,13 +56,17 @@ export class Showcase {
 
   /** Replace the model; it springs in from below and keeps turning. */
   show(model: THREE.Object3D, height = 1): void {
+    this.clear();
+    model.scale.setScalar(1.25 / Math.max(0.4, height));
+    this.holder.add(model);
+    this.born = performance.now();
+  }
+
+  private clear(): void {
     for (const c of [...this.holder.children]) {
       this.holder.remove(c);
       disposeObject(c);
     }
-    model.scale.setScalar(1.25 / Math.max(0.4, height));
-    this.holder.add(model);
-    this.born = performance.now();
   }
 
   start(): void {
@@ -64,13 +93,17 @@ export class Showcase {
     this.renderer.render(this.scene, this.camera);
   }
 
-  dispose(): void {
+  private stop(): void {
     clearInterval(this.watchdog);
     cancelAnimationFrame(this.frame);
-    for (const c of this.holder.children) disposeObject(c);
+  }
+
+  private dispose(): void {
+    this.stop();
+    this.clear();
     this.renderer.dispose();
-    // Free the GPU context now, not at garbage collection: each pop-up opens one, and
-    // too many alive make the browser drop the board's.
+    // Free the GPU context now, not at garbage collection: too many alive make the browser
+    // drop the board's.
     this.renderer.forceContextLoss();
   }
 }

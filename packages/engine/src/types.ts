@@ -1,13 +1,11 @@
 export type PlayerId = string;
 export type DeckName = 'chance' | 'community' | 'event';
-export type Mode = 'classic' | 'quick';
 /** standard = 40 tiles (GDD §2), extended = 48 tiles for 5–6 players, large = 56 tiles for 7–8. */
 export type BoardId = 'standard' | 'extended' | 'large';
 /** Tài xỉu bet. */
 export type SicboPick = 'tai' | 'xiu';
 
 export interface GameConfig {
-  mode: Mode;
   /** Board layout (default standard). */
   board?: BoardId;
   /** Character system on/off ("Cổ điển" = off). */
@@ -69,13 +67,17 @@ export interface Debt {
 export interface OwnableState {
   owner: PlayerId | null;
   mortgaged: boolean;
-  /** 0 = empty, 1..H = houses, H+1 = hotel (H = housesForHotel of the mode). */
+  /** 0 = empty, 1..H = houses, H+1 = hotel (H = economy `housesForHotel`). */
   level: number;
   /**
    * While mortgaged: the owner's time to redeem. `since` is the turn it began, `turns` how
    * many of his own turns have ended since. Starts over when the tile changes hands.
    */
   redeem?: { owner: PlayerId; since: number; turns: number };
+  /** Works on a station or a utility (characters with `tile_works`); absent = none. */
+  works?: number;
+  /** Phú thợ điện's solar panel: a share of every rent paid here is his until the game ends (onRentPaid). */
+  solar?: PlayerId;
 }
 
 /** Card / character effect description, straight from JSON. */
@@ -89,6 +91,10 @@ export interface ActiveEffect {
   effect: Effect;
   /** Players for whom the effect is cancelled (Giải hạn). */
   exempt: PlayerId[];
+  /** Turn starts of the activator until it ends (absent: 1). */
+  turns?: number;
+  /** Waits until it happens (MC danh hài's Nâng đỡ) instead of ending with the activator's next turn. */
+  untilUsed?: true;
 }
 
 export type PayTarget = { kind: 'player'; id: PlayerId } | { kind: 'bank' } | { kind: 'fund' };
@@ -120,20 +126,25 @@ export interface LandContext {
   transportMultiplier?: number;
   /** CH08: pay N × fresh dice roll at utility. */
   utilityRollMultiplier?: number;
+  /** Tăng ca's stop between two rolls: nothing to pay, no card, no jail; unowned land may be bought. */
+  freeStop?: true;
+  /** Moved here by MC danh hài's Nâng đỡ: not moved again. */
+  promoted?: true;
 }
 
 export type Task =
   | PayTask
-  | { t: 'move'; player: PlayerId; steps: number }
+  | { t: 'move'; player: PlayerId; steps: number; ctx?: LandContext }
   | { t: 'moveTo'; player: PlayerId; position: number; ctx?: LandContext }
   | { t: 'land'; player: PlayerId; ctx?: LandContext }
   | { t: 'rent'; player: PlayerId; propertyId: string; ctx?: LandContext }
+  | { t: 'tax'; player: PlayerId; ref: string }
   | { t: 'drawCard'; player: PlayerId; deck: DeckName }
   | { t: 'resolveCard'; player: PlayerId; cardId: string; exempt: PlayerId[] }
   | { t: 'effect'; player: PlayerId; cardId: string; effect: Effect; exempt: PlayerId[] }
   | { t: 'returnCard'; cardId: string }
   | { t: 'goToJail'; player: PlayerId }
-  | { t: 'leaveJail'; player: PlayerId }
+  | { t: 'leaveJail'; player: PlayerId; how?: string }
   | { t: 'offerBuy'; player: PlayerId; propertyId: string }
   | { t: 'auction'; propertyId: string }
   | { t: 'gain'; player: PlayerId; amount: number; reason: string }
@@ -149,13 +160,16 @@ export type Pending =
       highBidder: PlayerId | null;
       eligible: PlayerId[];
     }
-  | { type: 'postRoll'; player: PlayerId; dice: number[]; context: 'normal' | 'jail' }
+  /** `extra`: Bay nhanh's third die, already rolled. */
+  | { type: 'postRoll'; player: PlayerId; dice: number[]; context: 'normal' | 'jail'; extra?: number }
   | { type: 'chooseCard'; player: PlayerId; deck: DeckName; options: string[] }
   /**
    * Landed on someone's property: the payer presses "Trả tiền" (or uses Ăn vạ when `discount`,
    * or turns the turn back with Nghịch chuyển quang âm when `rewind`, before paying).
    */
   | { type: 'payRent'; player: PlayerId; task: PayTask; raw: number; propertyId: string; discount: boolean; rewind?: true }
+  /** Đại Ái Tiên Tôn on a tax tile: pay, or turn the turn back with Nghịch chuyển quang âm. */
+  | { type: 'payTax'; player: PlayerId; task: PayTask; rewind: true }
   /** A card is drawn face down; the drawer flips it (its effect applies after). */
   | { type: 'revealCard'; player: PlayerId; deck: DeckName; cardId: string }
   | { type: 'eventCancel'; player: PlayerId; drawer: PlayerId; cardId: string }
@@ -290,7 +304,11 @@ export type Action =
       position?: number;
       /** Dời nhà: the property a house is taken from (`propertyId` receives it). */
       from?: string;
+      /** Dâng nước: side of the board (0 starts at Hoàng thành). */
+      side?: number;
     }
+  /** Ép mua lại: buy the tile a character has a claim on from an opponent (`forced_purchase`). */
+  | { type: 'forceBuy'; player: PlayerId; propertyId: string }
   /** Short of cash for a debt: borrow the shortfall from Tín dụng đen. */
   | { type: 'borrow'; player: PlayerId }
   | { type: 'gamble'; player: PlayerId; pick: SicboPick | null }
@@ -298,6 +316,7 @@ export type Action =
   | { type: 'declineSkill'; player: PlayerId }
   | { type: 'chooseCard'; player: PlayerId; cardId: string }
   | { type: 'revealCard'; player: PlayerId }
+  /** Pay what the pending decision asks: a rent (`payRent`) or a tax (`payTax`). */
   | { type: 'payRent'; player: PlayerId }
   | { type: 'payDebt'; player: PlayerId }
   | { type: 'declareBankruptcy'; player: PlayerId }
@@ -309,7 +328,7 @@ export type Action =
   | { type: 'endTurn'; player: PlayerId }
   /** Server: the active timer ran out; engine applies the default. */
   | { type: 'timeout' }
-  /** Server: quick-mode clock ran out (or host ends the game). */
+  /** The game stops here and is ranked by net worth (the simulator's round limit). */
   | { type: 'endGame' };
 
 export interface GameEvent {

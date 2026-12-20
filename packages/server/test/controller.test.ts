@@ -26,30 +26,29 @@ describe('lobby', () => {
     expect(() => ctl.join('s3')).toThrow(RoomError);
   });
 
-  it('only the host configures; bad values are rejected; quick mode turns the Quỹ off', () => {
+  it('only the host configures; bad values are rejected', () => {
     const { ctl, out } = harness();
     ctl.join('s1');
     ctl.join('s2');
-    ctl.message('s2', 'setConfig', { mode: 'quick' });
+    ctl.message('s2', 'setConfig', { scholarshipFund: false });
     expect(out.errors('s2')).toEqual(['NOT_HOST']);
     ctl.message('s1', 'setConfig', { maxPlayers: 9 });
     expect(out.errors('s1')).toEqual(['BAD_CONFIG']);
-    ctl.message('s1', 'setConfig', { mode: 'quick' });
-    expect(ctl.settings).toMatchObject({ mode: 'quick', scholarshipFund: false });
+    expect(ctl.settings).toMatchObject({ scholarshipFund: true, landRush: true });
+    ctl.message('s1', 'setConfig', { scholarshipFund: false });
+    expect(ctl.settings.scholarshipFund).toBe(false);
   });
 
-  it('Sốt đất: on in Truyền thống, off in Nhanh, the host may say otherwise; the game and its replay follow', () => {
+  it('Sốt đất: on unless the host says otherwise; the game and its replay follow', () => {
     const { ctl, out } = harness();
     ctl.join('s1', { bots: 1 });
     expect(ctl.settings.landRush).toBe(true);
-    ctl.message('s1', 'setConfig', { mode: 'quick' });
-    expect(ctl.settings.landRush).toBe(false);
     ctl.message('s1', 'setConfig', { landRush: 'yes' });
     expect(out.errors('s1')).toEqual(['BAD_CONFIG']);
-    ctl.message('s1', 'setConfig', { landRush: true, characters: false });
+    ctl.message('s1', 'setConfig', { landRush: false, characters: false });
     ctl.message('s1', 'start', {});
-    expect(ctl.state!.config.landRush).toBe(true);
-    expect(ctl.log!.config.landRush).toBe(true);
+    expect(ctl.state!.config.landRush).toBe(false);
+    expect(ctl.log!.config.landRush).toBe(false);
   });
 
   it('start needs 2+ players, all ready', () => {
@@ -243,18 +242,6 @@ describe('playing', () => {
     expect(h.ctl.log!.actions).toHaveLength(1);
   });
 
-  it('quick mode: the room tells everyone when the game ends on time, and it does end then', () => {
-    const h = lobby(2, false);
-    h.ctl.message('s1', 'setConfig', { mode: 'quick' });
-    h.ctl.message('s2', 'ready', { ready: true });
-    h.ctl.message('s1', 'start', {});
-    const ms = D.config.quickMode.timeLimitMin * 60_000;
-    expect(h.out.last('room', 's2').quickEndsAt).toBe(h.clock.now() + ms);
-    h.clock.advance(ms + 10);
-    expect(h.out.last('game').state.status).toBe('over');
-    expect(h.out.last('room', 's2').quickEndsAt).toBeNull();
-  });
-
   it('a learner (tutorial on) is marked for the table and gets learnerExtraSec more on decisions', () => {
     const h = lobby(2, false);
     h.ctl.message('s1', 'learner', { on: true });
@@ -323,6 +310,25 @@ describe('playing', () => {
     expect(h.ctl.state!.players.find((p) => p.id === me)!.cash).toBe(before - 4);
   });
 
+  it('a tax waits too for the one who may turn back time, on the same clock', () => {
+    const h = lobby(2, true);
+    h.ctl.message('s1', 'start', {});
+    // Picks go in reverse turn order: the second to pick plays first.
+    for (const character of ['C02', 'C20']) {
+      const { current } = h.out.last('room', 's1').picking;
+      h.ctl.message(h.ctl.seats.find((s) => s.id === current)!.sessionId, 'pick', { character });
+    }
+    const cur = currentSession(h);
+    const me = h.ctl.state!.players.find((p) => p.character === 'C20')!.id;
+    expect(h.ctl.seatBySession(cur)!.id).toBe(me);
+    h.ctl.state!.riggedDice = [1, 3]; // → TAX1
+    const before = h.ctl.state!.players.find((p) => p.id === me)!.cash;
+    h.ctl.message(cur, 'action', { action: { type: 'roll' } });
+    expect(h.out.last('game')).toMatchObject({ clock: { kind: 'rent' }, state: { pending: { type: 'payTax', player: me } } });
+    h.clock.advance(sec(T.payRentSec));
+    expect(h.ctl.state!.players.find((p) => p.id === me)!.cash).toBe(before - D.economy.taxes.TAX1);
+  });
+
   it('trade offers expire after 30s', () => {
     const h = started(2);
     h.ctl.message('s1', 'action', {
@@ -374,15 +380,15 @@ describe('playing', () => {
     const afk = h.ctl.seats.find((s) => s.id === h.ctl.state!.players[h.ctl.state!.turn.current].id)!;
     const otherSession = h.ctl.seats.find((s) => s !== afk)!.sessionId;
     for (let turn = 0; turn < T.afkTurnsBeforeBot; turn++) {
-      // AFK player's turn: let every clock run out.
+      // AFK player's turn: let every clock run out (second by second, not into the other one's turn).
       while (h.ctl.seats.find((s) => s.id === afk.id)!.control === 'human' && currentSession(h) === afk.sessionId) {
-        h.clock.advance(sec(T.turnSec));
+        h.clock.advance(sec(1));
       }
       if (afk.control === 'bot') break;
       // Other player plays quickly.
       while (currentSession(h) === otherSession && h.ctl.phase === 'playing') {
         const s = h.ctl.state!;
-        if (s.pending) h.clock.advance(sec(T.liquidationSec));
+        if (s.pending) h.clock.advance(sec(1));
         else h.ctl.message(otherSession, 'action', { action: { type: s.turn.phase === 'roll' ? 'roll' : 'endTurn' } });
       }
     }
@@ -444,16 +450,21 @@ describe('playing', () => {
     expect(h.out.last('gameOver').seed).toBe(log.seed);
   });
 
-  it('quick mode ends at the time limit (or the 2nd bankruptcy)', () => {
-    const h = lobby(2, false, { botDelayMs: 500, abandonAfterMs: 24 * 3_600_000 });
-    h.ctl.message('s1', 'setConfig', { mode: 'quick' });
+  it('cards the room saw in its last game start the next one at the bottom, in the replay too', () => {
+    const h = started(2);
+    expect(h.ctl.log!.recentCards).toEqual([]);
+    h.ctl.state!.riggedDice = [3, 4]; // → 7 Cơ hội
+    h.ctl.state!.decks.chance = ['CH12', ...h.ctl.state!.decks.chance.filter((id) => id !== 'CH12')];
+    h.ctl.message(currentSession(h), 'action', { action: { type: 'roll' } });
+    h.clock.advance(sec(T.revealCardSec));
+    (h.ctl as any).systemAction({ type: 'endGame' });
+    h.ctl.message(h.ctl.seats.find((s) => !s.host)!.sessionId, 'ready', { ready: true });
     h.ctl.message('s1', 'start', {});
-    h.ctl.leave('s1', false);
-    h.ctl.leave('s2', false);
-    // Nobody plays: clocks + bots (after 60s) keep it moving until the 60-minute limit.
-    h.clock.advance(D.config.quickMode.timeLimitMin * 60_000 + 1);
-    expect(h.ctl.phase).toBe('lobby');
-    expect(h.out.last('gameOver').ranking).toHaveLength(2);
+    expect(h.ctl.log!.recentCards).toEqual(['CH12']);
+    expect(h.ctl.state!.decks.chance.at(-1)).toBe('CH12');
+    const decks = h.ctl.state!.decks;
+    (h.ctl as any).systemAction({ type: 'endGame' });
+    expect(replay(JSON.parse(JSON.stringify(h.finished[1]))).decks).toEqual(decks);
   });
 });
 
@@ -727,10 +738,10 @@ describe('teams', () => {
 
   it('a team game played out by bots ends with a winning team and replays to the same state', () => {
     const h = lobby(4);
-    h.ctl.message('s1', 'setConfig', { teams: 2, mode: 'quick' });
+    h.ctl.message('s1', 'setConfig', { teams: 2 });
     h.ctl.message('s1', 'start', {});
     for (let i = 1; i <= 4; i++) h.ctl.leave(`s${i}`, true);
-    h.clock.advance(sec(D.config.quickMode.timeLimitMin * 60));
+    for (let i = 0; i < 4000 && h.ctl.phase === 'playing'; i++) h.clock.advance(sec(60));
     expect(h.ctl.phase).toBe('lobby');
     const over = h.out.last('gameOver');
     expect([0, 1]).toContain(over.winnerTeam);

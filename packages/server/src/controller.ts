@@ -101,6 +101,8 @@ export interface GameLog {
   config: GameConfig;
   players: { id: string; name: string | null; character: string | null; second?: string; team?: number }[];
   turnOrderRolls: Record<string, number[][]>;
+  /** Cards drawn in this room's earlier games (they started at the bottom of their decks). */
+  recentCards?: string[];
   actions: { at: number; action: Action }[];
   startedAt: number;
   finishedAt?: number;
@@ -227,9 +229,6 @@ export class GameController {
   /** Bumped on every applied action; a bot whose action was refused waits for the next change. */
   private version = 0;
   private botBlockedAt = -1;
-  private quickTimer: Timer | null = null;
-  /** Quick mode: when the game ends on time (server clock, ms). */
-  private quickEndsAt: number | null = null;
   private abandonTimer: Timer | null = null;
   private turnNumber = 0;
   private turnStartedAt = 0;
@@ -238,6 +237,8 @@ export class GameController {
   /** That player did something by hand during the turn. */
   private turnTouched = false;
   stats: GameStats = { rentPaid: {}, rentEarned: {}, rentByTile: {} };
+  /** Cards drawn in this room so far, oldest first: the next game deals them last. */
+  private drawnCards: string[] = [];
 
   constructor(private o: ControllerOptions) {
     this.d = o.data ?? defaultData;
@@ -247,7 +248,7 @@ export class GameController {
     this.botDelayMs = o.botDelayMs ?? 800;
     const room = this.d.config.room;
     this.settings = {
-      ...defaultConfig(this.d, room.defaults.mode),
+      ...defaultConfig(this.d),
       board: room.defaults.board,
       maxPlayers: room.maxPlayers,
       allowSpectators: room.defaults.allowSpectators,
@@ -680,14 +681,6 @@ export class GameController {
   private applySettings(m: Record<string, unknown>): void {
     const next = { ...this.settings };
     const room = this.d.config.room;
-    if (m.mode !== undefined) {
-      if (m.mode !== 'classic' && m.mode !== 'quick') throw new RoomError('BAD_CONFIG', 'mode');
-      if (m.mode !== next.mode) {
-        next.scholarshipFund = room.defaults.scholarshipFund[m.mode];
-        next.landRush = room.defaults.landRush[m.mode];
-      }
-      next.mode = m.mode;
-    }
     if (m.board !== undefined) {
       if (m.board !== 'auto' && !room.boards.includes(m.board as BoardId)) throw new RoomError('BAD_CONFIG', 'board');
       next.board = m.board as BoardChoice;
@@ -810,7 +803,6 @@ export class GameController {
       code: this.o.code,
       seed,
       config: {
-        mode: this.settings.mode,
         characters: this.settings.characters,
         scholarshipFund: this.settings.scholarshipFund,
         buildingLimit: this.settings.buildingLimit,
@@ -819,6 +811,7 @@ export class GameController {
       },
       players: [],
       turnOrderRolls: order.rolls,
+      recentCards: [...this.drawnCards],
       actions: [],
       startedAt: this.clock.now(),
     };
@@ -908,20 +901,13 @@ export class GameController {
     }));
     const players = log.players.map((p) => ({ ...p, name: p.name ?? undefined }));
     if (!this.o.data) this.d = dataFor(log.config.board);
-    const created = createGame({ players, seed: log.seed, config: log.config }, this.d);
+    const created = createGame({ players, seed: log.seed, config: log.config, recentCards: log.recentCards }, this.d);
     this.state = created.state;
     this.phase = 'playing';
     this.turnNumber = this.state.turn.number;
     this.turnStartedAt = this.clock.now();
     this.turnPlayer = this.state.players[this.state.turn.current].id;
     this.turnTouched = false;
-    if (log.config.mode === 'quick') {
-      this.quickEndsAt = this.clock.now() + this.d.config.quickMode.timeLimitMin * 60_000;
-      this.quickTimer = this.clock.setTimeout(
-        () => this.systemAction({ type: 'endGame' }),
-        this.d.config.quickMode.timeLimitMin * 60_000,
-      );
-    }
     this.broadcastRoom();
     this.afterChange(created.events);
   }
@@ -1076,6 +1062,7 @@ export class GameController {
         liquidation: ['liquidation', t.liquidationSec],
         revealCard: ['reveal', t.revealCardSec ?? t.buyDecisionSec],
         payRent: ['rent', t.payRentSec ?? t.buyDecisionSec],
+        payTax: ['rent', t.payRentSec ?? t.buyDecisionSec],
         gamble: ['decision', t.gambleSec ?? t.buyDecisionSec],
         sicboBet: ['decision', t.sicboBetSec ?? t.buyDecisionSec],
       };
@@ -1280,9 +1267,11 @@ export class GameController {
 
   // ------------------------------------------------------------ end
 
+  /** Rents for the results screen, and which cards the table has seen. */
   private collectStats(events: GameEvent[]): void {
     const add = (m: Record<string, number>, k: string, v: number) => (m[k] = (m[k] ?? 0) + v);
     for (const e of events) {
+      if (e.type === 'cardDrawn') this.drawnCards = [...this.drawnCards.filter((id) => id !== e.cardId), e.cardId as string];
       if (e.type !== 'payment' || e.kind !== 'rent') continue;
       const amount = e.amount as number;
       add(this.stats.rentPaid, e.from as string, amount);
@@ -1319,8 +1308,6 @@ export class GameController {
     this.clearDecision();
     this.botTimer?.clear();
     this.botTimer = null;
-    this.quickTimer?.clear();
-    this.quickEndsAt = null;
     this.abandonTimer?.clear();
     this.abandonTimer = null;
     for (const t of this.tradeTimers.values()) t.clear();
@@ -1350,9 +1337,6 @@ export class GameController {
     this.clearDecision();
     this.botTimer?.clear();
     this.botTimer = null;
-    this.quickTimer?.clear();
-    this.quickEndsAt = null;
-    this.quickTimer = null;
     for (const t of this.tradeTimers.values()) t.clear();
     this.tradeTimers.clear();
     for (const t of this.disconnectTimers.values()) t.clear();
@@ -1390,7 +1374,6 @@ export class GameController {
       })),
       spectators: this.spectators.size,
       now: this.clock.now(),
-      quickEndsAt: this.phase === 'playing' ? this.quickEndsAt : null,
       picking: picker
         ? { order: this.pickOrder, index: this.pickIndex, current: picker.id, available: this.availableCharacters(), clock: this.clockInfo() }
         : null,

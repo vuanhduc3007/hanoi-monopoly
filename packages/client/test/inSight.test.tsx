@@ -124,7 +124,7 @@ it('every screen opens at its top: the game started with the board cut off after
   const room = (phase: RoomView['phase']): RoomView => ({
     code: 'ABC234',
     phase,
-    settings: { mode: 'classic', board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick' },
+    settings: { board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick' },
     you: 'u1',
     seats: ['Một', 'Hai'].map((name, i) => ({ id: `u${i + 1}`, name, host: i === 0, ready: true, character: null, connected: true, control: 'human', botReason: null, team: null })),
     spectators: 0,

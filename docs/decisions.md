@@ -944,3 +944,135 @@ Kết quả: lệch xa nhất ±3,5 điểm phần trăm, là F0 chứng khoán 
 | Cán bộ thuế | +3,2 | +2,4 | -0,8 | -0,8 | -1,3 | +1,8 | +1,9 | -2,2 | -1,2 | -0,8 | +0,3 | +0,7 | -0,5 | -0,3 | +0,5 | -0,7 | -1,7 | +2,6 | +0,7 | +2,4 | +1,2 |
 | Đại Ái Tiên Tôn | +1,4 | +1,6 | +1,5 | +0,4 | +0,9 | -1,6 | +0,9 | +1,3 | +0,8 | -0,6 | +0,5 | +2,3 | +1,0 | -0,5 | +1,7 | +2,5 | +1,2 | +1,0 | +1,3 | -0,1 | +1,0 |
 | *Sai số (±)* | 2,5 | 2,0 | 1,9 | 1,7 | 1,4 | 2,5 | 2,0 | 1,7 | 1,6 | 1,3 | 2,0 | 2,1 | 2,0 | 1,7 | 2,0 | 2,0 | 1,7 | 1,7 | 1,4 | 1,7 | 1,4 |
+
+
+## 30 nhân vật, 160 lá thẻ, bỏ chế độ Nhanh, nhẹ máy hơn (2026-12-20)
+
+### Yêu cầu
+
+- Đại Ái Tiên Tôn quay ngược được cả trước khi trả thuế. SVBK: lương cứng tăng lên 350 hoặc 400 sau một số lần qua Hoàng thành.
+- Bỏ chế độ Nhanh: Sốt đất đã giữ cho ván kết thúc.
+- Làm lại Streamer Tộc trưởng, Tín dụng đen, Tổ trưởng dân phố. Thêm 10 nhân vật, thêm thẻ của từng nhân vật, cân bằng lại toàn bộ.
+- Xem vì sao vài lá thẻ ra quá nhiều, và vì sao game lag.
+
+### Bỏ chế độ Nhanh
+
+- Bỏ hẳn `mode`, khối `quickMode`, `housesForHotelQuick`, `jailMaxTurnsQuick` và đồng hồ 60 phút. Điều kiện `mode` trong `byMode` cũng bỏ; còn `teams`, `dual` và `players`.
+- Quỹ khuyến học và Sốt đất mặc định bật ở mọi phòng.
+
+### Nhân vật làm lại
+
+| Nhân vật | Trước | Nay | Vì sao |
+| --- | --- | --- | --- |
+| Đại Ái Tiên Tôn | quay ngược cuối lượt hoặc trước khi trả tiền thuê, hồi 6–9 vòng (đội 3–6) | thêm: **trước khi trả thuế** (`payTax`). Hồi 10–12 vòng, chơi đội 6 | Né được cả thuế nên kỹ năng mạnh hơn hẳn |
+| SVBK | chỉ còn thưởng Văn Miếu và giảm giá nhóm Hồng (nội tại Tốt nghiệp đã bỏ khi có kỹ năng Săn học bổng) | **Tốt nghiệp trở lại**: từ lần qua Hoàng thành **thứ 3** (đội: thứ 2), lương ít nhất **350**, bàn 48 và 56 ô **400**. Số này là tỷ ghi thẳng, không nhân theo bàn. Học bổng tối đa 80 ở mọi bàn | Theo yêu cầu |
+| Streamer Tộc trưởng | Lên sóng: chỉ hứng thuế, phí, phạt của đối thủ, hồi 4–10 vòng | nhận **quà mở màn 60** ngay khi bật, hứng như cũ, và đến lượt kế người xem (ngân hàng) tặng thêm **20% mọi khoản tiền thuê đối thủ trả**; hồi 5 vòng ở mọi bàn | Bản cũ hay về tay không: một vòng không phải lúc nào cũng có ai nộp thuế |
+| Tín dụng đen | cho vay nóng 30% lãi; Giải ngân ép một đối thủ **ngẫu nhiên** vay, trả lại ×1,4 | thêm nội tại **con nợ trả tiền thuê cao hơn 30%** khi dừng ở đất của mình; Giải ngân **chọn được người vay**, trả lại ×1,6 | Cho vay giúp đối thủ sống lâu hơn; nay món nợ có sức ép thật |
+| Tổ trưởng dân phố | điểm yếu: qua Hoàng thành góp 40 vào Quỹ | bỏ điểm yếu; thêm nội tại **phí xây dựng**: đối thủ xây nhà, khách sạn hay công trình đều nộp cho mình; Họp tổ thu nhiều hơn (bàn 4 người: 40 → 90) | Không có nguồn thu nào ngoài kỹ năng |
+
+### 10 nhân vật mới
+
+Từ phác họa của chủ dự án; cột cuối ghi chỗ đã đổi hoặc thêm.
+
+| ID | Nhân vật | Nội tại | Kỹ năng | Đổi hoặc thêm so với phác họa |
+| --- | --- | --- | --- | --- |
+| C21 | Cảnh sát | ai vào Bãi giữ xe, vì bất cứ lý do gì, cũng nộp tiền cho mình | Bắt giữ một đối thủ bất kỳ | — |
+| C22 | Hướng dẫn viên du lịch | mỗi lần qua Hoàng thành lương tăng thêm một nấc (10, bàn lớn 20) | **Dẫn tour**: thay cho tung xúc xắc, đi thẳng về Hoàng thành nhận lương; đối thủ đứng trên đường đi mua vé | Thêm kỹ năng |
+| C23 | Kỹ thuật viên | trả nửa tiền ở ô điện, nước | Tăng ca: tung thêm một lần trước lượt chính; chỗ dừng giữa chừng chỉ cho mua đất trống hoặc nhận Quỹ ở Văn Miếu, không trả tiền, không rút thẻ | Làm rõ "không cần trả tiền" để không né được cả thẻ xấu lẫn ăn thẻ tốt |
+| C24 | Tù nhân | ngồi tù: tiền thuê mọi ô tăng, và nhận lương sau mỗi lượt | Tự thú: vào tù ngay | — |
+| C25 | Phú thợ điện | xây Hạ áp → Trung áp → Cao áp → Siêu cao áp ở Điện lực; mua ô này giảm 30%; ép mua lại với 150% giá gốc | Lắp điện mặt trời: đến hết ván, một phần tiền thuê của ô đã chọn về tay mình | Lắp được cả trên đất mình (khi đó ngân hàng trả thêm phần đó) để kỹ năng không vô dụng lúc đầu ván |
+| C26 | Thủy Tinh | như trên với Nước sạch: Giếng khoan → Trạm bơm → Nhà máy nước → Thủy cung | Dâng nước: chọn 1 cạnh bàn, đất đối thủ ở đó giảm nửa tiền thuê trong vài lượt của mình, **đất mình ở đó tăng nửa** | Thêm phần tăng: chỉ giảm thuê thì chính người dùng cũng thiệt |
+| C27 | MC danh hài | đối thủ rút thẻ thì ngân hàng trả cát xê cho mình | Nâng đỡ: đối thủ sắp trả thuê cho người khác bị chuyển sang ô đắt nhất của mình mà vẫn rẻ hơn ô đó. **Khi chỉ còn 2 phe**: đối thủ dừng ở ô của mình thì chuyển sang ô đắt kế tiếp của mình | Thêm nội tại; cách chơi ở bàn 2 người |
+| C28 | Thuyền trưởng | xây Bến đậu → Kho hàng → Sào huyệt trên bến xe, ga, sân bay | Ra khơi: thay cho tung xúc xắc, tới một bến bất kỳ | Dịch chuyển là kỹ năng, không phải nội tại |
+| C29 | J79 | ai tung đôi, kể cả mình, ngân hàng trả tiền bản quyền cho mình | Mở concert trên một ô đất của mình: đến lượt kế, đối thủ đi ngang qua hay dừng lại đều mua vé bằng 25% tiền thuê ô đó | Thêm nội tại. Lời thoại giữ trung tính, không nhắc người thật |
+| C30 | Tiếp viên hàng không | giữ Nội Bài (không thế chấp) thì đối thủ dừng ở ô **sát hai bên** được đưa ra sân bay và trả tiền ở đó; tiền thuê sân bay cao hơn; mua ô này giảm 30%, ép mua lại 150% | Bay nhanh: sau khi tung, tung thêm viên thứ ba và đi thêm | Ô bên cạnh tùy bàn: 40 ô là Hồ Tây và Hanoi Event, 48 ô P28 và P18, 56 ô P14 và P15. Ô đã có nhà thì không đưa đón, để không cướp tiền thuê lớn của chủ ô |
+
+- **Nội tại ẩn**: Phú thợ điện và Thủy Tinh cùng đội (hoặc cùng một người ở Song nhân vật) thì tiền thuê ô Điện lực và Nước sạch nhân đôi. Bảng nhân vật chỉ ghi "Nội tại ẩn: ???".
+- Công trình trên bến, điện, nước dùng chung luật với nhà: chỉ xây trong lượt mình, không giao dịch, không thế chấp khi còn công trình, bán lại được nửa giá. Không tính vào kho nhà của ngân hàng.
+- Ép mua (`forceBuy`): chỉ trong lượt của mình, khi không còn gì đang chờ. Chủ cũ nhận đủ tiền; công trình trên ô được bán trả họ nửa giá; ô đang thế chấp thì ngân hàng thu tiền chuộc trước.
+
+### Thẻ
+
+- **Vì sao "cà phê Hồ Tây" ra nhiều**: việc xáo bài không sai. Trong 26 lá Cơ hội có 2 lá cùng đưa tới Hồ Tây (CH03 và CH22), và mỗi ván trộn lại từ đầu nên lá vừa thấy ở ván trước có thể ra ngay lượt đầu ván sau.
+- CH22 đổi thành "Xem pháo hoa từ đài quan sát Lotte". Phòng nhớ các lá đã rút và đặt chúng ở nửa dưới bộ bài của ván sau (`recentCards`).
+- Thêm 63 lá: 160 lá tất cả. Nhân vật nào cũng có ít nhất hai lá nhắc tới mình, thường là một lá lợi và một lá hại. Lá của nhân vật chỉ vào bộ khi nhân vật đó có trong ván (`needsCharacter`), để bộ bài không đầy những lá chỉ chạy phương án dự phòng.
+- Loại thẻ mới: nhận một phần Quỹ (CD25), hồi kỹ năng ngay (CH32, CD26, CH37, EV82), đặc xá (EV48), đấu giá một ô trống ngẫu nhiên (EV49).
+
+### Lag
+
+Đo bản đang phát hành (4abf10c) và bản này bằng cùng một kịch bản: bàn 56 ô, 8 người, 45 nước đi liên tiếp, màn hình 1366×768, một máy tính khá nhanh. Số là trung vị. Máy yếu và điện thoại chưa đo trực tiếp: ở đó các con số lớn hơn nhiều lần, tỉ lệ giảm thì tương tự.
+
+| | Trước | Nay |
+| --- | --- | --- |
+| Lệnh vẽ mỗi khung hình 3D, đầu ván | 143 | 25 |
+| Lệnh vẽ mỗi khung hình 3D, bàn kín nhà và khách sạn | 626 | 91 |
+| Thời gian máy tính cho một khung 3D, bàn kín nhà | 1,6 ms | 0,4 ms |
+| Giao diện xử lý một nước đi, đầu ván | 3,6 ms | 2,5 ms |
+| Giao diện xử lý một nước đi, bàn kín nhà | 5,4 ms | 2,9 ms |
+| Mở khung mua đất, xây nhà | 24 ms | 10 ms (lần đầu 23 ms) |
+| Lần khựng dài nhất trong 45 nước đi đầu ván | 166 ms | 70 ms |
+
+- Quân cờ và nhà trước đây là hàng chục mảnh rời, mỗi mảnh một lệnh vẽ. Nay mỗi quân, mỗi cụm nhà gộp thành 2 khối (nét mực và thân tô màu theo đỉnh).
+- Mỗi lần mua đất, xây nhà, khung 3D mở một ngữ cảnh GPU mới. Nay tất cả dùng chung một khung.
+- Cảnh 3D ngừng vẽ ngay khi xúc xắc đã nằm yên (khoảng 2,5 giây sau khi tung; trước đây vẽ tiếp tới khoảng 4,5 giây). Bàn 2D chỉ vẽ lại những ô có thay đổi.
+- Không phải do máy chủ: mỗi nước đi xử lý dưới 0,1 ms, gói tin khoảng 4,5 KB, máy chủ đặt ở Singapore.
+
+### Cách xếp trong ô
+
+Icon trước đây chỉ được phần chỗ mà tên và giá để lại. Đo trên bàn 56 ô rộng 590 px: 27/56 icon thấp hơn 12 px, sáu icon mất hẳn, sáu giá tiền bị cắt. Nay:
+
+- Ô ở hai cạnh bên thấp và rộng nên giá đứng cạnh icon, tên nằm dưới cả hai.
+- Mỗi tên ô có cỡ chữ riêng (`lib/tileFit.ts`): lớn nhất có thể mà icon vẫn còn chỗ và tên vẫn nằm trọn trong ô. Tên mới thêm vào `board.json` cũng tự có cỡ chữ; test báo nếu tên quá dài.
+- Mọi kích thước trong ô tính theo cạnh ngắn của ô, nên bàn 40, 48 và 56 ô giống nhau ở mọi bề rộng.
+- Màn quá hẹp để hiện tên thì icon và giá to lên, dùng luôn chỗ của tên.
+
+Cùng cách đo ấy: icon nhỏ nhất 10,9 px, bốn icon dưới 12 px, không giá nào bị cắt. Đo lại trên cả ba bàn ở 16 bề rộng từ 300 đến 1000 px, lúc đất chưa bán và giữa ván: không ô nào tràn.
+
+### Phiên bản
+
+Máy chủ từ chối trang mở từ bản cũ (khác danh sách nhân vật, thẻ, hoặc `PROTOCOL`) và báo tải lại trang: bản cũ không biết vẽ nhân vật và thẻ mới. Vì vậy **phải tải bản build mới lên itch.io ngay sau khi máy chủ chạy bản này**.
+
+### Cân bằng lại
+
+- Cách làm khác trước: kỹ năng và nội tại giữ số tròn, dễ nhớ và gần giống nhau ở mọi bàn; **tiền khởi đầu là núm chỉnh riêng của từng nhân vật ở từng loại bàn** (trường `startingCash`, có thể ghi đè trong `byTableSize` và `byMode`; `characterFor` tự thêm vào nội tại hoặc điểm yếu). Trước đây đa số bắt đầu bằng 1.500, còn các con số của kỹ năng thì lẻ tẻ.
+- Bàn 6 và 8 người: 100 tỷ tiền khởi đầu chỉ đổi được 1,0 và 0,6 điểm %, nên nhân vật nào chạm giới hạn (1.000 hoặc 2.000) thì chỉnh thêm kỹ năng.
+- Công cụ tự chỉnh: chơi thử hai lần với tiền khởi đầu lệch ±200, khớp đường thẳng cho từng nhân vật, rồi hai bước sửa. Sau đó chơi lại với seed chưa dùng để kiểm chứng. Bàn 5 và 7 người dùng chung kỹ năng với bàn 6 và 8 người nhưng có tiền khởi đầu riêng (mục `teams: false` trong `byMode`): để chung thì Hướng dẫn viên du lịch lệch +9,0 ở bàn 5 người. Bàn 8 người chia đội chỉnh theo trung bình của 2 đội và 4 đội.
+
+Kiểm chứng bằng 216.000 ván bot trên 14 loại bàn, với hai seed không dùng lúc chỉnh (909 và 505). Nhân vật lệch xa nhất là Tiếp viên hàng không ở bàn 8 người chia 2 đội, **−3,0 điểm %**; 97% số ô trong bảng lệch không quá 2 điểm, 79% không quá 1 điểm. Trước đợt này mức lệch xa nhất là khoảng 3,5 điểm với 20 nhân vật.
+
+Mỗi ô là tỉ lệ thắng trừ mức công bằng (ví dụ bàn 4 người: 25%), tính bằng điểm %. Cột: C2–C8 là bàn thường 2–8 người; T4 là 4 người chia 2 đội; T6×2, T6×3, T8×2, T8×4 là 6 và 8 người chia 2, 3, 4 đội; S2, S3 là Song nhân vật 2 và 3 người. Đây là kết quả của bot: người chơi giỏi có thể khai thác một số kỹ năng tốt hơn bot (Nâng đỡ, Tăng ca, Bay nhanh, Dâng nước).
+
+| Nhân vật | C2 | C3 | C4 | C5 | C6 | C7 | C8 | T4 | T6×2 | T6×3 | T8×2 | T8×4 | S2 | S3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Thiếu gia Vin | +0,6 | −0,2 | +0,2 | +0,5 | +0,5 | −0,3 | −0,1 | +0,8 | −1,3 | −0,4 | +0,5 | −0,1 | −0,1 | 0,0 |
+| Ninja Lead | +1,0 | +0,9 | −0,1 | −0,1 | +1,3 | +0,4 | +0,6 | 0,0 | +0,9 | 0,0 | −0,1 | −0,8 | +2,1 | +0,5 |
+| Tài xế Grab | −0,2 | +0,8 | 0,0 | +0,5 | +0,9 | −1,3 | −0,1 | +0,4 | −2,1 | +0,8 | −1,1 | +0,4 | +0,9 | −0,9 |
+| Idol TikTok | +0,6 | +0,2 | 0,0 | −0,1 | −0,1 | +0,4 | 0,0 | −1,0 | −0,9 | +1,4 | −0,3 | −2,2 | 0,0 | −0,1 |
+| Cò đất | +0,5 | −0,8 | 0,0 | +0,7 | −0,6 | +0,8 | −1,1 | −0,2 | +1,1 | −1,9 | +0,7 | −0,2 | −0,5 | −0,2 |
+| Nghiện Tarot | −0,5 | +0,5 | +0,6 | −0,6 | −1,1 | −0,4 | −0,8 | −0,2 | +0,4 | +0,4 | +1,1 | −1,2 | −0,9 | −0,1 |
+| SVBK | +0,5 | −0,1 | −1,3 | −0,1 | +0,4 | +0,2 | −0,4 | +0,5 | −0,9 | +1,2 | −0,1 | +0,3 | +0,8 | −0,8 |
+| Nô lệ tư bản | +0,2 | +0,2 | +1,3 | −0,6 | 0,0 | +0,5 | +0,9 | +0,3 | +0,4 | +2,0 | +0,9 | +1,0 | 0,0 | −0,4 |
+| Con bạc | −0,3 | −0,6 | −1,1 | −0,2 | −0,5 | +0,3 | 0,0 | −1,0 | −0,3 | −0,2 | +1,0 | −1,1 | −0,7 | +0,9 |
+| Thợ xây | −0,5 | −1,5 | −0,8 | −0,2 | +0,1 | −0,3 | −0,1 | −0,3 | +0,5 | −0,7 | −0,4 | +0,6 | +0,3 | +0,4 |
+| F0 chứng khoán | −0,6 | −0,1 | −0,1 | −0,7 | −0,3 | −0,3 | +0,2 | +0,5 | +0,1 | −0,5 | +0,2 | −0,4 | 0,0 | −0,6 |
+| Tổ trưởng dân phố | −0,2 | +0,1 | −0,2 | +0,4 | +0,3 | +0,6 | +0,7 | −0,2 | 0,0 | −0,3 | +0,6 | −0,2 | −0,3 | +0,9 |
+| Thánh săn sale | +0,5 | +1,2 | +0,3 | +1,2 | +0,1 | +0,2 | −0,3 | +0,3 | −2,4 | +2,5 | −1,3 | +1,3 | +0,5 | +1,0 |
+| Chủ trọ | +0,2 | −0,1 | +0,1 | −0,7 | −1,0 | +0,2 | +0,6 | +0,2 | +0,7 | −1,1 | −0,5 | −0,4 | +0,7 | +0,5 |
+| Thầy phong thủy | +1,0 | −0,3 | −0,9 | −0,3 | −1,4 | −1,5 | −1,3 | +0,3 | +1,3 | −1,0 | −0,2 | −0,2 | +1,3 | +0,8 |
+| Tín dụng đen | 0,0 | −0,4 | +0,4 | +0,2 | +0,6 | −0,3 | +0,2 | 0,0 | +0,9 | −1,0 | +0,4 | +1,4 | −0,4 | +0,5 |
+| Bác sĩ lạ | −0,3 | −0,1 | +1,1 | −0,6 | −0,9 | −1,1 | +0,6 | +0,2 | +0,9 | −0,1 | +1,5 | −1,1 | −0,1 | −0,6 |
+| Streamer Tộc trưởng | −0,5 | +0,7 | −0,2 | −0,1 | +0,3 | −0,8 | +0,8 | −0,2 | +1,7 | −1,2 | +0,1 | +1,6 | −0,3 | +0,3 |
+| Cán bộ thuế | −0,8 | 0,0 | −0,3 | −0,7 | +0,1 | −0,9 | −0,6 | +0,1 | +0,9 | −0,4 | −1,2 | +0,7 | +0,3 | −0,4 |
+| Đại Ái Tiên Tôn | −1,3 | −0,5 | +0,1 | +0,1 | −0,5 | +1,1 | −0,1 | −0,4 | −0,7 | +0,8 | −0,4 | +1,7 | −0,8 | −0,5 |
+| Cảnh sát | +0,6 | −0,3 | −0,1 | −0,3 | −0,6 | +0,5 | −0,2 | −0,9 | +0,4 | +0,2 | −1,1 | −0,3 | +1,0 | −0,1 |
+| Hướng dẫn viên du lịch | +0,7 | −0,1 | +1,1 | +1,2 | −0,1 | +0,9 | −1,9 | +0,4 | +0,6 | −0,4 | +1,6 | −1,9 | −0,1 | +0,2 |
+| Kỹ thuật viên | −0,7 | +0,8 | −0,6 | −0,1 | +0,5 | +0,1 | +0,3 | +1,1 | −1,0 | +1,5 | −2,4 | +1,4 | −0,5 | −0,2 |
+| Tù nhân | −0,5 | −0,1 | +0,2 | 0,0 | +0,4 | −0,9 | +0,1 | 0,0 | −0,6 | −1,7 | +0,1 | +0,3 | +0,5 | −0,4 |
+| Phú thợ điện | −0,6 | +0,4 | 0,0 | +0,3 | +0,5 | +0,5 | −0,2 | 0,0 | −0,4 | +1,4 | −1,6 | +1,7 | +0,1 | −1,2 |
+| Thủy Tinh | +0,4 | −0,4 | +0,7 | −0,1 | −0,4 | +0,8 | +0,1 | +0,3 | +0,2 | −0,8 | +2,3 | −2,7 | −0,7 | −0,1 |
+| MC danh hài | +1,6 | −0,8 | −0,3 | −1,0 | −0,2 | +0,2 | +0,4 | +0,7 | +2,3 | −1,6 | +2,7 | −1,5 | 0,0 | 0,0 |
+| Thuyền trưởng | −0,2 | +0,1 | −0,1 | −0,1 | 0,0 | +0,8 | 0,0 | −0,8 | −0,3 | −0,8 | −0,5 | +1,0 | −0,2 | −0,6 |
+| J79 | −0,3 | −0,6 | −0,2 | −0,1 | +0,6 | +0,6 | −0,5 | −1,1 | −1,0 | +0,7 | +0,3 | −1,3 | −2,3 | +1,2 |
+| Tiếp viên hàng không | −0,7 | +1,1 | 0,0 | +1,3 | +1,2 | −0,8 | +2,3 | +0,3 | −1,5 | +1,1 | −3,0 | +2,2 | −0,5 | +0,1 |
+| *sai số ±* | 1,4 | 1,3 | 1,2 | 1,1 | 1,1 | 1,0 | 0,9 | 1,4 | 1,4 | 1,3 | 1,3 | 1,2 | 1,4 | 1,3 |
+| *số vòng (trung vị)* | 37 | 34 | 35 | 36 | 43 | 41 | 49 | 21 | 19 | 23 | 17 | 25 | 37 | 35 |

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   auctionStartBid,
+  concertTicketOf,
   mortgageOffer,
   auditAmount,
   buyoutPriceFor,
@@ -9,17 +10,33 @@ import {
   loanOfferFor,
   portalTargetsFor,
   raisableCash,
+  sideOfTile,
+  tourGuestsOf,
   whyCantBuild,
   whyCantFreeBuild,
   whyCantMoveHouse,
   whyCantBuyout,
   whyCantRewind,
+  whyCantSolar,
   type BuildBlock,
   type PublicState,
 } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
-import { cardName, describeCard, groupName, money, sicboName, t, tileName } from '../i18n/vi';
-import { isMyTurn, me, nameOf, ownedBy, readySkill, skillsOf, teammates, traitOf, unmortgageCost, waitingFor, type OwnSkill } from '../lib/selectors';
+import { cardName, describeCard, groupName, money, sicboName, sideName, t, tileName } from '../i18n/vi';
+import {
+  isMyTurn,
+  me,
+  nameOf,
+  ownedBy,
+  ownedBySide,
+  readySkill,
+  skillsOf,
+  teammates,
+  traitOf,
+  unmortgageCost,
+  waitingFor,
+  type OwnSkill,
+} from '../lib/selectors';
 import { act, send } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { useAnimSettled } from '../store';
@@ -31,13 +48,13 @@ interface Props {
   room: RoomView;
   openAssets: () => void;
   openTrade: () => void;
-  /** Du lịch / Flash sale: the player is choosing a tile on the board. */
+  /** Du lịch, Flash sale, Lắp điện mặt trời: the player is choosing a tile on the board. */
   pick?: PickMode;
   setPick?: (mode: PickMode) => void;
 }
 
 /** Choosing a tile on the board for a skill. */
-export type PickMode = 'travel' | 'flash' | null;
+export type PickMode = 'travel' | 'flash' | 'solar' | null;
 
 /** S6 — whatever the game is waiting for, from the viewer's side. */
 export function Decision({ state, room, openAssets, openTrade, pick = null, setPick = () => undefined }: Props) {
@@ -78,6 +95,19 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
     );
   }
 
+  /** Nghịch chuyển quang âm: turn the turn back instead of paying. */
+  const rewindButton = (
+    <button data-coach="skill" onClick={() => act({ type: 'useSkill', skill: 'rewind' })}>
+      {t.act.rewindUse(readySkill(self, 'rewind')?.name ?? '')}
+    </button>
+  );
+  /** Short of cash: raise it right here (sell, mortgage, trade) before choosing. */
+  const raiseButtons = (
+    <>
+      <button data-coach="assets" onClick={openAssets}>{t.board.assets}</button>
+      <button data-coach="trade" onClick={openTrade}>{t.board.trade}</button>
+    </>
+  );
   let body: JSX.Element;
   switch (pend?.type) {
     case 'buy': {
@@ -127,11 +157,13 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
       break;
     }
     case 'postRoll': {
-      const sum = pend.dice.reduce((a, b) => a + b, 0);
+      const sum = pend.dice.reduce((a, b) => a + b, 0) + (pend.extra ?? 0);
       const adjust = traitOf(self, 'adjust_roll');
       const canAdjust = !!adjust && !self.lapAdjustUsed && self.adjustUses < ((adjust.maxUses as number) ?? Infinity);
       const dirs: number[] = (adjust?.directions as number[]) ?? [1, -1];
       const canReroll = !!readySkill(self, 'reroll');
+      // Bay nhanh: one more die on top (not on the roll that leaves jail).
+      const thirdDie = pend.context === 'normal' && pend.extra === undefined ? readySkill(self, 'third_die') : undefined;
       body = (
         <>
           <p>{t.act.postRoll(sum)}</p>
@@ -139,6 +171,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
             {canAdjust && dirs.includes(-1) && <button onClick={() => act({ type: 'adjustStep', delta: -1 })}>{t.act.stepMinus}</button>}
             {canAdjust && dirs.includes(1) && <button onClick={() => act({ type: 'adjustStep', delta: 1 })}>{t.act.stepPlus}</button>}
             {canReroll && <button onClick={() => act({ type: 'useSkill', skill: 'reroll' })}>{t.act.reroll}</button>}
+            {thirdDie && <button onClick={() => act({ type: 'useSkill', skill: 'third_die' })}>{t.act.thirdDie(thirdDie.name)}</button>}
             <button className="primary" onClick={() => act({ type: 'confirmRoll' })}>
               {t.act.confirm}
             </button>
@@ -179,24 +212,28 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
                 {t.act.rentDiscountUse(money(Math.ceil(pend.raw * (1 - off) - 1e-9)))}
               </button>
             )}
-            {/* Nghịch chuyển quang âm: turn the turn back instead of paying. */}
-            {pend.rewind && (
-              <button data-coach="skill" onClick={() => act({ type: 'useSkill', skill: 'rewind' })}>
-                {t.act.rewindUse(readySkill(self, 'rewind')?.name ?? '')}
-              </button>
-            )}
-            {/* Short of cash: raise it right here (sell, mortgage, trade) before choosing. */}
-            {self.cash < pend.task.amount && (
-              <>
-                <button data-coach="assets" onClick={openAssets}>{t.board.assets}</button>
-                <button data-coach="trade" onClick={openTrade}>{t.board.trade}</button>
-              </>
-            )}
+            {pend.rewind && rewindButton}
+            {self.cash < pend.task.amount && raiseButtons}
           </div>
         </>
       );
       break;
     }
+    case 'payTax':
+      // Only asked when the turn can be turned back; everybody else's tax is paid at once.
+      body = (
+        <>
+          <p className="rent-due">{t.act.taxDue(tileName(pend.task.reason), money(pend.task.amount))}</p>
+          <div className="buttons">
+            <button className="primary pay" data-coach="pay" onClick={() => act({ type: 'payRent' })}>
+              {t.act.payRent(money(pend.task.amount))}
+            </button>
+            {rewindButton}
+            {self.cash < pend.task.amount && raiseButtons}
+          </div>
+        </>
+      );
+      break;
     case 'revealCard':
       body = <p>{t.act.flipHint}</p>;
       break;
@@ -333,6 +370,16 @@ function TurnActions({
       </>
     );
   }
+  if (pick === 'solar' && readySkill(self, 'solar_panel')) {
+    return (
+      <>
+        <p className="travel-hint">{t.act.solarPick}</p>
+        <div className="buttons">
+          <button onClick={() => setPick(null)}>{t.act.solarCancel}</button>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       {self.inJail && roll && <p>{t.act.jailPrompt}</p>}
@@ -373,23 +420,154 @@ function TurnActions({
 function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: PublicState; room: RoomView; setPick: (mode: PickMode) => void }) {
   const self = me(room, state)!;
   const { skill } = own;
-  const use = (how: { target?: string; group?: string; propertyId?: string; from?: string } = {}) => act({ type: 'useSkill', skill: skill.type, ...how });
+  const use = (how: { target?: string; group?: string; propertyId?: string; from?: string; side?: number; position?: number } = {}) =>
+    act({ type: 'useSkill', skill: skill.type, ...how });
   const [open, setOpen] = useState(false);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
   if (own.used) {
     return own.cooldown ? <p className="muted skill-cooldown">{t.act.skillCooldown(skill.name, own.cooldown)}</p> : null;
   }
   if (state.pending) return null;
-  if (skill.type === 'forced_loan') {
-    const amount = skill.amount as number;
-    const owed = Math.ceil(amount * (skill.repayRate as number) - 1e-9);
-    const anyone = state.players.some((p) => p.id !== self.id && !p.bankrupt && !teammates(state, self.id, p.id));
+  // Instead of the roll (or before it), never from jail.
+  if (['tour', 'overtime', 'self_jail', 'sail'].includes(skill.type) && (state.turn.phase !== 'roll' || self.inJail)) return null;
+  const isOpponent = (id: string) => id !== self.id && !teammates(state, self.id, id);
+  /** A skill that asks something first: the button opens the choices. */
+  const choosing = (label: string, hint: string, choices: ReactNode, disabled = false) => (
+    <div className="skill">
+      <button data-coach="skill" disabled={disabled} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t.act.skills}: {label}
+      </button>
+      {(open || disabled) && (
+        <div className="buttons">
+          <span className="muted">{hint}</span>
+          {!disabled && choices}
+        </div>
+      )}
+    </div>
+  );
+  if (skill.type === 'arrest') {
+    const targets = state.players.filter((p) => isOpponent(p.id) && !p.bankrupt && !p.inJail);
+    return choosing(
+      skill.name,
+      targets.length ? t.act.arrestPick : t.act.arrestNobody,
+      targets.map((p) => (
+        <button key={p.id} onClick={() => (setOpen(false), use({ target: p.id }))}>
+          {nameOf(room, p.id)} · {D.board[p.position].name}
+        </button>
+      )),
+      targets.length === 0,
+    );
+  }
+  if (skill.type === 'tour') {
+    const here = self.position === 0;
     return (
       <div className="skill">
-        <button data-coach="skill" disabled={self.cash < amount || !anyone} onClick={() => use()}>
-          {t.act.skills}: {t.act.forcedLoan(money(amount), money(owed))}
+        <button data-coach="skill" disabled={here} title={here ? t.act.tourHere : undefined} onClick={() => use()}>
+          {t.act.skills}: {t.act.tour(skill.name, tourGuestsOf(state, self.id, D).length, money(skill.ticket as number))}
         </button>
       </div>
+    );
+  }
+  if (skill.type === 'overtime' || skill.type === 'self_jail') {
+    return (
+      <div className="skill">
+        <button data-coach="skill" onClick={() => use()}>
+          {t.act.skills}: {skill.type === 'overtime' ? t.act.overtime(skill.name) : t.act.selfJail(skill.name)}
+        </button>
+      </div>
+    );
+  }
+  if (skill.type === 'sail') {
+    const stations = D.board.filter((x) => x.type === 'transport' && x.position !== self.position);
+    return choosing(
+      skill.name,
+      t.act.sailPick,
+      stations.map((x) => {
+        const owner = state.ownables[x.ref].owner;
+        const whose = !owner ? t.act.sailFree(money(D.ownables[x.ref].price)) : owner === self.id ? t.act.sailOwn : nameOf(room, owner);
+        return (
+          <button key={x.ref} onClick={() => (setOpen(false), use({ position: x.position }))}>
+            {x.name} · {whose}
+          </button>
+        );
+      }),
+    );
+  }
+  if (skill.type === 'solar_panel') {
+    const none = !Object.keys(state.ownables).some((id) => whyCantSolar(state, id, D) === null);
+    return (
+      <div className="skill">
+        <button data-coach="skill" disabled={none} title={none ? t.act.solarNone : undefined} onClick={() => setPick('solar')}>
+          {t.act.skills}: ☀️ {skill.name}
+        </button>
+        {none && <span className="muted"> {t.act.solarNone}</span>}
+      </div>
+    );
+  }
+  if (skill.type === 'flood') {
+    const on = (side: number, mine: boolean) =>
+      Object.keys(state.ownables).filter(
+        (id) => state.ownables[id].owner && ownedBySide(state, id, self.id) === mine && sideOfTile(D, D.ownables[id].position) === side,
+      ).length;
+    return choosing(
+      skill.name,
+      t.act.floodPick,
+      [0, 1, 2, 3].map((side) => (
+        <button key={side} onClick={() => (setOpen(false), use({ side }))}>
+          {t.act.floodSide(sideName(side), on(side, false), on(side, true))}
+        </button>
+      )),
+    );
+  }
+  if (skill.type === 'promote') {
+    const waits = state.activeEffects.some((e) => e.effect.type === 'promote' && e.activator === self.id);
+    return (
+      <div className="skill">
+        {waits ? (
+          <p className="muted skill-cooldown">{t.act.promoteWaiting(skill.name)}</p>
+        ) : (
+          <button data-coach="skill" onClick={() => use()}>
+            {t.act.skills}: {skill.name}
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (skill.type === 'concert') {
+    const stages = Object.keys(state.ownables)
+      .filter((id) => ownedBySide(state, id, self.id) && !state.ownables[id].mortgaged)
+      .map((id) => ({ id, ticket: concertTicketOf(state, self.id, id, D) }))
+      .sort((a, b) => b.ticket - a.ticket);
+    return choosing(
+      skill.name,
+      stages.length ? t.act.concertPick : t.act.concertNone,
+      stages.map(({ id, ticket }) => (
+        <button
+          key={id}
+          style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
+          onClick={() => (setOpen(false), use({ propertyId: id }))}
+        >
+          {tileName(id)} · {money(ticket)}
+        </button>
+      )),
+      stages.length === 0,
+    );
+  }
+  if (skill.type === 'forced_loan') {
+    // Giải ngân: he picks the borrower, who pays back on passing the start — so say how far each one is from it.
+    const amount = skill.amount as number;
+    const owed = Math.ceil(amount * (skill.repayRate as number) - 1e-9);
+    const poor = self.cash < amount;
+    const targets = state.players.filter((p) => isOpponent(p.id) && !p.bankrupt);
+    return choosing(
+      t.act.forcedLoan(skill.name, money(amount), money(owed)),
+      poor ? t.act.forcedLoanPoor(money(amount)) : t.act.forcedLoanPick,
+      targets.map((p) => (
+        <button key={p.id} onClick={() => (setOpen(false), use({ target: p.id }))}>
+          {nameOf(room, p.id)} · {t.act.forcedLoanFar(D.board.length - p.position)}
+        </button>
+      )),
+      poor || targets.length === 0,
     );
   }
   if (skill.type === 'portal') {

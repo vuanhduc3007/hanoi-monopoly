@@ -49,40 +49,50 @@ export interface CardDef {
   effect: Effect;
   keep?: boolean;
   kind?: 'instant' | 'duration';
+  /** A card about this character: in the deck only when somebody plays them. */
+  needsCharacter?: string;
   deck: DeckName;
 }
 
 export interface CharacterDef {
   id: string;
   name: string;
+  /**
+   * What the character starts with, a base figure like `economy.startingCash` (left out: the
+   * usual sum). It is the knob that keeps characters even, so tables may have their own below.
+   * `characterFor` adds it to the sheet as a `starting_cash` trait: above the usual sum a
+   * strength, below it a weakness.
+   */
+  startingCash?: number;
   passives: Effect[];
   drawbacks: Effect[];
   skill: Effect & { name: string };
   /**
    * Different numbers for some table sizes (small tables play very differently):
    * the first entry whose `players` lists the game's player count replaces
-   * `passives` / `drawbacks` and shallow-merges into `skill`.
+   * `startingCash` / `passives` / `drawbacks` and shallow-merges into `skill`.
    */
   byTableSize?: TableSizeOverride[];
   /**
-   * Different numbers for a game mode (Nhanh), team games and / or Song nhân vật, applied
-   * after `byTableSize`: every matching entry, in order (`players` optionally narrows it).
+   * Different numbers for team games and / or Song nhân vật, applied after `byTableSize`:
+   * every matching entry, in order (`players` optionally narrows it).
    */
   byMode?: ModeOverride[];
 }
 
 export interface TableSizeOverride {
   players: number[];
+  startingCash?: number;
   passives?: Effect[];
   drawbacks?: Effect[];
   skill?: Partial<Effect>;
 }
 
 export interface ModeOverride {
-  mode?: 'classic' | 'quick';
   teams?: boolean;
   dual?: boolean;
   players?: number[];
+  startingCash?: number;
   passives?: Effect[];
   drawbacks?: Effect[];
   skill?: Partial<Effect>;
@@ -90,7 +100,6 @@ export interface ModeOverride {
 
 /** What a character's numbers depend on besides the player count. */
 export interface TableKind {
-  mode?: 'classic' | 'quick';
   teams?: boolean;
   /** Song nhân vật: everyone plays two characters. */
   dual?: boolean;
@@ -100,7 +109,6 @@ export interface TableKind {
 export function modeOverrides(def: CharacterDef, players: number, table: TableKind = {}): ModeOverride[] {
   return (def.byMode ?? []).filter(
     (m) =>
-      (m.mode === undefined || m.mode === (table.mode ?? 'classic')) &&
       (m.teams === undefined || m.teams === !!table.teams) &&
       (m.dual === undefined || m.dual === !!table.dual) &&
       (!m.players || m.players.includes(players)),
@@ -119,6 +127,7 @@ export function characterFor(d: GameData, id: string, players: number, table: Ta
         drawbacks: o.drawbacks ?? def.drawbacks,
         skill: { ...def.skill, ...o.skill } as CharacterDef['skill'],
       };
+  let cash = o?.startingCash ?? def.startingCash;
   for (const m of modeOverrides(def, players, table)) {
     out = {
       ...out,
@@ -126,8 +135,12 @@ export function characterFor(d: GameData, id: string, players: number, table: Ta
       drawbacks: m.drawbacks ?? out.drawbacks,
       skill: { ...out.skill, ...m.skill } as CharacterDef['skill'],
     };
+    cash = m.startingCash ?? cash;
   }
-  return out;
+  const usual = d.economy.startingCash;
+  if (cash === undefined || cash === usual) return out;
+  const line: Effect = { type: 'starting_cash', value: cash };
+  return cash > usual ? { ...out, passives: [...out.passives, line] } : { ...out, drawbacks: [...out.drawbacks, line] };
 }
 
 export interface Economy {
@@ -147,7 +160,7 @@ export interface Economy {
   startingCashMultiplier?: number;
   taxes: Record<string, number>;
   jailFine: number;
-  jailMaxTurns: Record<'classic' | 'quick', number>;
+  jailMaxTurns: number;
   mortgageRate: number;
   unmortgageInterest: number;
   buildingSellRate: number;
@@ -170,7 +183,7 @@ export interface Economy {
   buildingLimit: { houses: number; hotels: number };
   transportRent: number[];
   utilityMultiplier: Record<string, number>;
-  housesForHotel: Record<'classic' | 'quick', number>;
+  housesForHotel: number;
   /**
    * `floorRate`: the first bid is at least this share of the list price (rounded up to tens),
    * so a tile never goes for a token sum just because the other players are broke.
@@ -198,17 +211,15 @@ export interface CardRules {
 
 export interface RoomConfigData {
   room: {
-    modes: string[];
     maxPlayers: number;
     /** Song nhân vật (two characters each) is for tables up to this many players. */
     dualMaxPlayers: number;
     minPlayers: number;
     defaults: {
-      mode: 'classic' | 'quick';
       characters: boolean;
-      scholarshipFund: Record<'classic' | 'quick', boolean>;
+      scholarshipFund: boolean;
       buildingLimit: boolean;
-      landRush: Record<'classic' | 'quick', boolean>;
+      landRush: boolean;
       /** Song nhân vật: everyone plays two characters. */
       dual: boolean;
       allowSpectators: boolean;
@@ -241,14 +252,6 @@ export interface RoomConfigData {
    * it may send that side in one turn (a counter-offer does not count).
    */
   tradeLimits?: { openPerPartner: number; perPartnerPerTurn: number };
-  quickMode: {
-    dealPropertiesPerPlayer: number;
-    housesForHotel: number;
-    jailMaxTurns: number;
-    timeLimitMin: number;
-    endWhenBankrupt: number;
-    scoring: string;
-  };
   fund: { inflows: string[]; payout: string; start: number };
 }
 

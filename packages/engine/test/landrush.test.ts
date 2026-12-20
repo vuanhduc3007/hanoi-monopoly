@@ -93,9 +93,8 @@ describe('Sốt đất', () => {
     expect(endTurn(s).events.some((e) => e.type === 'landRush')).toBe(false);
   });
 
-  it('on in Truyền thống, off in Nhanh (which ends by the clock), unless the room says otherwise', () => {
-    expect(defaultConfig(defaultData, 'classic').landRush).toBe(true);
-    expect(defaultConfig(defaultData, 'quick').landRush).toBe(false);
+  it('is on unless the room says otherwise', () => {
+    expect(defaultConfig(defaultData).landRush).toBe(true);
   });
 
   it('starts at round 20 on the 48- and 56-tile boards, where everybody has more cash to burn; 25 on the 40-tile board', () => {

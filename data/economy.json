@@ -11,10 +11,7 @@
     "TAX2": 100
   },
   "jailFine": 50,
-  "jailMaxTurns": {
-    "classic": 3,
-    "quick": 2
-  },
+  "jailMaxTurns": 3,
   "mortgageRate": 0.5,
   "unmortgageInterest": 0.1,
   "buildingSellRate": 0.5,
@@ -48,10 +45,7 @@
     "1": 4,
     "2": 10
   },
-  "housesForHotel": {
-    "classic": 4,
-    "quick": 3
-  },
+  "housesForHotel": 4,
   "auction": {
     "startBid": 10,
     "floorRate": 0.5,

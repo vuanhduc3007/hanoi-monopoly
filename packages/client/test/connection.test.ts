@@ -1,6 +1,7 @@
 /** Getting in, dropping out and coming back: the client's side of the connection. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGame, publicView } from '@hanoi-monopoly/engine';
+import { createGame, gameVersion, publicView } from '@hanoi-monopoly/engine';
+import { t } from '../src/i18n/vi';
 import type { RoomView, SeatView } from '../src/net/protocol';
 
 const server = vi.hoisted(() => ({ create: vi.fn(), joinById: vi.fn(), reconnect: vi.fn() }));
@@ -35,7 +36,7 @@ const seat = (id: string, name: string | null): SeatView => ({
 const roomView = (phase: RoomView['phase'], seats: SeatView[]): RoomView => ({
   code: 'ABC234',
   phase,
-  settings: { mode: 'classic', board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick' },
+  settings: { board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick' },
   you: 'u1',
   seats,
   spectators: 0,
@@ -191,10 +192,82 @@ describe('getting in', () => {
     expect(store.get()).toMatchObject({ conn: 'idle', error: null });
   });
 
+  it('every knock says which version of the rules this page plays by', async () => {
+    const version = gameVersion();
+    await seated();
+    expect(server.create).toHaveBeenCalledWith('hanoi', expect.objectContaining({ version }));
+    await net.leaveRoom();
+    server.joinById.mockResolvedValue(new FakeRoom());
+    await net.joinRoom('abc234', 'Đức');
+    expect(server.joinById).toHaveBeenLastCalledWith('ABC234', expect.objectContaining({ version }));
+  });
+
+  it('an old page is told to reload, in words, and the seat waits for the new one', async () => {
+    const room = await seated();
+    const last = localStorage.getItem('hanoi-monopoly:last');
+    server.reconnect.mockRejectedValue(new Error('expired'));
+    server.joinById.mockRejectedValue(refused('CO_BAN_MOI_TAI_LAI_TRANG'));
+    room.closed(1006);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(server.joinById).toHaveBeenLastCalledWith('ABC234', expect.objectContaining({ version: gameVersion(), resume: true }));
+    expect(store.get()).toMatchObject({ room: null, conn: 'error', error: 'CO_BAN_MOI_TAI_LAI_TRANG' });
+    expect(t.errors[store.get().error!]).toContain('Tải lại trang');
+    expect(localStorage.getItem('hanoi-monopoly:last')).toBe(last);
+  });
+
+  it('a new page on a server that is not updated yet says so — it used to open the game with the new characters locked', async () => {
+    // A server from before the versions says none at all.
+    for (const old of [{}, { version: '0-old' }]) {
+      const room = new FakeRoom();
+      server.create.mockResolvedValueOnce(room);
+      await net.createRoom('Đức');
+      room.on.room(roomView('lobby', [seat('u1', 'Đức')]));
+      room.on.joined({ role: 'player', ...old });
+      expect(room.left).toBe(1);
+      // What was still on its way must not bring the room back.
+      room.on.room(roomView('picking', [seat('u1', 'Đức')]));
+      room.closed(1000);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.get()).toMatchObject({ room: null, conn: 'error', error: 'MAY_CHU_CHUA_CAP_NHAT' });
+      expect(t.errors[store.get().error!]).toContain('Máy chủ');
+    }
+    expect(server.reconnect).not.toHaveBeenCalled();
+    const room = await seated();
+    room.on.joined({ role: 'player', version: gameVersion() });
+    expect(store.get()).toMatchObject({ conn: 'connected', role: 'player', room: { phase: 'playing' } });
+  });
+
   it('"Chơi với máy" asks for computer players', async () => {
     server.create.mockResolvedValue(new FakeRoom());
     await net.createRoom('Đức', 3);
     expect(server.create).toHaveBeenCalledWith('hanoi', expect.objectContaining({ name: 'Đức', bots: 3 }));
+  });
+});
+
+describe('a button tapped twice', () => {
+  it('sends its action once until the server answers — on a slow network the second tap came back as an error', async () => {
+    const room = await seated();
+    const sent = () => room.sent.filter((x) => x === 'action').length;
+    net.act({ type: 'buy' });
+    net.act({ type: 'buy' });
+    expect(sent()).toBe(1);
+    // Another choice is not the same tap.
+    net.act({ type: 'declineBuy' });
+    expect(sent()).toBe(2);
+    // Answered: the same button again is meant (a second house on the same tile).
+    const { state } = createGame({ players: [{ id: 'u1', character: 'C08' }, { id: 'u2', character: 'C05' }], seed: 3 });
+    const build = { type: 'build', propertyId: 'P01' } as const;
+    net.act(build);
+    room.on.game({ state: publicView(state), events: [], clock: null });
+    net.act(build);
+    expect(sent()).toBe(4);
+    room.on.error({ code: 'RULE', message: 'Not enough cash' });
+    net.act(build);
+    expect(sent()).toBe(5);
+    // No answer at all: the button does not stay dead.
+    vi.advanceTimersByTime(3000);
+    net.act(build);
+    expect(sent()).toBe(6);
   });
 });
 
@@ -205,9 +278,8 @@ describe('countdowns', () => {
     room.on.clock({ clock: { kind: 'roll', deadline: server + 15_000, now: server } });
     expect(store.get().clock!.deadline - Date.now()).toBe(15_000);
     const picking = { order: ['u1'], current: 'u1', available: [], clock: { kind: 'pick', deadline: server + 30_000, now: server } };
-    room.on.room({ ...roomView('picking', [seat('u1', 'Đức')]), picking, quickEndsAt: server + 60_000, now: server });
+    room.on.room({ ...roomView('picking', [seat('u1', 'Đức')]), picking, now: server });
     expect(store.get().room!.picking!.clock!.deadline - Date.now()).toBe(30_000);
-    expect(store.get().room!.quickEndsAt! - Date.now()).toBe(60_000);
     // A server from before this fix does not say what time it is there.
     room.on.clock({ clock: { kind: 'roll', deadline: 123 } });
     expect(store.get().clock!.deadline).toBe(123);

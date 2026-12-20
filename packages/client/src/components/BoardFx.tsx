@@ -5,9 +5,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { type GameEvent, type PublicState } from '@hanoi-monopoly/engine';
+import { labelSpot } from '../lib/board';
 import { D } from '../lib/gameData';
 import { CardBack } from '../art/icons';
-import { cardName, describeCard, money, sicboName, t, tileName } from '../i18n/vi';
+import { cardName, describeCard, money, sicboName, t, tileName, worksName } from '../i18n/vi';
 import { colorOf, nameOf } from '../lib/selectors';
 import { act } from '../net/connection';
 import type { RoomView } from '../net/protocol';
@@ -109,11 +110,22 @@ export function ArrestBanner({ room }: { room: RoomView }) {
   }, [arrest?.at]);
 
   if (!visible) return null;
+  // Sent there by a skill: Cảnh sát's Bắt giữ, Tù nhân's own Tự thú.
+  const skill = store.get().game?.events.find(
+    (e) => e.type === 'skillUsed' && ((e.skill === 'arrest' && e.target === visible.player) || (e.skill === 'self_jail' && e.player === visible.player)),
+  );
+  const name = nameOf(room, visible.player);
   return (
     <div className="arrest" role="alert" key={visible.at}>
       <div className="arrest-lights" aria-hidden />
-      <strong>{t.arrest.title}</strong>
-      <span>{t.arrest.body(nameOf(room, visible.player))}</span>
+      <strong>{skill?.skill === 'self_jail' ? t.arrest.selfTitle : t.arrest.title}</strong>
+      <span>
+        {skill?.skill === 'self_jail'
+          ? t.arrest.self(name)
+          : skill
+            ? t.arrest.byPolice(nameOf(room, skill.player as string), name)
+            : t.arrest.body(name)}
+      </span>
     </div>
   );
 }
@@ -146,6 +158,12 @@ export function LandRushBanner() {
 
 // ---------------------------------------------------------------- money
 
+/** "Vé concert": a reason as the log has it, on its own. */
+const said = (reason: string): string | undefined => {
+  const text = t.reasons[reason];
+  return text && text.charAt(0).toUpperCase() + text.slice(1);
+};
+
 /** A short "why" for a player's cash change, from this update's events (pure — tested). */
 export function moneyReason(events: GameEvent[], player: string): string {
   let best: { amount: number; text: string } | null = null;
@@ -163,7 +181,7 @@ export function moneyReason(events: GameEvent[], player: string): string {
         else if (D.cards[r]) consider(amount, cardName(r));
         else if (r === 'TAX1' || r === 'TAX2') consider(amount, tileName(r));
         else if (r === 'jailFine') consider(amount, t.money.jailFine);
-        else consider(amount, t.money.fee);
+        else consider(amount, said(r) ?? t.money.fee);
         break;
       }
       case 'salary':
@@ -179,11 +197,16 @@ export function moneyReason(events: GameEvent[], player: string): string {
       case 'auctionEnded':
         if (e.winner === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
         break;
+      case 'forceBought':
+        if (e.player === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
+        else if (e.from === player) consider(e.toOwner as number, t.money.forcedSale(tileName(e.propertyId as string)));
+        break;
       case 'built':
-        if (e.player === player) consider(Math.abs(e.cost as number), t.money.built);
+        if (e.player !== player) break;
+        consider(Math.abs(e.cost as number), e.works ? t.money.works(worksName(e.propertyId as string, e.level as number)) : t.money.built);
         break;
       case 'gain':
-        if (e.player === player) consider(amount, D.cards[String(e.reason)] ? cardName(String(e.reason)) : t.money.bank);
+        if (e.player === player) consider(amount, D.cards[String(e.reason)] ? cardName(String(e.reason)) : (said(String(e.reason)) ?? t.money.bank));
         break;
       case 'fundCollected':
         if (e.player === player) consider(amount, t.money.fund);
@@ -242,7 +265,7 @@ export function MoneyFloaters({ state, room }: { state: PublicState; room: RoomV
           const tile = p && board?.querySelector<HTMLElement>(`.tile[data-pos="${p.position}"]`);
           const b = board?.getBoundingClientRect();
           const r = tile?.getBoundingClientRect();
-          const style = r && b ? { left: r.left - b.left + r.width / 2, top: r.top - b.top } : { left: '50%', top: '45%' };
+          const style = r && b ? labelSpot(r, b) : { left: '50%', top: '45%' };
           return (
             <div key={c.id} className={`money-float ${c.delta < 0 ? 'minus' : 'plus'}`} style={{ ...style, borderColor: colorOf(room, c.player) }}>
               <strong>
@@ -337,7 +360,9 @@ export function DiceResult({ room }: { room: RoomView }) {
     const roll = movementRoll(game?.events ?? []);
     if (!roll) return; // not a throw: the dice still in the air land all the same
     clearTimeout(landing.current);
-    const show = () => setShown({ player: roll.player as string, dice: roll.dice as number[], at: Date.now() });
+    // Bay nhanh throws one die on top of the two already lying there: read all three.
+    const dice = (roll.purpose === 'thirdDie' ? game?.state.turn.dice : null) ?? (roll.dice as number[]);
+    const show = () => setShown({ player: roll.player as string, dice, at: Date.now() });
     landing.current = setTimeout(show, store.get().board3d ? DICE_MS : 0);
   }, [game]);
   useEffect(() => () => clearTimeout(landing.current), []);

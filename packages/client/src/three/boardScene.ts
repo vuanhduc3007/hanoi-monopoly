@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import {
   disposeObject,
   dieRotationFor,
+  flatten,
   makeBeacon,
   makeCharacter,
   makeDie,
@@ -187,6 +188,8 @@ export class BoardScene {
   private buildings = new Map<string, Building>();
   private lastBuildings: BuildingView[] = [];
   private dice: Die[] = [];
+  /** Takes the dice off the table a while after they landed. */
+  private clearTable: ReturnType<typeof setTimeout> | undefined;
   /** Pieces do not start walking before this time (dice still rolling). */
   private holdUntil = 0;
   private frame = 0;
@@ -383,7 +386,7 @@ export class BoardScene {
       p.obj.remove(c);
       if (c !== p.ring) disposeObject(c);
     }
-    p.figure = makeCharacter(p.view.character, p.view.color);
+    p.figure = flatten(makeCharacter(p.view.character, p.view.color));
     p.obj.add(p.figure, p.ring);
     p.marker = null;
     p.beacon = null;
@@ -451,7 +454,7 @@ export class BoardScene {
       if (this.buildings.has(v.id) || (!v.hotel && v.houses === 0)) continue;
       const a = this.anchors[v.position];
       if (!a) continue;
-      const group = new THREE.Group();
+      const street = new THREE.Group();
       const count = v.hotel ? 1 : v.houses;
       const size = this.unit * (v.hotel ? HOTEL_SIZE : HOUSE_SIZE);
       const { ground, scale } = buildingSpot(a, reachOf(v.hotel) * size, reachOf(true) * this.unit * HOTEL_SIZE, a.w > a.h * 1.15);
@@ -460,8 +463,9 @@ export class BoardScene {
         const spread = count > 1 ? (i - (count - 1) / 2) * (a.w * 0.2) : 0;
         m.position.copy(this.groundAt(a.x + spread, ground));
         m.scale.setScalar(size * scale);
-        group.add(m);
+        street.add(m);
       }
+      const group = flatten(street);
       this.scene.add(group);
       this.buildings.set(v.id, { key: `${v.houses}:${v.hotel}:${v.color}`, obj: group, born: animate ? performance.now() : -1e9 });
     }
@@ -490,6 +494,8 @@ export class BoardScene {
       const yaw = (i === 0 ? -1 : 1) * 0.22;
       return { obj, cube, value, yaw, from, to, spin, born: now + i * 90 };
     });
+    clearTimeout(this.clearTable);
+    this.clearTable = setTimeout(() => this.start(), DICE_MS + DICE_STAY_MS + values.length * 90);
   }
 
   private updateDice(now: number): void {
@@ -523,10 +529,12 @@ export class BoardScene {
   /**
    * Something still moves: dice, walking pieces, buildings popping up. Otherwise the
    * loop stops and the last frame stays on the canvas (no GPU work while nobody moves).
+   * Dice lying on the table do not count: redrawing them for seconds after every roll kept
+   * the GPU busy all game long at a table of fast computer players.
    */
   private animating(now: number): boolean {
     if (now < this.holdUntil) return true;
-    if (this.dice.some((d) => d.obj.visible && now - d.born < DICE_MS + DICE_STAY_MS + 100)) return true;
+    if (this.dice.some((d) => now - d.born < DICE_MS)) return true;
     for (const p of this.pieces.values()) if (p.queue.length) return true;
     for (const b of this.buildings.values()) if (now - b.born < BUILD_POP_MS + 50) return true;
     return false;
@@ -645,6 +653,7 @@ export class BoardScene {
 
   dispose(): void {
     this.stop();
+    clearTimeout(this.clearTable);
     this.canvas.removeEventListener('webglcontextlost', this.handleLost);
     for (const p of this.pieces.values()) disposeObject(p.obj);
     for (const b of this.buildings.values()) disposeObject(b.obj);

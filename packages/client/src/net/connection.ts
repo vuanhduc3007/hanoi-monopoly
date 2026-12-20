@@ -1,9 +1,15 @@
 import { Client, type Room } from 'colyseus.js';
+import { gameVersion } from '@hanoi-monopoly/engine';
 import { tutorial } from '../lib/tutorialStore';
 import { pushToast, receiveChat, receiveGame, store } from '../store';
 import type { ChatMsg, ClientAction, ClockInfo, GameMsg, GameOverMsg, RoomView } from './protocol';
 
 const ROOM_NAME = 'hanoi';
+/** Sent with every knock: the server refuses a page whose rules are not its own, with this code. */
+const version = gameVersion();
+const OLD_PAGE = 'CO_BAN_MOI_TAI_LAI_TRANG';
+/** The other way round: this page is newer than the server, which does not know its characters and cards. */
+const OLD_SERVER = 'MAY_CHU_CHUA_CAP_NHAT';
 const TOKEN_KEY = 'hanoi-monopoly:reconnect';
 const NAME_KEY = 'hanoi-monopoly:name';
 /** Per-tab player secret: lets a reloaded page take its seat back. */
@@ -205,7 +211,13 @@ function attach(r: Room, secret: string): void {
   storage()?.setItem(TOKEN_KEY, r.reconnectionToken);
   storage()?.setItem(SECRET_KEY, secret);
   local()?.setItem(LAST_KEY, JSON.stringify({ code: r.roomId, secret }));
-  r.onMessage('joined', (m: { role: 'player' | 'spectator' }) => {
+  r.onMessage('joined', (m: { role: 'player' | 'spectator'; version?: string }) => {
+    // Servers from before the versions let every page in and do not say theirs.
+    if (m.version !== version) {
+      out(OLD_SERVER);
+      void r.leave(true);
+      return;
+    }
     // Only a seat is worth coming back to (a spectator must not overwrite it).
     if (m.role === 'player') {
       rememberSeat(r.roomId, secret);
@@ -214,10 +226,10 @@ function attach(r: Room, secret: string): void {
     store.set({ role: m.role });
   });
   r.onMessage('room', (raw: RoomView) => {
+    if (room !== r) return; // still on its way when we left
     const m: RoomView = {
       ...raw,
       picking: raw.picking && { ...raw.picking, clock: localClock(raw.picking.clock) },
-      quickEndsAt: raw.quickEndsAt && raw.now !== undefined ? raw.quickEndsAt + Date.now() - raw.now : raw.quickEndsAt,
     };
     store.set((s) =>
       m.phase === 'lobby' && s.room && s.room.phase !== 'lobby'
@@ -237,7 +249,10 @@ function attach(r: Room, secret: string): void {
           : { room: m },
     );
   });
-  r.onMessage('game', (m: GameMsg) => receiveGame({ ...m, clock: localClock(m.clock) }));
+  r.onMessage('game', (m: GameMsg) => {
+    unanswered = null;
+    receiveGame({ ...m, clock: localClock(m.clock) });
+  });
   r.onMessage('clock', (m: { clock: ClockInfo | null }) => store.set({ clock: localClock(m.clock) }));
   r.onMessage('turnOrder', (m: { order: string[]; rolls: Record<string, number[][]> }) => store.set({ turnOrder: m }));
   r.onMessage('picked', () => undefined);
@@ -246,14 +261,17 @@ function attach(r: Room, secret: string): void {
   r.onMessage('gameOver', (m: GameOverMsg) => store.set({ gameOver: m }));
   r.onMessage('chat', (m: ChatMsg) => receiveChat(m));
   r.onMessage('emote', (m: ChatMsg) => receiveChat(m));
-  r.onMessage('error', (m: { code: string; message?: string }) => pushToast(m.code, m.message));
-  // Out for good, and no coming back by itself: the host removed us, or the seat was
-  // opened in another tab.
+  r.onMessage('error', (m: { code: string; message?: string }) => {
+    unanswered = null;
+    pushToast(m.code, m.message);
+  });
+  // Out for good, and no coming back by itself: the host removed us, the seat was opened
+  // in another tab, or the server is not updated yet.
   const out = (why: string) => {
     if (room !== r) return;
     room = null;
     stop();
-    if (why === 'KICKED') forget();
+    if (why === 'KICKED' || why === OLD_SERVER) forget();
     else storage()?.removeItem(TOKEN_KEY);
     store.reset();
     store.set({ conn: 'error', error: why });
@@ -365,7 +383,7 @@ export function createRoom(name: string, bots = 0): Promise<void> {
   saveName(name);
   const secret = mySecret();
   return enter((gen) =>
-    tryOnce(gen, secret, ENTER_TRY_MS, () => getClient().create(ROOM_NAME, { name, secret, ...(bots > 0 ? { bots } : {}) })),
+    tryOnce(gen, secret, ENTER_TRY_MS, () => getClient().create(ROOM_NAME, { version, name, secret, ...(bots > 0 ? { bots } : {}) })),
   );
 }
 
@@ -378,13 +396,13 @@ export function joinRoom(code: string, name: string, spectator = false): Promise
   return enter(async (gen) => {
     if (saved && saved !== secret && !spectator) {
       try {
-        return await tryOnce(gen, saved, ENTER_TRY_MS, () => getClient().joinById(id, { secret: saved, reclaim: true }));
+        return await tryOnce(gen, saved, ENTER_TRY_MS, () => getClient().joinById(id, { version, secret: saved, reclaim: true }));
       } catch (e) {
         if (reasonOf(e) === 'CONNECT') throw e;
         /* seat gone, or still open in another tab: join as usual */
       }
     }
-    await tryOnce(gen, secret, ENTER_TRY_MS, () => getClient().joinById(id, { name, spectator, secret }));
+    await tryOnce(gen, secret, ENTER_TRY_MS, () => getClient().joinById(id, { version, name, spectator, secret }));
   });
 }
 
@@ -434,14 +452,15 @@ async function comeBack(): Promise<boolean> {
     //    for a lobby that gave the seat away meanwhile: it seats the player again.
     try {
       await tryOnce(gen, target.secret, RETRY_TRY_MS, () =>
-        getClient().joinById(target.code, { secret: target.secret, resume: true, name: savedName() }),
+        getClient().joinById(target.code, { version, secret: target.secret, resume: true, name: savedName() }),
       );
     } catch (e) {
       if (gen !== generation || room) break;
       const why = reasonOf(e);
       if (why !== 'CONNECT' || Date.now() >= giveUpAt) {
         const gone = why === 'NO_SEAT' || why === 'ROOM_NOT_FOUND';
-        if (why !== 'CONNECT') forget();
+        // An old page is only told to reload: the seat is still there for the new one.
+        if (why !== 'CONNECT' && why !== OLD_PAGE) forget();
         store.reset();
         if (wasHere || !gone) store.set({ conn: 'error', error: gone ? 'ROOM_GONE' : why });
         return false;
@@ -478,6 +497,17 @@ export function setTutorial(on: boolean, restart = false): void {
   if (store.get().role === 'player') send('learner', { on: tutorial.get().enabled });
 }
 
+/**
+ * The last action sent, until the server answers it. On a slow network a second tap on the
+ * same button went out too, and came back as "not allowed" because the first had been done.
+ */
+let unanswered: { action: string; at: number } | null = null;
+/** Without an answer for this long the same tap is let through again. */
+const ANSWER_MS = 3000;
+
 export function act(action: ClientAction): void {
+  const tap = JSON.stringify(action);
+  if (unanswered?.action === tap && Date.now() - unanswered.at < ANSWER_MS) return;
+  unanswered = { action: tap, at: Date.now() };
   send('action', { action });
 }

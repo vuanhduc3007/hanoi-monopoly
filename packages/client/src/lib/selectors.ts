@@ -112,8 +112,9 @@ export function forSale(state: PublicState, id: string): boolean {
   return !!own?.mortgaged && (own.redeem?.turns ?? 0) >= (D.economy.mortgageSale?.graceTurns ?? Infinity);
 }
 
-export function hotelLevel(state: PublicState): number {
-  return D.economy.housesForHotel[state.config.mode] + 1;
+/** The building level that is a hotel. */
+export function hotelLevel(): number {
+  return D.economy.housesForHotel + 1;
 }
 
 /** The player and (team games) his living teammates. */
@@ -129,6 +130,14 @@ export function sideTiles(state: PublicState, playerId: string): string[] {
 /** Trade offers this player's side may answer (in team games: sent to any member). */
 export function offersFor(state: PublicState, playerId: string) {
   return state.trades.filter((x) => x.to === playerId || teammates(state, x.to, playerId));
+}
+
+/** A tile that cannot change hands now: works stand on it, or houses on its side's part of the colour group. */
+export function builtUp(state: PublicState, id: string): boolean {
+  const own = state.ownables[id];
+  const { group } = D.ownables[id];
+  if (own.works) return true;
+  return !!group && !!own.owner && D.groups[group].properties.some((x) => state.ownables[x].level > 0 && ownedBySide(state, x, own.owner!));
 }
 
 export function ownedBy(state: PublicState, playerId: string): string[] {

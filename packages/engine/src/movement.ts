@@ -1,19 +1,21 @@
-import { auctionPrice, canOwn, onLand, onPassGo, onPurchase, purchasePrice, taxAmount } from './characters';
-import type { GameData } from './data';
+import { auctionPrice, canOwn, onJailed, onLand, onPassGo, onPurchase, purchasePrice, taxAmount } from './characters';
+import type { GameData, TileDef } from './data';
 import { deckOfTile } from './cards';
 import { activePlayers, emit, fail, getPlayer, pushFront, teammates, type Ctx } from './ctx';
+import { concertTickets, shuttle } from './detours';
 import { effectsFor } from './effects';
 import { cardPay, gain, payTask } from './money';
 import { gambleAmount, gambleRule, gambleWorst, isPick } from './sicbo';
+import { rewindBlock } from './timeRewind';
 import type { LandContext, PlayerState, SicboPick, Task } from './types';
 
-export function execMove(c: Ctx, p: PlayerState, steps: number): void {
+export function execMove(c: Ctx, p: PlayerState, steps: number, ctx?: LandContext): void {
   const n = c.d.board.length;
   const from = p.position;
   const due = steps >= 0 && from + steps >= n ? onPassGo(c, p) : [];
   p.position = (((from + steps) % n) + n) % n;
   emit(c, 'moved', { player: p.id, from, to: p.position, steps });
-  pushFront(c, ...due, { t: 'land', player: p.id });
+  pushFront(c, ...due, ...concertTickets(c, p, from, steps), { t: 'land', player: p.id, ctx });
 }
 
 /** "Đi đến ô X": always forward, salary when passing or reaching GO. */
@@ -24,7 +26,7 @@ export function execMoveTo(c: Ctx, p: PlayerState, position: number, ctx?: LandC
   const due = steps > 0 && from + steps >= n ? onPassGo(c, p) : [];
   p.position = position;
   emit(c, 'moved', { player: p.id, from, to: position, steps, direct: true });
-  pushFront(c, ...due, { t: 'land', player: p.id, ctx });
+  pushFront(c, ...due, ...concertTickets(c, p, from, steps), { t: 'land', player: p.id, ctx });
 }
 
 export function execGoToJail(c: Ctx, p: PlayerState): void {
@@ -34,6 +36,7 @@ export function execGoToJail(c: Ctx, p: PlayerState): void {
   p.doublesCount = 0;
   if (c.s.players[c.s.turn.current].id === p.id) c.s.turn.extraRoll = false;
   emit(c, 'jailed', { player: p.id });
+  pushFront(c, ...onJailed(c, p));
 }
 
 export function leaveJail(c: Ctx, p: PlayerState, how: string): void {
@@ -42,9 +45,20 @@ export function leaveJail(c: Ctx, p: PlayerState, how: string): void {
   emit(c, 'leftJail', { player: p.id, how });
 }
 
+/** Tăng ca's stop between two rolls: only what can do him good happens (unowned land, Văn Miếu). */
+function worthStopping(c: Ctx, p: PlayerState, tile: TileDef): boolean {
+  const own = c.s.ownables[tile.ref];
+  return tile.ref === 'PARK' || (!!own && !own.owner && canOwn(c, p, tile.ref));
+}
+
 export function execLand(c: Ctx, p: PlayerState, ctx: LandContext = {}): void {
   const tile = c.d.board[p.position];
   emit(c, 'landed', { player: p.id, position: p.position, tile: tile.ref });
+  if (ctx.freeStop && !worthStopping(c, p, tile)) {
+    emit(c, 'freeStop', { player: p.id, position: p.position });
+    return;
+  }
+  if (!ctx.freeStop && shuttle(c, p)) return;
   const hook = onLand(c, p, tile);
   const tasks: Task[] = [...hook.tasks];
 
@@ -61,7 +75,7 @@ export function execLand(c: Ctx, p: PlayerState, ctx: LandContext = {}): void {
       }
       break;
     case 'tax':
-      tasks.push(payTask(p.id, { kind: 'fund' }, taxAmount(c, p, tile.ref), 'tax', tile.ref));
+      tasks.push({ t: 'tax', player: p.id, ref: tile.ref });
       break;
     case 'card':
       tasks.push({ t: 'drawCard', player: p.id, deck: deckOfTile(tile.ref) });
@@ -84,6 +98,17 @@ export function execLand(c: Ctx, p: PlayerState, ctx: LandContext = {}): void {
     }
   }
   pushFront(c, ...tasks);
+}
+
+/** A tax tile: paid at once, unless Đại Ái Tiên Tôn can still turn the turn back first. */
+export function execTax(c: Ctx, p: PlayerState, ref: string): void {
+  const task = payTask(p.id, { kind: 'fund' }, taxAmount(c, p, ref), 'tax', ref);
+  if (task.amount > 0 && rewindBlock(c, p) === null) {
+    c.s.pending = { type: 'payTax', player: p.id, task, rewind: true };
+    emit(c, 'decisionRequired', { decision: 'payTax', player: p.id, amount: task.amount, tax: ref });
+    return;
+  }
+  pushFront(c, task);
 }
 
 // ---------------------------------------------------------------- buying / auctions

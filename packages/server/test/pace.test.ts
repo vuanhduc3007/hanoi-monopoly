@@ -21,6 +21,9 @@ describe('how long the boards play an update', () => {
   it('pieces that change places go at the same time; the dice of a bill move nobody', () => {
     expect(playbackMs([moved('a', 0, { portal: true }), moved('b', 0, { portal: true })], A)).toBe(A.hopMs);
     expect(playbackMs([roll('a', 'utilityRent')], A)).toBe(0);
+    // Tăng ca and Bay nhanh do move the piece.
+    expect(playbackMs([roll('a', 'overtime'), moved('a', 7)], A)).toBe(A.diceMs + Math.min(A.walkMaxMs, 7 * A.stepMs));
+    expect(playbackMs([roll('a', 'thirdDie'), moved('a', 2)], A)).toBe(A.diceMs + 2 * A.stepMs);
     expect(playbackMs([{ type: 'purchased', player: 'a' }], A)).toBe(0);
   });
 

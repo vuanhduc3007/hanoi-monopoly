@@ -39,7 +39,7 @@ export function Pick({ room }: { room: RoomView }) {
   setBoard(room.settings.board === 'auto' || !room.settings.board ? autoBoard(players) : room.settings.board);
   setTablePlayers(players);
   setTeamSize(room.settings.teams ? Math.ceil(players / room.settings.teams) : 0);
-  setTableKind({ mode: room.settings.mode, teams: !!room.settings.teams, dual });
+  setTableKind({ teams: !!room.settings.teams, dual });
   const ids = Object.keys(D.characters);
   // A wide screen always has somebody open; on a phone the grid comes first.
   const shown = opened ?? (sheet ? null : (pick.available[0] ?? ids[0]));

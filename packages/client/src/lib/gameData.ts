@@ -18,14 +18,14 @@ export function setTeamSize(n: number): void {
 /** How many opponents a player has at this table. */
 export const tableOpponents = (): number => Math.max(1, players - Math.max(1, teamSize));
 
-/** Game mode and team-ness of the table (characters can have their own numbers for them). */
+/** Teams, Song nhân vật (characters can have their own numbers for them). */
 let kind: TableKind = {};
 export function setTableKind(k: TableKind): void {
   kind = k;
 }
 export const tableKind = (): TableKind => kind;
 
-/** A character as it plays at the current table size, mode and teams. */
+/** A character as it plays at the current kind of table. */
 export function charOf(id: string, n: number = players): CharacterDef {
   return characterFor(current, id, n, kind);
 }

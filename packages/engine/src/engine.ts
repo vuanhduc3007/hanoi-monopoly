@@ -18,6 +18,7 @@ import {
   respondTrade,
   sellBuilding,
   unmortgage,
+  unmortgageCost,
 } from './assets';
 import { rewindBlock, useRewind, type RewindBlock } from './timeRewind';
 import {
@@ -34,7 +35,9 @@ import {
   auditAmount,
   canOwn,
   flashSalePrice,
+  onDoubles,
   onPurchase,
+  onTurnEnd,
   onTurnStart,
   ownerRentFactor,
   useUpSkill,
@@ -65,13 +68,15 @@ import {
   teammates,
 } from './ctx';
 import { dataFor, defaultData, type GameData } from './data';
-import { addActiveEffect, singleDieActive } from './effects';
+import { concertTicket, tourGuests } from './detours';
+import { addActiveEffect, boardSide, singleDieActive } from './effects';
 import { borrow, forcedLoan, loanOffer, type LoanOffer } from './loans';
 import {
   checkTeamSurrender,
   declareBankruptcy,
   execPay,
   finishGame,
+  gain,
   liquidationValue,
   payTask,
   settleDebt,
@@ -91,19 +96,23 @@ import {
   execMove,
   execMoveTo,
   execOfferBuy,
+  execTax,
   leaveJail,
 } from './movement';
 import { execRent, landRushFactor, landRushSteps, listedRent } from './rent';
 import { rolesOf, skillOf } from './roles';
 import { openSicbo, placeBet, resolveGamble, timeoutBet } from './sicbo';
-import { randomInt, rollDice, shuffle } from './rng';
+import { rollDice, rollDie, shuffle } from './rng';
+import { forceBuy, forceBuyBlock, forceBuyPrice, forceBuyRule, nextWorksCost, worksLevel, worksRule, type ForceBuyBlock } from './works';
 import type {
   Action,
   ActionResult,
+  ActiveEffect,
   Effect,
   GameConfig,
   GameEvent,
   GameState,
+  Pending,
   PlayerId,
   PlayerState,
   Task,
@@ -126,22 +135,17 @@ export interface CreateGameOptions {
   players: NewPlayer[];
   seed: number;
   config?: Partial<GameConfig>;
+  /** Cards drawn in the same room's last games, oldest first: they start at the bottom of their decks. */
+  recentCards?: string[];
 }
 
-export function defaultConfig(d: GameData, mode?: GameConfig['mode']): GameConfig {
-  const def = d.config.room.defaults;
-  const m = mode ?? def.mode;
-  return {
-    mode: m,
-    characters: def.characters,
-    scholarshipFund: def.scholarshipFund[m],
-    buildingLimit: def.buildingLimit,
-    landRush: def.landRush[m],
-  };
+export function defaultConfig(d: GameData): GameConfig {
+  const { characters, scholarshipFund, buildingLimit, landRush } = d.config.room.defaults;
+  return { characters, scholarshipFund, buildingLimit, landRush };
 }
 
 export function createGame(opts: CreateGameOptions, data?: GameData): ActionResult {
-  const config: GameConfig = { ...defaultConfig(defaultData, opts.config?.mode), ...opts.config };
+  const config: GameConfig = { ...defaultConfig(defaultData), ...opts.config };
   const d = data ?? dataFor(config.board);
   config.board = d.id;
   const { minPlayers } = d.config.room;
@@ -162,7 +166,7 @@ export function createGame(opts: CreateGameOptions, data?: GameData): ActionResu
   if (new Set(chars).size !== chars.length) fail('Characters must be unique');
   for (const ch of chars) if (!d.characters[ch]) fail(`Unknown character ${ch}`);
   if (dual && picks.some((x) => x.length !== 2)) fail('Everybody plays two characters, or nobody does');
-  const table = { mode: config.mode, teams: opts.players.some((p) => p.team !== undefined), dual };
+  const table = { teams: opts.players.some((p) => p.team !== undefined), dual };
   const s: GameState = {
     seed: opts.seed >>> 0,
     rng: opts.seed >>> 0,
@@ -203,35 +207,27 @@ export function createGame(opts: CreateGameOptions, data?: GameData): ActionResu
     riggedDice: [],
   };
   for (const deck of ['chance', 'community', 'event'] as const) {
-    s.decks[deck] = shuffle(s, d.decks[deck].map((x) => x.id));
+    // Cards about a character are in play only when somebody plays that character.
+    const ids = d.decks[deck].filter((x) => !x.needsCharacter || chars.includes(x.needsCharacter)).map((x) => x.id);
+    s.decks[deck] = recentLast(shuffle(s, ids), opts.recentCards ?? []);
   }
   const c: Ctx = { s, ev: [], d };
   emit(c, 'gameCreated', { seed: s.seed, config });
-  if (config.mode === 'quick') dealQuickProperties(c);
   openTeamWallets(c);
   startTurn(c);
   syncTeamCash(c);
   return { state: s, events: c.ev };
 }
 
-/** Quick mode: each player gets N random ownables at list price. */
-function dealQuickProperties(c: Ctx): void {
-  const pool = Object.keys(c.d.ownables).sort();
-  const per = c.d.config.quickMode.dealPropertiesPerPlayer;
-  for (let round = 0; round < per; round++) {
-    for (const p of c.s.players) {
-      const options = pool.filter((id) => !c.s.ownables[id].owner && canOwn(c, p, id));
-      if (options.length === 0) continue;
-      const id = options[randomInt(c.s, options.length)];
-      const price = c.d.ownables[id].price;
-      c.s.ownables[id].owner = p.id;
-      p.cash -= price;
-      emit(c, 'dealt', { player: p.id, propertyId: id, price });
-    }
-  }
+/**
+ * The cards this room saw last go to the bottom of a shuffled deck: the latest ones, at most
+ * half of it (the rest stays a fair draw).
+ */
+function recentLast(deck: string[], recent: string[]): string[] {
+  const seen = new Set(recent.filter((id) => deck.includes(id)).slice(-Math.floor(deck.length / 2)));
+  return [...deck.filter((id) => !seen.has(id)), ...deck.filter((id) => seen.has(id))];
 }
 
-/** Opening roll helper: highest 2-dice total first; ties re-roll among themselves. */
 /**
  * Team games: reorder a rolled turn order so teams alternate. Teams go in the order their
  * best roller appears; inside a team the rolled order is kept. Uneven teams simply run out.
@@ -253,6 +249,7 @@ export function interleaveTeams(order: PlayerId[], teamOf: (id: PlayerId) => num
   return out;
 }
 
+/** Opening roll helper: highest 2-dice total first; ties re-roll among themselves. */
 export function rollTurnOrder(ids: PlayerId[], seed: number): { order: PlayerId[]; rolls: Record<string, number[][]> } {
   const tmp = { rng: seed >>> 0, riggedDice: [] as number[] } as unknown as GameState;
   const rolls: Record<string, number[][]> = Object.fromEntries(ids.map((id) => [id, []]));
@@ -317,13 +314,15 @@ function execTask(c: Ctx, t: Task): void {
     case 'pay':
       return execPay(c, t);
     case 'move':
-      return execMove(c, getPlayer(c, t.player), t.steps);
+      return execMove(c, getPlayer(c, t.player), t.steps, t.ctx);
     case 'moveTo':
       return execMoveTo(c, getPlayer(c, t.player), t.position, t.ctx);
     case 'land':
       return execLand(c, getPlayer(c, t.player), t.ctx);
     case 'rent':
       return execRent(c, getPlayer(c, t.player), t.propertyId, t.ctx);
+    case 'tax':
+      return execTax(c, getPlayer(c, t.player), t.ref);
     case 'drawCard':
       return execDrawCard(c, getPlayer(c, t.player), t.deck);
     case 'resolveCard':
@@ -335,7 +334,7 @@ function execTask(c: Ctx, t: Task): void {
     case 'goToJail':
       return execGoToJail(c, getPlayer(c, t.player));
     case 'leaveJail':
-      return leaveJail(c, getPlayer(c, t.player), 'fine');
+      return leaveJail(c, getPlayer(c, t.player), t.how ?? 'fine');
     case 'offerBuy':
       return execOfferBuy(c, getPlayer(c, t.player), t.propertyId);
     case 'auction':
@@ -365,6 +364,7 @@ function startTurn(c: Ctx): void {
 }
 
 function advanceTurn(c: Ctx): void {
+  if (!currentPlayer(c).bankrupt) onTurnEnd(c, currentPlayer(c));
   // His mortgaged land: one more of his own turns went by without redeeming it. (A tile
   // mortgaged or received during this very turn does not count it.)
   syncRedeem(c);
@@ -413,18 +413,28 @@ function doRoll(c: Ctx, p: PlayerState): void {
   const dice = rollDice(c.s, count);
   c.s.turn.dice = dice;
   emit(c, 'diceRolled', { player: p.id, dice, purpose: context });
-  const opts = postRollOptions(c, p);
-  if (opts.adjust || opts.reroll) {
-    c.s.pending = { type: 'postRoll', player: p.id, dice, context };
+  settleRoll(c, p, { type: 'postRoll', player: p.id, dice, context });
+}
+
+type PostRoll = Extract<Pending, { type: 'postRoll' }>;
+
+/** What the player may still do to the roll (±1, again, a third die); nothing: he moves. */
+function settleRoll(c: Ctx, p: PlayerState, roll: PostRoll): void {
+  const opts = postRollOptions(c, p, roll.context);
+  if (opts.adjust || opts.reroll || opts.thirdDie) {
+    c.s.pending = roll;
     emit(c, 'decisionRequired', { decision: 'postRoll', player: p.id, ...opts });
     return;
   }
-  commitRoll(c, p, dice, 0, context);
+  c.s.pending = null;
+  commitRoll(c, p, roll, 0);
 }
 
-function commitRoll(c: Ctx, p: PlayerState, dice: number[], adjust: number, context: 'normal' | 'jail'): void {
-  const steps = dice.reduce((a, b) => a + b, 0) + adjust;
+/** Doubles are the first two dice: Bay nhanh's third one only adds steps. */
+function commitRoll(c: Ctx, p: PlayerState, { dice, context, extra = 0 }: PostRoll, adjust: number): void {
+  const steps = dice.reduce((a, b) => a + b, 0) + adjust + extra;
   const doubles = dice.length === 2 && dice[0] === dice[1];
+  if (doubles) onDoubles(c);
   const tasks: Task[] = [];
   c.s.turn.extraRoll = false;
   c.s.turn.phase = 'end'; // until afterRoll decides on another roll
@@ -479,16 +489,21 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       const pr = requirePostRoll(c, p);
       useUpSkill(c, p, sk.type);
       const dice = rollDice(c.s, pr.dice.length);
-      c.s.turn.dice = dice;
+      c.s.turn.dice = pr.extra === undefined ? dice : [...dice, pr.extra];
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
       emit(c, 'diceRolled', { player: p.id, dice, purpose: 'reroll' });
-      if (postRollOptions(c, p).adjust) {
-        pr.dice = dice;
-      } else {
-        c.s.pending = null;
-        commitRoll(c, p, dice, 0, pr.context);
-      }
-      return;
+      return settleRoll(c, p, { ...pr, dice });
+    }
+    case 'third_die': {
+      // Bay nhanh: having seen the roll, one more die on top.
+      const pr = requirePostRoll(c, p);
+      if (!postRollOptions(c, p, pr.context).thirdDie) fail('No third die on this roll');
+      useUpSkill(c, p, sk.type);
+      const extra = rollDie(c.s);
+      c.s.turn.dice = [...pr.dice, extra];
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, amount: extra });
+      emit(c, 'diceRolled', { player: p.id, dice: [extra], purpose: 'thirdDie' });
+      return settleRoll(c, p, { ...pr, extra });
     }
     case 'rent_discount': {
       if (pend?.type !== 'payRent' || pend.player !== p.id || !pend.discount) fail('No rent payment to discount');
@@ -509,25 +524,21 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       requireTurn(c, p.id);
       return useRewind(c, p);
     case 'stream_fundraiser': {
-      // Lên sóng gây quỹ: until his next turn, opponents' taxes, fees and fines go to him.
+      // Lên sóng: the viewers' opening gifts, then until his next turn opponents' taxes, fees
+      // and fines go to him, and the viewers add a share of every rent opponents pay.
       requireTurn(c, p.id);
       requireFree(c);
       useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
-      addActiveEffect(c, {
-        source: { kind: 'skill', character: role.id },
-        activator: p.id,
-        effect: { type: 'stream_fundraiser' },
-        exempt: [],
-      });
+      gain(c, p, (sk.opening as number | undefined) ?? 0, 'streamGift');
+      goOnAir(c, role.id, p, { type: 'stream_fundraiser', rentShare: sk.rentShare });
       return;
     }
     case 'tax_audit': {
       // Truy thu: an opponent hands over a share of his cash.
       requireTurn(c, p.id);
       requireFree(c);
-      const target = a.target ? getPlayer(c, a.target) : null;
-      if (!target || target.id === p.id || target.bankrupt || teammates(c, p.id, target.id)) fail('Choose an opponent');
+      const target = requireOpponent(c, p, a.target);
       const amount = auditAmount(sk, target.cash);
       if (amount <= 0) fail('Nothing to collect');
       useUpSkill(c, p, sk.type);
@@ -540,16 +551,105 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
     case 'block_rent': {
       requireTurn(c, p.id);
       requireFree(c);
-      const target = a.target ? getPlayer(c, a.target) : null;
-      if (!target || target.id === p.id || target.bankrupt || teammates(c, p.id, target.id)) fail('Choose an opponent');
+      const target = requireOpponent(c, p, a.target);
       useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: target.id });
-      addActiveEffect(c, {
-        source: { kind: 'skill', character: role.id },
-        activator: p.id,
-        effect: { type: 'block_rent', target: target.id },
-        exempt: [],
-      });
+      goOnAir(c, role.id, p, { type: 'block_rent', target: target.id });
+      return;
+    }
+    case 'arrest': {
+      // Bắt giữ: an opponent goes to jail (and pays the bounty, like anybody who goes there).
+      requireTurn(c, p.id);
+      requireFree(c);
+      const target = requireOpponent(c, p, a.target);
+      if (target.inJail) fail('Already in jail');
+      useUpSkill(c, p, sk.type);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: target.id });
+      pushFront(c, { t: 'goToJail', player: target.id });
+      return;
+    }
+    case 'tour': {
+      // Dẫn tour: instead of rolling, straight back to the start for the salary; every
+      // opponent on the way buys a ticket.
+      requireInsteadOfRoll(c, p);
+      if (p.position === 0) fail('Already at the start');
+      const guests = tourGuests(c, p);
+      useUpSkill(c, p, sk.type);
+      skipRoll(c);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, guests: guests.length, amount: sk.ticket });
+      pushFront(
+        c,
+        ...guests.map((q) => payTask(q.id, { kind: 'player', id: p.id }, sk.ticket as number, 'other', 'tour')),
+        { t: 'move', player: p.id, steps: c.d.board.length - p.position },
+        { t: 'afterRoll', player: p.id },
+      );
+      return;
+    }
+    case 'overtime': {
+      // Tăng ca: a first roll whose stop costs nothing, then the turn's own roll.
+      requireInsteadOfRoll(c, p);
+      useUpSkill(c, p, sk.type);
+      const dice = rollDice(c.s, singleDieActive(c, p) ? 1 : 2);
+      c.s.turn.dice = dice;
+      c.s.turn.extraRoll = true;
+      c.s.turn.phase = 'end'; // until afterRoll gives the roll back
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type });
+      emit(c, 'diceRolled', { player: p.id, dice, purpose: 'overtime' });
+      if (dice.length === 2 && dice[0] === dice[1]) onDoubles(c);
+      const steps = dice.reduce((x, y) => x + y, 0);
+      pushFront(c, { t: 'move', player: p.id, steps, ctx: { freeStop: true } }, { t: 'afterRoll', player: p.id });
+      return;
+    }
+    case 'self_jail':
+      // Tự thú: into jail instead of rolling.
+      requireInsteadOfRoll(c, p);
+      useUpSkill(c, p, sk.type);
+      skipRoll(c);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type });
+      pushFront(c, { t: 'goToJail', player: p.id }, { t: 'afterRoll', player: p.id });
+      return;
+    case 'solar_panel': {
+      // Lắp điện mặt trời: from now on every rent paid on that tile brings him a share.
+      requireTurn(c, p.id);
+      requireFree(c);
+      const id = a.propertyId;
+      const why = id ? solarBlock(c, id) : 'unowned';
+      if (why) fail(`Cannot put a panel there: ${why}`);
+      useUpSkill(c, p, sk.type);
+      c.s.ownables[id!].solar = p.id;
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id });
+      return;
+    }
+    case 'flood': {
+      // Dâng nước: for a few of his turns, rents on one side of the board drop — and rise on his own tiles there.
+      requireTurn(c, p.id);
+      requireFree(c);
+      if (!Number.isInteger(a.side) || a.side! < 0 || a.side! > 3) fail('Choose a side of the board');
+      useUpSkill(c, p, sk.type);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, side: a.side });
+      goOnAir(c, role.id, p, { type: 'flood', side: a.side, rate: sk.rate, ownBonus: sk.ownBonus }, { turns: sk.turns as number });
+      return;
+    }
+    case 'promote': {
+      // Nâng đỡ: waits until it happens (detours.ts).
+      requireTurn(c, p.id);
+      requireFree(c);
+      if (c.s.activeEffects.some((e) => e.effect.type === 'promote' && e.activator === p.id)) fail('Already waiting');
+      useUpSkill(c, p, sk.type);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type });
+      goOnAir(c, role.id, p, { type: 'promote' }, { untilUsed: true });
+      return;
+    }
+    case 'concert': {
+      // Mở concert: until his next turn, opponents who pass or reach the tile buy a ticket.
+      requireTurn(c, p.id);
+      requireFree(c);
+      const id = a.propertyId;
+      if (!id || !ownedBySide(c, id, p.id) || c.s.ownables[id].mortgaged) fail('Choose one of your tiles');
+      const ticket = concertTicket(c, sk, getPlayer(c, c.s.ownables[id].owner!), id);
+      useUpSkill(c, p, sk.type);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, amount: ticket });
+      goOnAir(c, role.id, p, { type: 'concert', propertyId: id, ticket });
       return;
     }
     case 'rent_multiplier': {
@@ -558,12 +658,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       if (!a.group || groupProperties(c, a.group).length === 0) fail('Choose a colour group');
       useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, group: a.group });
-      addActiveEffect(c, {
-        source: { kind: 'skill', character: role.id },
-        activator: p.id,
-        effect: { type: 'rent_multiplier', groups: [a.group], multiplier: sk.multiplier },
-        exempt: [],
-      });
+      goOnAir(c, role.id, p, { type: 'rent_multiplier', groups: [a.group], multiplier: sk.multiplier });
       return;
     }
     case 'host_sicbo': {
@@ -613,19 +708,17 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       pushFront(c, ...tasks);
       return;
     }
-    case 'travel': {
+    case 'travel':
+    case 'sail': {
       // Du lịch: instead of rolling, go to any tile. Walks there (salary when passing
-      // the start), then the tile is handled as after a roll.
-      requireTurn(c, p.id);
-      requireFree(c);
-      if (c.s.turn.phase !== 'roll' || p.inJail) fail('Travel replaces a roll (not from jail)');
+      // the start), then the tile is handled as after a roll. Ra khơi: only to a station.
+      requireInsteadOfRoll(c, p);
       const n = c.d.board.length;
       const to = a.position;
       if (to === undefined || !Number.isInteger(to) || to < 0 || to >= n || to === p.position) fail('Choose another tile');
+      if (sk.type === 'sail' && c.d.board[to].type !== 'transport') fail('Choose a station');
       useUpSkill(c, p, sk.type);
-      c.s.turn.extraRoll = false;
-      c.s.turn.phase = 'end';
-      c.s.turn.dice = null;
+      skipRoll(c);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, position: to });
       pushFront(c, { t: 'move', player: p.id, steps: (to - p.position + n) % n }, { t: 'afterRoll', player: p.id });
       return;
@@ -678,7 +771,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       requireTurn(c, p.id);
       requireFree(c);
       useUpSkill(c, p, sk.type);
-      const q = forcedLoan(c, p, sk);
+      const q = forcedLoan(c, p, sk, a.target);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: q.id, amount: sk.amount });
       return;
     }
@@ -693,11 +786,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       if (!q) fail('Choose an opponent to swap with (not in jail, not on your tile)');
       useUpSkill(c, p, sk.type);
       const beforeRoll = c.s.turn.phase === 'roll';
-      if (beforeRoll) {
-        c.s.turn.extraRoll = false;
-        c.s.turn.phase = 'end';
-        c.s.turn.dice = null;
-      }
+      if (beforeRoll) skipRoll(c);
       const mine = p.position;
       p.position = q.position;
       q.position = mine;
@@ -757,9 +846,42 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
   }
 }
 
+/** The opponent a skill is aimed at: somebody else's, still in the game. */
+function requireOpponent(c: Ctx, p: PlayerState, id: PlayerId | undefined): PlayerState {
+  const target = opponentsOf(c, p).find((q) => q.id === id);
+  if (!target) fail('Choose an opponent');
+  return target;
+}
+
+/** A skill used instead of rolling (not from jail). */
+function requireInsteadOfRoll(c: Ctx, p: PlayerState): void {
+  requireTurn(c, p.id);
+  requireFree(c);
+  if (c.s.turn.phase !== 'roll' || p.inJail) fail('Only instead of rolling (not from jail)');
+}
+
+/** The skill took the place of this roll. */
+function skipRoll(c: Ctx): void {
+  c.s.turn.extraRoll = false;
+  c.s.turn.phase = 'end';
+  c.s.turn.dice = null;
+}
+
+/** A skill's lasting effect: until its owner's next turn, or as `life` says. */
+function goOnAir(c: Ctx, character: string, p: PlayerState, effect: Effect, life: Pick<ActiveEffect, 'turns' | 'untilUsed'> = {}): void {
+  addActiveEffect(c, { source: { kind: 'skill', character }, activator: p.id, effect, exempt: [], ...life });
+}
+
+/** Why Phú thợ điện may not put a solar panel on `id`, or null. Anybody's tile will do, his own too. */
+export function solarBlock(c: Ctx, id: string): 'unowned' | 'taken' | null {
+  const own = c.s.ownables[id];
+  if (!own?.owner) return 'unowned';
+  return own.solar ? 'taken' : null;
+}
+
 function declineSkill(c: Ctx, p: PlayerState): void {
   const pend = c.s.pending;
-  if (pend?.type === 'payRent' && pend.player === p.id) {
+  if ((pend?.type === 'payRent' || pend?.type === 'payTax') && pend.player === p.id) {
     c.s.pending = null;
     pushFront(c, pend.task);
     return;
@@ -804,6 +926,7 @@ export function buyoutBlock(c: Ctx, p: PlayerState, id: string): string | null {
     : Object.keys(c.s.ownables).filter((x) => c.d.ownables[x].kind === def.kind && ownedBySide(c, x, owner));
   if (same.length > 1) return 'notLone';
   if (def.group && groupProperties(c, def.group).some((x) => c.s.ownables[x].level > 0)) return 'buildings';
+  if (worksLevel(c, id) > 0) return 'buildings';
   const sk = skillOf(c, p, 'buyout');
   if (sk?.completesGroup === false && flashCompletesGroup(c, p, id)) return 'completesGroup';
   if (!sk || p.cash < buyoutPrice(c, sk, id)) return 'noCash';
@@ -834,19 +957,19 @@ function dispatch(c: Ctx, a: Action): void {
       const p = getPlayer(c, a.player);
       const pr = requirePostRoll(c, p);
       c.s.pending = null;
-      return commitRoll(c, p, pr.dice, 0, pr.context);
+      return commitRoll(c, p, pr, 0);
     }
     case 'adjustStep': {
       const p = getPlayer(c, a.player);
       const pr = requirePostRoll(c, p);
-      if (!postRollOptions(c, p).adjust) fail('Step adjustment not available');
+      if (!postRollOptions(c, p, pr.context).adjust) fail('Step adjustment not available');
       const rule = adjustRule(c, p)!;
       if (!rule.directions.includes(a.delta)) fail(`delta must be one of ${rule.directions.join(', ')}`);
       p.lapAdjustUsed = true;
       p.adjustUses += 1;
       c.s.pending = null;
       emit(c, 'stepAdjusted', { player: p.id, delta: a.delta, cost: rule.cost });
-      commitRoll(c, p, pr.dice, a.delta, pr.context);
+      commitRoll(c, p, pr, a.delta);
       if (rule.cost > 0) pushFront(c, payTask(p.id, { kind: 'fund' }, rule.cost, 'fee', 'adjustStep'));
       return;
     }
@@ -872,6 +995,11 @@ function dispatch(c: Ctx, a: Action): void {
       return unmortgage(c, getPlayer(c, a.player), a.propertyId);
     case 'buyMortgaged':
       return buyMortgaged(c, requireTurn(c, a.player), a.propertyId);
+    case 'forceBuy': {
+      const p = requireTurn(c, a.player);
+      const owner = c.s.ownables[a.propertyId]?.owner;
+      return forceBuy(c, p, a.propertyId, owner ? unmortgageCost(c, getPlayer(c, owner), a.propertyId) : 0);
+    }
     case 'proposeTrade':
       proposeTrade(c, getPlayer(c, a.player), a.to, a.offer, a.request, a.unmortgage, a.replaces);
       return;
@@ -913,7 +1041,7 @@ function dispatch(c: Ctx, a: Action): void {
       return revealCard(c, getPlayer(c, a.player));
     case 'payRent': {
       const pend = c.s.pending;
-      if (pend?.type !== 'payRent' || pend.player !== a.player) fail('No rent to pay');
+      if ((pend?.type !== 'payRent' && pend?.type !== 'payTax') || pend.player !== a.player) fail('No rent to pay');
       c.s.pending = null;
       pushFront(c, pend.task);
       return;
@@ -965,12 +1093,13 @@ function timeout(c: Ctx): void {
       return closeAuction(c);
     case 'postRoll':
       c.s.pending = null;
-      return commitRoll(c, getPlayer(c, pend.player), pend.dice, 0, pend.context);
+      return commitRoll(c, getPlayer(c, pend.player), pend, 0);
     case 'chooseCard':
       return chooseCard(c, getPlayer(c, pend.player), pend.options[0]);
     case 'revealCard':
       return revealCard(c, getPlayer(c, pend.player));
     case 'payRent':
+    case 'payTax':
     case 'eventCancel':
       return declineSkill(c, getPlayer(c, pend.player));
     case 'liquidation':
@@ -1096,7 +1225,7 @@ export function taxOf(state: StateLike, playerId: PlayerId, taxRef: string, data
   return taxAmount(c, getPlayer(c, playerId), taxRef);
 }
 
-/** Net worth as the quick mode scores it (cash + land at list price, mortgaged at half + buildings). */
+/** Net worth: cash + land at list price (mortgaged at half) + buildings, ± loans. */
 export function netWorth(state: GameState | PublicLike, playerId: PlayerId, data?: GameData): number {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   return score(c, getPlayer(c, playerId));
@@ -1155,10 +1284,59 @@ export function buyoutPriceFor(state: StateLike, playerId: PlayerId, propertyId:
   return sk ? buyoutPrice(c, sk, propertyId) : 0;
 }
 
+/** Ép mua lại on `propertyId`: why not now, or null, and what it costs; null when he has no claim on that tile. */
+export function forceBuyOffer(
+  state: StateLike,
+  playerId: PlayerId,
+  propertyId: string,
+  data?: GameData,
+): { block: ForceBuyBlock | null; price: number } | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const p = getPlayer(c, playerId);
+  const rule = forceBuyRule(c, p, propertyId);
+  return rule ? { block: forceBuyBlock(c, p, propertyId), price: forceBuyPrice(c, rule, propertyId) } : null;
+}
+
+/** The works this player's side can build on a station or utility: the rule, how far up it is, the next level's price. */
+export function worksOf(
+  state: StateLike,
+  playerId: PlayerId,
+  propertyId: string,
+  data?: GameData,
+): { rule: Effect; level: number; next: number | null } | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const rule = worksRule(c, playerId, propertyId);
+  return rule ? { rule, level: worksLevel(c, propertyId), next: nextWorksCost(c, getPlayer(c, playerId), propertyId) } : null;
+}
+
+/** Lắp điện mặt trời on `propertyId`: why not, or null. */
+export function whyCantSolar(state: StateLike, propertyId: string, data?: GameData): 'unowned' | 'taken' | null {
+  return solarBlock({ s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) }, propertyId);
+}
+
+/** What a ticket costs if this player opens a concert on `propertyId` now. */
+export function concertTicketOf(state: StateLike, playerId: PlayerId, propertyId: string, data?: GameData): number {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const sk = skillOf(c, getPlayer(c, playerId), 'concert');
+  const owner = c.s.ownables[propertyId]?.owner;
+  return sk && owner ? concertTicket(c, sk, getPlayer(c, owner), propertyId) : 0;
+}
+
+/** Dẫn tour: ids of the opponents who would buy a ticket if it left now. */
+export function tourGuestsOf(state: StateLike, playerId: PlayerId, data?: GameData): PlayerId[] {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return tourGuests(c, getPlayer(c, playerId)).map((q) => q.id);
+}
+
+/** Side of the board (0–3) a tile lies on, by its index. */
+export function sideOfTile(d: GameData, position: number): number {
+  return boardSide(d, position);
+}
+
 /** Mở cổng: ids of the opponents Bác sĩ lạ could land a swap with. */
 export function portalTargetsFor(state: StateLike, playerId: PlayerId, data?: GameData): PlayerId[] {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   return portalTargets(c, getPlayer(c, playerId)).map((q) => q.id);
 }
 
-export type { BuildBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer };
+export type { BuildBlock, ForceBuyBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer };

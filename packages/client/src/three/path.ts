@@ -84,7 +84,7 @@ interface EventLike {
   [key: string]: unknown;
 }
 
-const MOVEMENT_ROLLS = ['normal', 'jail', 'reroll'];
+const MOVEMENT_ROLLS = ['normal', 'jail', 'reroll', 'overtime', 'thirdDie'];
 
 /** The throw that moves a piece, if these events have one (not the dice of a card or a bill). */
 export function movementRoll<E extends EventLike>(events: E[]): E | undefined {

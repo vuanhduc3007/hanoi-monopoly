@@ -52,7 +52,7 @@ export function soundsFor(events: GameEvent[], me: string | null): SoundName[] {
         add('dice');
         break;
       case 'diceRolled':
-        if (e.purpose === 'normal' || e.purpose === 'jail' || e.purpose === 'reroll') add('dice');
+        if (['normal', 'jail', 'reroll', 'overtime', 'thirdDie'].includes(e.purpose as string)) add('dice');
         break;
       // 'jailed' → the whistle plays with the arrest banner, when the piece is caught.
       case 'salary':
@@ -60,6 +60,7 @@ export function soundsFor(events: GameEvent[], me: string | null): SoundName[] {
         break;
       case 'purchased':
       case 'mortgageBought':
+      case 'forceBought':
         add('ting');
         break;
       case 'auctionEnded':

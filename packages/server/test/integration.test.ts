@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from 'colyseus.js';
-import type { Server } from '@colyseus/core';
+import { matchMaker, type Server } from '@colyseus/core';
+import { gameVersion } from '@hanoi-monopoly/engine';
 import { createServer, ROOM_NAME } from '../src';
+import { OLD_PAGE } from '../src/GameRoom';
 
 const PORT = 25_000 + Math.floor(Math.random() * 5000);
 let server: Server;
@@ -15,6 +17,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await server.gracefullyShutdown(false);
 });
+
+/** What every up-to-date page sends along when it opens or joins a room. */
+const version = gameVersion();
 
 function inbox(room: Room) {
   const got: Record<string, any[]> = {};
@@ -38,12 +43,12 @@ describe('Colyseus room (real server)', () => {
     const url = `ws://localhost:${PORT}`;
     const a = new Client(url);
     const b = new Client(url);
-    const hostRoom = await a.create(ROOM_NAME, { name: 'Đức' });
+    const hostRoom = await a.create(ROOM_NAME, { version, name: 'Đức' });
     const ha = inbox(hostRoom);
     const code = hostRoom.roomId;
     expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
 
-    const guest = await b.joinById(code, { name: 'Lan' });
+    const guest = await b.joinById(code, { version, name: 'Lan' });
     const hb = inbox(guest);
     const room = await hb.next('room', (m) => m.seats.length === 2);
     expect(room).toMatchObject({ code, phase: 'lobby', you: 'u2' });
@@ -83,7 +88,7 @@ describe('Colyseus room (real server)', () => {
     // Reload on a proxied host: the old socket is still open when the page comes back.
     const zombieWatch = inbox(back);
     void zombieWatch;
-    const again = await new Client(url).joinById(code, { secret: 'g'.repeat(32), resume: true }).catch((e) => e);
+    const again = await new Client(url).joinById(code, { version, secret: 'g'.repeat(32), resume: true }).catch((e) => e);
     expect(String(again)).toMatch(/NO_SEAT/);
 
     hostRoom.send('chat', { text: 'chào' });
@@ -92,11 +97,37 @@ describe('Colyseus room (real server)', () => {
     await hostRoom.leave();
   }, 20_000);
 
+  it('the version comes with the welcome, so that a newer page can tell an old server', async () => {
+    const room = await new Client(`ws://localhost:${PORT}`).create(ROOM_NAME, { version, name: 'A' });
+    const welcome = await new Promise((resolve) => room.onMessage('joined', resolve));
+    expect(welcome).toMatchObject({ role: 'player', version });
+    await room.leave();
+  }, 20_000);
+
+  it('a page from before an update is told so, when it joins and when it opens a room; no empty room stays behind', async () => {
+    const url = `ws://localhost:${PORT}`;
+    const host = await new Client(url).create(ROOM_NAME, { version, name: 'A' });
+    const rooms = async () => (await matchMaker.query({ name: ROOM_NAME })).length;
+    const before = await rooms();
+    for (const old of [{}, { version: '0-old' }]) {
+      const joining = await new Client(url).joinById(host.roomId, { name: 'B', ...old }).catch((e) => e);
+      expect(String(joining?.message ?? joining)).toBe(OLD_PAGE);
+      const opening = await new Client(url).create(ROOM_NAME, { name: 'B', ...old }).catch((e) => e);
+      expect(String(opening?.message ?? opening)).toBe(OLD_PAGE);
+    }
+    // Pages without a text for it show the code itself; they only take codes of this shape.
+    expect(OLD_PAGE).toMatch(/^[A-Z_]+$/);
+    const deadline = Date.now() + 5000;
+    while ((await rooms()) > before && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+    expect(await rooms()).toBe(before);
+    await host.leave();
+  }, 20_000);
+
   it('reload with the seat secret while the old socket is still open', async () => {
     const url = `ws://localhost:${PORT}`;
-    const host = await new Client(url).create(ROOM_NAME, { name: 'A', secret: 'a'.repeat(32) });
+    const host = await new Client(url).create(ROOM_NAME, { version, name: 'A', secret: 'a'.repeat(32) });
     const code = host.roomId;
-    const b = await new Client(url).joinById(code, { name: 'B', secret: 'b'.repeat(32) });
+    const b = await new Client(url).joinById(code, { version, name: 'B', secret: 'b'.repeat(32) });
     const hb = inbox(b);
     const ha = inbox(host);
     await hb.next('room', (m) => m.seats.length === 2);
@@ -108,7 +139,7 @@ describe('Colyseus room (real server)', () => {
     let kicked = false;
     b.onLeave(() => (kicked = true));
     // The "reloaded page": new connection, same secret, old one never closed.
-    const b2 = await new Client(url).joinById(code, { secret: 'b'.repeat(32), resume: true });
+    const b2 = await new Client(url).joinById(code, { version, secret: 'b'.repeat(32), resume: true });
     const h2 = inbox(b2);
     const room = await h2.next('room');
     expect(room.you).toBe('u2');
@@ -125,13 +156,13 @@ describe('Colyseus room (real server)', () => {
   it('alone in the lobby, the host’s phone drops the connection: the room is still there', async () => {
     const url = `ws://localhost:${PORT}`;
     const secret = 'p'.repeat(32);
-    const host = await new Client(url).create(ROOM_NAME, { name: 'A', secret });
+    const host = await new Client(url).create(ROOM_NAME, { version, name: 'A', secret });
     const code = host.roomId;
     const token = host.reconnectionToken;
     (host as any).connection.close(3000);
     // Longer than the grace Colyseus itself gives an empty room.
     await new Promise((r) => setTimeout(r, 1500));
-    const guest = await new Client(url).joinById(code, { name: 'B' });
+    const guest = await new Client(url).joinById(code, { version, name: 'B' });
     const hb = inbox(guest);
     expect((await hb.next('room')).seats).toMatchObject([
       { id: 'u1', name: 'A', host: true, connected: false },
@@ -144,12 +175,12 @@ describe('Colyseus room (real server)', () => {
     await back.leave();
     // Everybody left on purpose: the room closes.
     await new Promise((r) => setTimeout(r, 1500));
-    await expect(new Client(url).joinById(code, { secret, resume: true })).rejects.toBeTruthy();
+    await expect(new Client(url).joinById(code, { version, secret, resume: true })).rejects.toBeTruthy();
   }, 20_000);
 
   it('"Chơi với máy": the computer players play against the one person', async () => {
     const url = `ws://localhost:${PORT}`;
-    const me = await new Client(url).create(ROOM_NAME, { name: 'A', secret: 's'.repeat(32), bots: 3 });
+    const me = await new Client(url).create(ROOM_NAME, { version, name: 'A', secret: 's'.repeat(32), bots: 3 });
     const hm = inbox(me);
     await hm.next('room', (m) => m.seats.length === 4);
     me.send('setConfig', { characters: false });
@@ -166,9 +197,9 @@ describe('Colyseus room (real server)', () => {
 
   it('host kicks a lobby player: told, disconnected, refused when coming back', async () => {
     const url = `ws://localhost:${PORT}`;
-    const host = await new Client(url).create(ROOM_NAME, { name: 'A', secret: 'a'.repeat(32) });
+    const host = await new Client(url).create(ROOM_NAME, { version, name: 'A', secret: 'a'.repeat(32) });
     const code = host.roomId;
-    const b = await new Client(url).joinById(code, { name: 'B', secret: 'k'.repeat(32) });
+    const b = await new Client(url).joinById(code, { version, name: 'B', secret: 'k'.repeat(32) });
     const ha = inbox(host);
     const hb = inbox(b);
     await ha.next('room', (m) => m.seats.length === 2);
@@ -177,7 +208,7 @@ describe('Colyseus room (real server)', () => {
     await hb.next('kicked');
     expect(await left).toBe(4000);
     await ha.next('room', (m) => m.seats.length === 1);
-    const again = await new Client(url).joinById(code, { name: 'B', secret: 'k'.repeat(32) }).catch((e) => e);
+    const again = await new Client(url).joinById(code, { version, name: 'B', secret: 'k'.repeat(32) }).catch((e) => e);
     expect(String(again?.message ?? again)).toContain('KICKED');
     await host.leave();
   }, 20_000);

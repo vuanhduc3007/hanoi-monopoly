@@ -32,7 +32,6 @@ export interface SeatView {
 }
 
 export interface RoomSettings {
-  mode: 'classic' | 'quick';
   board: 'auto' | 'standard' | 'extended' | 'large';
   characters: boolean;
   scholarshipFund: boolean;
@@ -58,8 +57,6 @@ export interface RoomView {
   spectators: number;
   /** `order`: who picks when; everybody comes up twice in Song nhân vật. `index`: the pick being made. */
   picking: { order: string[]; index?: number; current: string; available: string[]; clock: ClockInfo | null } | null;
-  /** Quick mode: when the game ends on time (server clock, ms). */
-  quickEndsAt?: number | null;
   /** The server's clock when it sent this. */
   now?: number;
 }

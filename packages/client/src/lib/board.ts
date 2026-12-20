@@ -43,5 +43,22 @@ export function groupedOwnables(ids: string[]): { key: string; ids: string[] }[]
   return out;
 }
 
-/** A word this long would touch the sides of a tile at the normal name size ("Keangnam"). */
-export const hasLongWord = (name: string): boolean => name.split(' ').some((w) => w.length >= 8);
+interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where a label about a tile goes: above it, under it in the top row, and always within the
+ * board. Past the right edge the board's frame grew scroll bars on narrow screens, and the
+ * whole board shrank for as long as the label showed; above the top row the frame cut it off.
+ */
+export function labelSpot(tile: Box, board: Box): { left: string; top: number; translate: string } {
+  // The label's own x% lies on the board's x%: at either edge it ends with the board.
+  const x = ((tile.left + tile.width / 2 - board.left) / board.width) * 100;
+  const top = tile.top - board.top;
+  const first = top < tile.height / 2;
+  return { left: `${x}%`, top: first ? top + tile.height : top, translate: `${-x}% ${first ? 0 : -100}%` };
+}

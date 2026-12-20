@@ -11,6 +11,8 @@
  */
 import { auctionStartBid } from './movement';
 import { rewindBlock } from './timeRewind';
+import { concertTicket, shuttleTo, tourGuests } from './detours';
+import { boardSide } from './effects';
 import {
   buildBlock,
   buildError,
@@ -45,15 +47,17 @@ import {
   ownedBy,
   ownedBySide,
   ownsFullGroup,
+  sideTiles,
   teammates,
 } from './ctx';
 import { dataFor, type GameData } from './data';
-import { applyActionInPlace, buyoutBlock, buyoutPrice, portalTargets } from './engine';
+import { applyActionInPlace, buyoutBlock, buyoutPrice, portalTargets, solarBlock } from './engine';
 import { loanOffer } from './loans';
-import { quoteRent } from './rent';
-import { rolesOf, skillAvailable, trait } from './roles';
+import { listedRent, quoteRent } from './rent';
+import { rolesOf, skillAvailable, trait, traits } from './roles';
 import { gambleRule, gambleWorst, sicboStake } from './sicbo';
-import type { Action, Effect, GameState, PlayerState, Trade } from './types';
+import type { Action, Effect, GameState, Pending, PlayerState, Trade } from './types';
+import { forceBuyBlock, forceBuyPrice, forceBuyRule, nextWorksCost, worksRule } from './works';
 
 export interface BotOptions {
   /** Cash to keep after buying at list price. */
@@ -76,6 +80,8 @@ export interface BotOptions {
   eventCancelFrom: number;
   /** Tài xế Grab spends a ±1 only when it improves the landing by this much. */
   adjustMinGain: number;
+  /** Cash to keep after buying a tile the character lives off (`keyTile`). */
+  keyReserve: number;
 }
 
 export const BOT_DEFAULTS: BotOptions = {
@@ -89,6 +95,7 @@ export const BOT_DEFAULTS: BotOptions = {
   rentDiscountFrom: 100,
   eventCancelFrom: 60,
   adjustMinGain: 25,
+  keyReserve: 50,
 };
 
 type SkillUse = Extract<Action, { type: 'useSkill' }>;
@@ -97,6 +104,24 @@ const clone = (s: GameState): GameState => JSON.parse(JSON.stringify(s));
 
 /** Đại Ái Tiên Tôn turns a turn back when it cost at least this much. */
 const REWIND_LOSS = 100;
+
+/** A tile the character lives off is worth up to this much of its list price to the bot. */
+const KEY_VALUE = 1.5;
+
+/** Works, a claim or a better rent of the player's characters on this tile: worth stretching for. */
+function keyTile(c: Ctx, p: PlayerState, id: string): boolean {
+  const { kind } = c.d.ownables[id];
+  return traits(c, p).some(
+    (t) =>
+      ['tile_works', 'forced_purchase', 'rent_bonus_properties'].includes(t.type) &&
+      ((t.properties ?? []).includes(id) || (t.kinds ?? []).includes(kind)),
+  );
+}
+
+/** The most the bot pays for a tile at auction. */
+function tileValue(c: Ctx, p: PlayerState, id: string): number {
+  return Math.min(c.d.ownables[id].price * (keyTile(c, p, id) ? KEY_VALUE : 1), p.cash);
+}
 
 /**
  * Who must act next: the player a pending decision belongs to, or the
@@ -152,7 +177,7 @@ export function botActionFor(
     const { minIncrement, botStepRate } = d.economy.auction;
     const { price } = d.ownables[pend.propertyId];
     const minBid = pend.highBidder ? pend.highBid + minIncrement : auctionStartBid(d, pend.propertyId);
-    const value = Math.min(price, me.cash);
+    const value = tileValue(c, me, pend.propertyId);
     if (value < minBid) return null;
     // In steps worth the wait: 10 tỷ at a time, computers took a dozen bids to agree on a price.
     const target = pend.highBidder ? Math.min(value, pend.highBid + price * botStepRate) : minBid;
@@ -165,7 +190,8 @@ export function botActionFor(
   if (pend) {
     switch (pend.type) {
       case 'buy': {
-        if (me.cash - pend.price < o.buyReserve) return { type: 'declineBuy', player: playerId };
+        const reserve = keyTile(c, me, pend.propertyId) ? o.keyReserve : o.buyReserve;
+        if (me.cash - pend.price < reserve) return { type: 'declineBuy', player: playerId };
         // Con bạc bets when even a lost bet leaves the reserve.
         const rule = gambleRule(c, me, 'buy', pend.price);
         const bet = rule && me.cash - gambleWorst(rule, pend.price) >= o.buyReserve;
@@ -177,7 +203,7 @@ export function botActionFor(
         return { type: 'gamble', player: playerId, pick: bet ? botPick(s, playerId) : null };
       }
       case 'postRoll':
-        return postRollAction(c, me, pend.dice, pend.context, o);
+        return postRollAction(c, me, pend, o);
       case 'chooseCard':
         return chooseCardAction(c, playerId, pend.options);
       case 'revealCard':
@@ -188,6 +214,10 @@ export function botActionFor(
         const worth = pend.discount && (pend.task.amount >= o.rentDiscountFrom || pend.task.amount > me.cash);
         return worth ? { type: 'useSkill', player: playerId, skill: 'rent_discount' } : { type: 'payRent', player: playerId };
       }
+      case 'payTax':
+        return pend.task.amount >= REWIND_LOSS
+          ? { type: 'useSkill', player: playerId, skill: 'rewind' }
+          : { type: 'payRent', player: playerId };
       case 'eventCancel':
         return eventCancelAction(c, playerId, pend.cardId, o);
       case 'liquidation':
@@ -205,11 +235,17 @@ export function botActionFor(
 
 // ---------------------------------------------------------------- own turn
 
+const unownedTiles = (c: Ctx): number => Object.values(c.s.ownables).filter((x) => !x.owner).length;
+
 function beforeRoll(c: Ctx, p: PlayerState): Action {
   if (p.inJail) {
+    const unowned = unownedTiles(c);
+    // Tù nhân: with the land gone, jail is where he earns.
+    if (unowned < 10 && traits(c, p).some((t) => t.type === 'jail_rent_bonus' || t.type === 'jail_wage')) {
+      return turnStartSkill(c, p, IN_JAIL) ?? { type: 'roll', player: p.id };
+    }
     if (skillAvailable(c, p, 'free_jail_exit')) return { type: 'useSkill', player: p.id, skill: 'free_jail_exit' };
     if (p.jailCards.length > 0) return { type: 'useJailCard', player: p.id };
-    const unowned = Object.values(c.s.ownables).filter((x) => !x.owner).length;
     if (unowned >= 10 && p.cash >= c.d.economy.jailFine + 300) return { type: 'payJailFine', player: p.id };
     return { type: 'roll', player: p.id };
   }
@@ -226,17 +262,21 @@ function botPick(s: GameState, playerId: string): 'tai' | 'xiu' {
   return (s.turn.number + seat + s.nextUid) % 2 === 0 ? 'tai' : 'xiu';
 }
 
+/** Skills that replace or change a roll: not from jail. */
+const NOT_IN_JAIL = ['travel', 'sail', 'tour', 'overtime', 'self_jail', 'portal'];
+const IN_JAIL = (type: string): boolean => !NOT_IN_JAIL.includes(type);
+
 /** The first of the bot's skills that is ready and worth using at the start of the turn. */
-function turnStartSkill(c: Ctx, p: PlayerState): Action | null {
+function turnStartSkill(c: Ctx, p: PlayerState, may: (type: string) => boolean = () => true): Action | null {
   for (const { def, slot } of rolesOf(c, p)) {
-    const use = slot.skillUsed ? null : startWith(c, p, def.skill);
+    const use = slot.skillUsed || !may(def.skill.type) ? null : startWith(c, p, def.skill);
     if (use) return { type: 'useSkill', player: p.id, skill: def.skill.type, ...use };
   }
   return null;
 }
 
 /** How to use this skill before rolling (target, tile…), or null when it is not worth it now. */
-function startWith(c: Ctx, p: PlayerState, sk: Effect): Pick<SkillUse, 'target' | 'group' | 'propertyId' | 'position'> | null {
+function startWith(c: Ctx, p: PlayerState, sk: Effect): Pick<SkillUse, 'target' | 'group' | 'propertyId' | 'position' | 'side'> | null {
   const opponents = opponentsOf(c, p);
   switch (sk.type) {
     case 'collect_contribution':
@@ -247,8 +287,49 @@ function startWith(c: Ctx, p: PlayerState, sk: Effect): Pick<SkillUse, 'target' 
       return {};
     case 'host_sicbo':
       return opponents.length > 0 && p.cash >= sicboStake(sk, opponents.length) * opponents.length ? {} : null;
-    case 'forced_loan':
-      return opponents.length > 0 && p.cash - (sk.amount as number) >= 300 ? {} : null;
+    case 'forced_loan': {
+      // Giải ngân: to whoever has the longest way to the start (the debt, and the dearer rent, last longest).
+      const n = c.d.board.length;
+      const far = opponents.slice().sort((a, b) => (a.position || n) - (b.position || n) || b.cash - a.cash)[0];
+      return far && p.cash - (sk.amount as number) >= 300 ? { target: far.id } : null;
+    }
+    case 'arrest': {
+      // Bắt giữ: whoever would have had the best turns.
+      const free = opponents.filter((q) => !q.inJail).map((q) => ({ q, worth: rollWorth(c, q) }));
+      const pick = free.sort((a, b) => b.worth - a.worth)[0];
+      return pick ? { target: pick.q.id } : null;
+    }
+    case 'tour': {
+      const guests = tourGuests(c, p).length;
+      const early = p.position > 0 && p.position <= c.d.board.length * 0.6;
+      const value = salaryFor(c, p) + guests * (sk.ticket as number);
+      return p.position > 0 && (early || guests > 0) && value >= rollWorth(c, p) + 60 ? {} : null;
+    }
+    case 'overtime':
+      return {};
+    case 'self_jail':
+      return unownedTiles(c) < 8 || rollWorth(c, p) < -40 ? {} : null;
+    case 'solar_panel': {
+      const pick = bestSolar(c, p);
+      return pick ? { propertyId: pick } : null;
+    }
+    case 'flood': {
+      const side = bestFlood(c, p, sk);
+      return side === null ? null : { side };
+    }
+    case 'promote':
+      return !c.s.activeEffects.some((e) => e.effect.type === 'promote' && e.activator === p.id) &&
+        ownedBy(c, p.id).some((id) => !c.s.ownables[id].mortgaged)
+        ? {}
+        : null;
+    case 'sail': {
+      const to = bestHarbour(c, p);
+      return to === null ? null : { position: to };
+    }
+    case 'concert': {
+      const pick = bestStage(c, p, sk);
+      return pick ? { propertyId: pick } : null;
+    }
     case 'buy_mortgaged': {
       const pick = bestMortgagedBuy(c, p, 300, { priceRate: sk.priceRate as number });
       return pick ? { propertyId: pick } : null;
@@ -304,6 +385,91 @@ function startWith(c: Ctx, p: PlayerState, sk: Effect): Pick<SkillUse, 'target' 
 }
 
 /**
+ * Lắp điện mặt trời: the tile that earns the most, counting what a full group can still grow
+ * to. On an opponent's the share also costs them, so it goes first.
+ */
+function bestSolar(c: Ctx, p: PlayerState): string | null {
+  let best: { id: string; worth: number } | null = null;
+  for (const [id, own] of Object.entries(c.s.ownables)) {
+    if (!own.owner || solarBlock(c, id) !== null) continue;
+    const def = c.d.ownables[id];
+    const grows = def.group && def.rent && ownsFullGroup(c, own.owner, def.group) ? def.rent.h3 / 2 : 0;
+    const worth = Math.max(listedRent(c, own.owner, id, {}, 7), grows) * (ownedBySide(c, id, p.id) ? 1 : 1.3);
+    if (!best || worth > best.worth) best = { id, worth };
+  }
+  return best && best.worth >= 120 ? best.id : null;
+}
+
+/** Chance to stop exactly `ahead` tiles on within the next `rolls` rolls of two dice (one roll a turn). */
+function stopChance(ahead: number, rolls: number): number {
+  let at = [1];
+  let chance = 0;
+  for (let r = 0; r < rolls; r++) {
+    const next = new Array<number>(at.length + 12).fill(0);
+    at.forEach((x, d) => {
+      for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) next[d + a + b] += x / 36;
+    });
+    at = next;
+    chance += at[ahead] ?? 0;
+  }
+  return chance;
+}
+
+/** Dâng nước: the side of the board where he is about to save the most on rent, and to earn the most on his own tiles. */
+function bestFlood(c: Ctx, p: PlayerState, sk: Effect): number | null {
+  const n = c.d.board.length;
+  const turns = sk.turns as number;
+  const sides = [0, 0, 0, 0];
+  for (const [id, own] of Object.entries(c.s.ownables)) {
+    if (!own.owner || own.mortgaged) continue;
+    const { position } = c.d.ownables[id];
+    const visit = (q: PlayerState) => (q.inJail ? 0 : stopChance((position - q.position + n) % n, turns));
+    const worth = ownedBySide(c, id, p.id)
+      ? ((sk.ownBonus as number | undefined) ?? 0) * opponentsOf(c, p).reduce((a, q) => a + visit(q), 0)
+      : (sk.rate as number) * visit(p);
+    if (worth) sides[boardSide(c.d, position)] += worth * listedRent(c, own.owner, id, {}, 7);
+  }
+  const best = sides.indexOf(Math.max(...sides));
+  return sides[best] >= 40 ? best : null;
+}
+
+/** Ra khơi: the station worth more than an ordinary roll; an unowned one he can pay for above all. */
+function bestHarbour(c: Ctx, p: PlayerState): number | null {
+  let best: { pos: number; value: number } | null = null;
+  c.d.board.forEach((tile, pos) => {
+    if (tile.type !== 'transport' || pos === p.position) return;
+    const free = !c.s.ownables[tile.ref].owner && p.cash - purchasePrice(c, p, tile.ref) >= BOT_DEFAULTS.keyReserve;
+    const value = landingValue(c, p, pos, 7) + (free ? 150 : 0);
+    if (!best || value > best.value) best = { pos, value };
+  });
+  const pick = best as { pos: number; value: number } | null;
+  return pick && pick.value >= rollWorth(c, p) + 60 ? pick.pos : null;
+}
+
+/** Chance that two dice show at least `n`. */
+const atLeast = (n: number): number => {
+  let hits = 0;
+  for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= n) hits += 1;
+  return hits / 36;
+};
+
+/** Mở concert: the tile that sells the most tickets over the opponents' next rolls. */
+function bestStage(c: Ctx, p: PlayerState, sk: Effect): string | null {
+  const n = c.d.board.length;
+  const crowd = opponentsOf(c, p).filter((q) => !q.inJail);
+  let best: { id: string; people: number; worth: number } | null = null;
+  for (const id of sideTiles(c, p.id)) {
+    const own = c.s.ownables[id];
+    if (own.mortgaged) continue;
+    const pos = c.d.ownables[id].position;
+    const people = crowd.reduce((sum, q) => sum + atLeast((pos - q.position + n) % n || n), 0);
+    const worth = people * concertTicket(c, sk, getPlayer(c, own.owner!), id);
+    if (!best || worth > best.worth) best = { id, people, worth };
+  }
+  return best && best.people >= 0.5 ? best.id : null;
+}
+
+/**
  * Du lịch: go and buy the unowned tile that does the most for the bot's colour groups
  * (completing one first), when it can pay and keep its reserve. Otherwise just roll.
  */
@@ -337,8 +503,9 @@ function bestUnowned(
     } else {
       const kind = def.kind;
       const held = ownedBy(c, p.id).filter((x) => c.d.ownables[x].kind === kind).length;
-      if (held === 0) return;
-      score = held * 80;
+      if (keyTile(c, p, id)) score = 400;
+      if (held === 0 && score === 0) return;
+      score += held * 80;
     }
     if (!best || score > best.score) best = { pos, score };
   });
@@ -367,7 +534,7 @@ function bestBuyout(c: Ctx, p: PlayerState, priceOf: (id: string) => number): st
     if (!best || score > best.score) best = { id, score };
   }
   // Paying 150%+ for a tile only pays off when it nearly completes a set (or completes one,
-  // where allowed): a bot that bought every lone tile lost 6–13 points in Nhanh / Đội games.
+  // where allowed): a bot that bought every lone tile lost 6–13 points in Đội games.
   return best && best.score >= 200 ? best.id : null;
 }
 
@@ -492,6 +659,17 @@ function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
     const keep = expiring(id) ? o.redeemReserve : o.unmortgageReserve;
     if (p.cash - unmortgageCost(c, p, id) >= keep) return { type: 'unmortgage', player: p.id, propertyId: id };
   }
+  // Ép mua lại, then works: what the character lives off comes before houses.
+  for (const id of Object.keys(c.s.ownables)) {
+    const rule = forceBuyRule(c, p, id);
+    if (rule && forceBuyBlock(c, p, id) === null && p.cash - forceBuyPrice(c, rule, id) >= o.buyReserve) {
+      return { type: 'forceBuy', player: p.id, propertyId: id };
+    }
+  }
+  for (const id of sideTiles(c, p.id)) {
+    if (c.d.ownables[id].kind === 'property' || !worksRule(c, p.id, id) || buildError(c, p, id) !== null) continue;
+    if (p.cash - nextWorksCost(c, p, id)! >= o.buildReserve) return { type: 'build', player: p.id, propertyId: id };
+  }
   const bargain = bestMortgagedBuy(c, p, o.mortgageBuyReserve);
   if (bargain) return { type: 'buyMortgaged', player: p.id, propertyId: bargain };
   // One offer at a time, and at most one per partner each turn: an unanswered or refused
@@ -537,8 +715,7 @@ function auctionAction(c: Ctx): Action {
   if (pend?.type !== 'auction') return { type: 'closeAuction' };
   const { minIncrement } = c.d.economy.auction;
   const startBid = auctionStartBid(c.d, pend.propertyId);
-  const price = c.d.ownables[pend.propertyId].price;
-  const value = (p: PlayerState) => Math.min(price, p.cash);
+  const value = (p: PlayerState) => tileValue(c, p, pend.propertyId);
   const bidders = c.s.players.filter((p) => pend.eligible.includes(p.id) && !p.bankrupt);
   const minBid = pend.highBidder ? pend.highBid + minIncrement : startBid;
   const challengers = bidders.filter((p) => p.id !== pend.highBidder && value(p) >= minBid);
@@ -557,7 +734,8 @@ function auctionAction(c: Ctx): Action {
 export function landingValue(c: Ctx, p: PlayerState, pos: number, diceSum: number): number {
   const n = c.d.board.length;
   let v = p.position + ((pos - p.position + n) % n) >= n && pos !== p.position ? salaryFor(c, p) : 0;
-  const tile = c.d.board[pos];
+  // Next to Tiếp viên hàng không's airport he plays the airport instead.
+  const tile = c.d.board[shuttleTo(c, p, pos) ?? pos];
   switch (tile.type) {
     case 'property':
     case 'transport':
@@ -565,7 +743,10 @@ export function landingValue(c: Ctx, p: PlayerState, pos: number, diceSum: numbe
       const own = c.s.ownables[tile.ref];
       if (!own.owner) {
         const price = purchasePrice(c, p, tile.ref);
-        if (canOwn(c, p, tile.ref) && p.cash - price >= BOT_DEFAULTS.buyReserve) v += Math.round(price * 0.3);
+        const key = keyTile(c, p, tile.ref);
+        if (canOwn(c, p, tile.ref) && p.cash - price >= (key ? BOT_DEFAULTS.keyReserve : BOT_DEFAULTS.buyReserve)) {
+          v += Math.round(price * (key ? 0.6 : 0.3));
+        }
       } else if (own.owner !== p.id) {
         v -= quoteRent(c, p, tile.ref, {}, diceSum).amount;
       }
@@ -584,9 +765,14 @@ export function landingValue(c: Ctx, p: PlayerState, pos: number, diceSum: numbe
   return v;
 }
 
-function postRollAction(c: Ctx, p: PlayerState, dice: number[], context: 'normal' | 'jail', o: BotOptions): Action {
+function postRollAction(
+  c: Ctx,
+  p: PlayerState,
+  { dice, context, extra = 0 }: Extract<Pending, { type: 'postRoll' }>,
+  o: BotOptions,
+): Action {
   const doubles = dice.length === 2 && dice[0] === dice[1];
-  const sum = dice.reduce((a, b) => a + b, 0);
+  const sum = dice.reduce((a, b) => a + b, 0) + extra;
   const n = c.d.board.length;
   if (context === 'jail' && !doubles && p.jailTurns + 1 < jailMaxTurns(c)) {
     return skillAvailable(c, p, 'reroll') && p.cash < 200
@@ -594,8 +780,15 @@ function postRollAction(c: Ctx, p: PlayerState, dice: number[], context: 'normal
       : { type: 'confirmRoll', player: p.id };
   }
   const rule = adjustRule(c, p);
-  const deltas = rule && postRollOptions(c, p).adjust ? [0, ...rule.directions] : [0];
+  const may = postRollOptions(c, p, context);
+  const deltas = rule && may.adjust ? [0, ...rule.directions] : [0];
   const stay = landingValue(c, p, (p.position + sum + n) % n, sum);
+  if (may.thirdDie) {
+    // Bay nhanh: when the tiles beyond are better on average than the one ahead.
+    let beyond = 0;
+    for (let k = 1; k <= 6; k++) beyond += landingValue(c, p, (p.position + sum + k) % n, sum + k) / 6;
+    if (beyond >= stay + o.adjustMinGain) return { type: 'useSkill', player: p.id, skill: 'third_die' };
+  }
   let best = { delta: 0, value: stay };
   for (const delta of deltas) {
     if (delta === 0) continue;

@@ -3,14 +3,15 @@
  * whose tests live next to the feature are listed in docs/bug-tests.md.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { createGame, publicView, type GameEvent, type GameState } from '@hanoi-monopoly/engine';
+import { BOARDS, createGame, publicView, type GameEvent, type GameState } from '@hanoi-monopoly/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Avatar } from '../src/art/icons';
 import { Board } from '../src/components/Board';
 import { CardDraw, DiceResult } from '../src/components/BoardFx';
 import { Celebration } from '../src/components/Celebration';
-import { charName, describeCharacter, t } from '../src/i18n/vi';
-import { hasLongWord } from '../src/lib/board';
+import { charName, describeCharacter, money, t } from '../src/i18n/vi';
+import { labelSpot, tileCell } from '../src/lib/board';
+import { nameLines, nameSize, pictureRoom, TILE, type TileText } from '../src/lib/tileFit';
 import { D } from '../src/lib/gameData';
 import { feetLine } from '../src/three/boardScene';
 import { DICE_MS } from '../src/three/path';
@@ -37,7 +38,7 @@ const LONG = 'Nguyễn Hoàng Phương Anh Siêu Cấp Vip Pro';
 const room = (names: string[]): RoomView => ({
   code: 'ABC234',
   phase: 'playing',
-  settings: { mode: 'classic', board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick' },
+  settings: { board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick' },
   you: 'u1',
   seats: names.map((name, i) => ({ id: `u${i + 1}`, name, host: i === 0, ready: true, character: null, connected: true, control: 'human', botReason: null, team: null })),
   spectators: 0,
@@ -472,16 +473,70 @@ describe('board on small screens', () => {
     expect(px(mediaStyle(narrow, '.decks')['padding-inline'])).toBeGreaterThanOrEqual(3 * button + 2 * gap);
   });
 
-  it('a name with one long word is set smaller, so "Keangnam" stays inside its tile', () => {
-    expect(hasLongWord('Keangnam Landmark 72')).toBe(true);
-    expect(hasLongWord('Hồ Gươm')).toBe(false);
-    expect(parseFloat(style('.board .tile-name.long')['font-size'])).toBeLessThan(0.9);
+  /** Every tile between the corners of a board, as the size of its name sees it. */
+  const tilesOf = (d: (typeof BOARDS)[keyof typeof BOARDS]): TileText[] =>
+    d.board
+      .map((tile) => ({ tile, def: d.ownables[tile.ref], side: tileCell(tile.position, d.board.length).side }))
+      .filter((x) => x.side !== 'corner')
+      .map(({ tile, def, side }) => ({ name: tile.name, wide: side === 'left' || side === 'right', band: !!def?.group, price: !!def }));
+
+  it('every tile of every board keeps room for its picture, its whole name and its price — "icon tự nhiên bị nhỏ quá, giá tiền bị cắt mất"', () => {
+    for (const d of Object.values(BOARDS)) {
+      for (const x of tilesOf(d)) {
+        const size = nameSize(x);
+        expect(pictureRoom(x, size), x.name).toBeGreaterThanOrEqual(TILE.picture[x.wide ? 'wide' : 'tall']);
+        // Infinity: a word ("Keangnam") would run over the sides.
+        expect(nameLines(x, size), x.name).toBeLessThanOrEqual(4);
+      }
+    }
+    const keangnam = tilesOf(BOARDS.standard).find((x) => x.name.startsWith('Keangnam'))!;
+    expect(nameLines(keangnam, TILE.names[0])).toBe(Infinity);
+    expect(nameSize(keangnam)).toBeLessThan(TILE.names[0]);
+  });
+
+  it('a money label stays on the board: past its right edge the frame grew scroll bars and the whole board shrank, above the top row it was cut off', () => {
+    const board = { left: 50, top: 20, width: 600, height: 600 };
+    const wide = 90; // the label, px
+    const spot = (left: number, top: number, width: number, height: number) => {
+      const s = labelSpot({ left, top, width, height }, board);
+      const [x, y] = s.translate.split(' ').map(parseFloat);
+      const from = (parseFloat(s.left) / 100) * board.width + (x / 100) * wide;
+      return { from, to: from + wide, top: s.top, above: y === -100 };
+    };
+    const right = spot(50 + 544, 300, 52, 34);
+    expect(right.to).toBeLessThanOrEqual(board.width);
+    expect(right.above).toBe(true);
+    const left = spot(54, 300, 52, 34);
+    expect(left.from).toBeGreaterThanOrEqual(0);
+    // Top row: under the tile instead of above it.
+    const upper = spot(300, 24, 34, 54);
+    expect(upper).toMatchObject({ above: false, top: 24 - 20 + 54 });
+    // The middle of the bottom row: centred over the tile.
+    const lower = spot(333, 566, 34, 54);
+    expect(lower.from + wide / 2).toBeCloseTo(300, 0);
+  });
+
+  it('the styles of a tile keep to the shares its name was measured with', () => {
+    const share = (v: string | undefined) => parseFloat(/var\(--cell\) \* ([\d.]+)/.exec(v ?? '')?.[1] ?? 'NaN');
+    expect(share(style('.board .tile').padding)).toBe(TILE.pad);
+    expect(share(style('.board .tile')['padding-bottom'])).toBe(TILE.foot);
+    expect(share(style('.board .tile')['font-size'])).toBe(TILE.names[0]);
+    expect(parseFloat(style('.board .tile')['line-height'])).toBe(TILE.line);
+    expect(share(style('.board .tile-band').height)).toBe(TILE.band.tall);
+    for (const side of ['left', 'right']) expect(share(style(`.board .tile-${side} .tile-band`).height)).toBe(TILE.band.wide);
+    for (const part of ['band', 'art']) expect(share(style(`.board .tile-${part}`)['margin-bottom'])).toBe(TILE.gap);
+    expect(parseFloat(style('.board .tile')['--price'])).toBe(TILE.price);
+    // The size worked out for a name is the one it is set in.
     const r = room(['Một', 'Hai']);
     store.set({ room: r, conn: 'connected' });
-    const s = start();
+    const s = start((st) => void (st.ownables.P17.owner = 'u1'));
     receive(s);
     render(<Board state={publicView(s)} room={r} onTile={() => undefined} />);
-    expect(screen.getByText('Keangnam Landmark 72').className).toContain('long');
+    const name = screen.getByText('Keangnam Landmark 72');
+    expect(name.style.getPropertyValue('--k')).toBe(String(nameSize({ name: 'Keangnam Landmark 72', wide: false, band: true, price: true })));
+    // Up the sides the price has a place of its own beside the picture, until the tile is bought.
+    expect(document.querySelectorAll('.tile-priced').length).toBe(document.querySelectorAll('.tile-price').length);
+    expect(name.closest('.tile')!.className).not.toContain('tile-priced');
   });
 });
 
@@ -663,12 +718,15 @@ describe('texts and art', () => {
 
   it('a skill in force says in Vietnamese what it does and to whom — the board read "stream_fundraiser"', () => {
     const effects: Record<string, object> = {
-      stream_fundraiser: {},
+      stream_fundraiser: { rentShare: 0.2 },
       block_rent: { target: 'u2' },
       rent_multiplier: { groups: ['brown'], multiplier: 2 },
+      flood: { side: 1, rate: 0.5, ownBonus: 0.5 },
+      promote: {},
+      concert: { propertyId: 'P01', ticket: 30 },
     };
     // Everything a skill puts on the board is covered here.
-    const inEngine = [...engineSource.matchAll(/effect: \{ type: '(\w+)'/g)].map((m) => m[1]);
+    const inEngine = [...engineSource.matchAll(/goOnAir\(c, role\.id, p, \{ type: '(\w+)'/g)].map((m) => m[1]);
     expect(inEngine.sort()).toEqual(Object.keys(effects).sort());
     const s = start((x) => {
       x.activeEffects = Object.entries(effects).map(([type, rest], uid) => ({
@@ -677,6 +735,8 @@ describe('texts and art', () => {
         activator: 'u1',
         effect: { type, ...rest } as never,
         exempt: [],
+        ...(type === 'flood' ? { turns: 2 } : {}),
+        ...(type === 'promote' ? { untilUsed: true as const } : {}),
       }));
     });
     const r = room(['Một', 'Hai']);
@@ -686,10 +746,16 @@ describe('texts and art', () => {
     // In the middle of the board, and under the decision where the board is too small for it.
     for (const where of ['.board-center .effects', '.effects-strip']) {
       const lines = [...container.querySelectorAll(`${where} .effect`)].map((x) => x.textContent);
-      expect(lines, where).toHaveLength(3);
-      for (const line of lines) expect(line).not.toMatch(/_|undefined/);
-      expect(lines[0]).toContain(t.board.fundraiser('Một'));
+      expect(lines, where).toHaveLength(6);
+      for (const line of lines) expect(line).not.toMatch(/_|undefined|NaN/);
+      expect(lines[0]).toContain(t.board.fundraiser('Một', 0.2));
+      expect(lines[0]).toContain(t.board.until('Một'));
       expect(lines[1]).toContain(t.board.blockRent('Hai'));
+      // How long each goes on: several of his turns, or until it happens.
+      expect(lines[3]).toContain(t.board.flood('cạnh trái', 0.5, 0.5, 'Một'));
+      expect(lines[3]).toContain(t.board.untilTurns('Một', 2));
+      expect(lines[4]).toContain(t.board.untilUsed);
+      expect(lines[5]).toContain(t.board.concert(D.ownables.P01.name, money(30), 'Một'));
     }
   });
 

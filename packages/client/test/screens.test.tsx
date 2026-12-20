@@ -35,7 +35,6 @@ const seats = (n: number, you = 'u1'): RoomView => ({
   code: 'ABC234',
   phase: 'playing',
   settings: {
-    mode: 'classic',
     board: 'auto',
     characters: true,
     scholarshipFund: true,
@@ -379,12 +378,18 @@ describe('screens', () => {
   });
 
   it('the character sheet says when a mode uses its own numbers', () => {
-    const r = seats(2);
+    const r = seats(4);
+    const id = Object.keys(D.characters).find((x) => D.characters[x].byMode?.some((m) => m.teams && m.players?.includes(4)))!;
     store.set({
-      room: { ...r, settings: { ...r.settings, mode: 'quick' }, phase: 'picking', picking: { order: ['u2', 'u1'], current: 'u1', available: ['C01'], clock: null } },
+      room: {
+        ...r,
+        settings: { ...r.settings, teams: 2 },
+        phase: 'picking',
+        picking: { order: ['u2', 'u1', 'u3', 'u4'], current: 'u1', available: [id], clock: null },
+      },
     });
     render(<App />);
-    expect(screen.getAllByText(/Chỉ số riêng cho .*chế độ Nhanh/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Chỉ số riêng cho .*chế độ Đội/).length).toBeGreaterThan(0);
   });
 
   it('S8: the Sell button says what selling a house brings back', () => {

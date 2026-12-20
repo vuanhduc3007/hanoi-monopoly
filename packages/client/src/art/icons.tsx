@@ -623,6 +623,156 @@ const AVATARS: Record<string, { bg: string; draw: () => JSX.Element }> = {
       </>
     ),
   },
+  // Cảnh sát: peaked cap with a gold star, handcuffs below.
+  C21: {
+    bg: '#8FB26A',
+    draw: () => (
+      <>
+        <path d="M9 18 Q24 5 39 18 L35 25 H13 Z" fill="#4F7A3A" {...s} />
+        <rect x={13} y={22} width={22} height={4.5} fill={RED} {...s} strokeWidth={1.3} />
+        <path d="M12 26.5 Q24 33 36 26.5 Z" fill={INK} {...s} />
+        <path d="M24 10.5 l1.5 3.3 3.5 .4 -2.6 2.4 .7 3.5 -3.1 -1.7 -3.1 1.7 .7 -3.5 -2.6 -2.4 3.5 -.4 Z" fill={GOLD} {...s} strokeWidth={0.9} />
+        <circle cx={18.5} cy={36.5} r={4} fill="none" stroke={INK} strokeWidth={2.2} />
+        <circle cx={29.5} cy={36.5} r={4} fill="none" stroke={INK} strokeWidth={2.2} />
+        <path d="M22.5 36.5 h3" stroke={INK} strokeWidth={1.8} strokeDasharray="1.2 0.7" />
+      </>
+    ),
+  },
+  // Hướng dẫn viên du lịch: the guide's flag over Khuê Văn Các's round window, and a footprint trail.
+  C22: {
+    bg: '#E98A3A',
+    draw: () => (
+      <>
+        <path d="M16 40 V9" {...s} strokeWidth={2.4} />
+        <path d="M16 9 H37 L32 15.5 L37 22 H16 Z" fill={PAPER} {...s} />
+        <path d="M25 11.5 c-3 0 -4.2 2.3 -4.2 4 0 2.4 4.2 5.2 4.2 5.2 s4.2 -2.8 4.2 -5.2 c0 -1.7 -1.2 -4 -4.2 -4 Z" fill={RED} {...s} strokeWidth={1} />
+        <circle cx={25} cy={15.4} r={1.4} fill={PAPER} />
+        <path d="M21 38 q4 -5 8 -3 t8 -4" fill="none" stroke={INK} strokeWidth={1.8} strokeDasharray="2.4 2.2" strokeLinecap="round" />
+        <circle cx={37} cy={30.5} r={2} fill={RED} {...s} strokeWidth={1} />
+      </>
+    ),
+  },
+  // Kỹ thuật viên: a wrench across a gear.
+  C23: {
+    bg: '#5C7FA3',
+    draw: () => (
+      <>
+        <path
+          d="M21 10 h6 l.8 3.6 3 1.3 3.2 -2 4.1 4.1 -2 3.2 1.3 3 3.6 .8 v5.8 l-3.6 .8 -1.3 3 2 3.2 -4.1 4.1 -3.2 -2 -3 1.3 -.8 3.6 h-6 l-.8 -3.6 -3 -1.3 -3.2 2 -4.1 -4.1 2 -3.2 -1.3 -3 -3.6 -.8 v-5.8 l3.6 -.8 1.3 -3 -2 -3.2 4.1 -4.1 3.2 2 3 -1.3 Z"
+          fill={GOLD}
+          {...s}
+          strokeWidth={1.6}
+          transform="translate(3.6 1.6) scale(0.85)"
+        />
+        <circle cx={24} cy={24} r={5.6} fill={PAPER} {...s} strokeWidth={1.5} />
+        <g transform="rotate(45 24 24)">
+          <path d="M22 18 V37 a2 2 0 0 0 4 0 V18 a5 5 0 0 0 2.6 -7 l-2.4 2.4 h-4.4 l-2.4 -2.4 a5 5 0 0 0 2.6 7 Z" fill={PAPER} {...s} strokeWidth={1.5} />
+        </g>
+      </>
+    ),
+  },
+  // Tù nhân: striped shirt behind bars.
+  C24: {
+    bg: '#B9B2A3',
+    draw: () => (
+      <>
+        <path d="M11 41 q1 -11 13 -11 t13 11 Z" fill={PAPER} {...s} />
+        <path d="M13 35.5 h22 M11.6 39 h24.8" stroke={INK} strokeWidth={2.2} />
+        <circle cx={24} cy={21} r={8.5} fill={PINK} {...s} />
+        <path d="M15.4 18.6 a8.7 8.7 0 0 1 17.2 0 Z" fill={PAPER} {...s} strokeWidth={1.5} />
+        <path d="M16.6 15.4 h14.8" stroke={INK} strokeWidth={1.7} />
+        <circle cx={21} cy={22} r={1.1} fill={INK} />
+        <circle cx={27} cy={22} r={1.1} fill={INK} />
+        <path d="M12 6 V42 M20 4.5 V43.5 M28 4.5 V43.5 M36 6 V42" stroke={INK} strokeWidth={2} />
+      </>
+    ),
+  },
+  // Phú thợ điện: a bolt between two insulators.
+  C25: {
+    bg: '#F0C83C',
+    draw: () => (
+      <>
+        <path d="M27 6 L14 26 H22.5 L19.5 42 L34 20 H25.5 Z" fill={RED} {...s} />
+        <path d="M6.5 15 h7 M34.5 33 h7" {...s} strokeWidth={2.6} />
+        <path d="M9 11.5 v7 M12 12.5 v5 M36 30.5 v5 M39 29.5 v7" {...s} strokeWidth={1.5} />
+      </>
+    ),
+  },
+  // Thủy Tinh: a trident rising out of the flood.
+  C26: {
+    bg: '#8FC1D6',
+    draw: () => (
+      <>
+        <path d="M24 8 V34 M15 11 v6 q0 6 9 6 t9 -6 v-6" fill="none" stroke={INK} strokeWidth={4.6} strokeLinecap="round" />
+        <path d="M24 8 V34 M15 11 v6 q0 6 9 6 t9 -6 v-6" fill="none" stroke={GOLD} strokeWidth={2.2} strokeLinecap="round" />
+        <path d="M4.5 32 q4 -5 8 0 t8 0 8 0 8 0 7 -1 Q40 44 24 46 Q8 44 4.5 32 Z" fill={INDIGO} {...s} />
+        <path d="M9 37.5 q3.5 -3 7 0 t7 0 7 0 7 0" fill="none" stroke={PAPER} strokeWidth={1.5} strokeLinecap="round" />
+      </>
+    ),
+  },
+  // MC danh hài: a microphone and a laughing mask.
+  C27: {
+    bg: '#D9536F',
+    draw: () => (
+      <>
+        <path d="M8 14 h21 v10 a10.5 12 0 0 1 -21 0 Z" fill={PAPER} {...s} />
+        <path d="M12 20 q2.5 -3 5 0 M20 20 q2.5 -3 5 0" fill="none" {...s} strokeWidth={1.7} />
+        <path d="M12.5 26 q6 7 12 0 Z" fill={RED} {...s} strokeWidth={1.3} />
+        <g transform="rotate(24 34 28)">
+          <rect x={32} y={25} width={5} height={16} rx={2} fill={INK} {...s} strokeWidth={1.2} />
+          <circle cx={34.5} cy={20.5} r={5.4} fill={GOLD} {...s} />
+          <path d="M29.6 18.6 h9.8 M29.6 22 h9.8 M34.5 15.4 v10.2" stroke={INK} strokeWidth={0.8} />
+        </g>
+      </>
+    ),
+  },
+  // Thuyền trưởng: a ship's wheel with a captain's cap on top.
+  C28: {
+    bg: '#2E5A7D',
+    draw: () => (
+      <>
+        <g stroke={INK} strokeWidth={3.4} strokeLinecap="round">
+          <path d="M24 16 V42 M11 29 H37 M14.8 19.8 L33.2 38.2 M33.2 19.8 L14.8 38.2" />
+        </g>
+        <circle cx={24} cy={29} r={9.4} fill="none" stroke={INK} strokeWidth={5.4} />
+        <circle cx={24} cy={29} r={9.4} fill="none" stroke={BROWN} strokeWidth={3} />
+        <circle cx={24} cy={29} r={3} fill={GOLD} {...s} strokeWidth={1.2} />
+        <path d="M13 12 Q24 2.5 35 12 L32.5 16 H15.5 Z" fill={PAPER} {...s} strokeWidth={1.6} />
+        <path d="M15 16 H33 Q24 21 15 16 Z" fill={INK} {...s} strokeWidth={1.2} />
+        <circle cx={24} cy={11} r={2} fill={GOLD} {...s} strokeWidth={0.9} />
+      </>
+    ),
+  },
+  // J79: a stage with two beams of light and a star.
+  C29: {
+    bg: '#3B2352',
+    draw: () => (
+      <>
+        <path d="M10 9 L21 33 H8 Z" fill={GOLD} opacity={0.55} />
+        <path d="M38 9 L27 33 H40 Z" fill={GOLD} opacity={0.55} />
+        <path d="M24 8 l2.8 6.2 6.7 .8 -5 4.6 1.4 6.7 -5.9 -3.4 -5.9 3.4 1.4 -6.7 -5 -4.6 6.7 -.8 Z" fill={PINK} {...s} strokeWidth={1.4} />
+        <path d="M7 33 H41 L37.5 40 H10.5 Z" fill={RED} {...s} />
+        <path d="M13 36.5 h22" stroke={GOLD} strokeWidth={1.8} strokeDasharray="1.2 2.6" strokeLinecap="round" />
+        <path d="M13 30 q1.5 -4 3 0 M32 30 q1.5 -4 3 0" fill="none" stroke={PAPER} strokeWidth={1.5} strokeLinecap="round" />
+      </>
+    ),
+  },
+  // Tiếp viên hàng không: a little hat, a scarf, and a plane taking off.
+  C30: {
+    bg: '#A9D3DE',
+    draw: () => (
+      <>
+        <circle cx={22} cy={25} r={8.5} fill={PINK} {...s} />
+        <path d="M13.4 24 q-.8 -9.5 8.6 -9.5 t8.6 9.5 q-4 -5 -8.6 -5 t-8.6 5 Z" fill={INK} {...s} strokeWidth={1.2} />
+        <path d="M14.5 15.5 q7 -7 15 -1.2 l-1.6 3.2 q-6 -3 -12 .6 Z" fill={INDIGO} {...s} strokeWidth={1.4} />
+        <path d="M10 41.5 q1.5 -8 12 -8 t12 8 Z" fill={INDIGO} {...s} />
+        <path d="M17 33.5 q5 4 10 0 l-2.6 5.6 -2.4 -2.4 -2.4 2.4 Z" fill={RED} {...s} strokeWidth={1.2} />
+        <circle cx={19.4} cy={26} r={1} fill={INK} />
+        <circle cx={25} cy={26} r={1} fill={INK} />
+        <path d="M31 14 l9.5 -4.5 q2 -.6 1.6 .8 l-9 5 -1 4.6 -1.6 .6 -.4 -3.8 -3.4 1.4 -.8 -1.2 Z" fill={PAPER} {...s} strokeWidth={1.2} />
+      </>
+    ),
+  },
 };
 
 function AvatarImpl({ character, size = 40, label }: { character: string | null; size?: number | string; label?: string }) {
@@ -660,6 +810,40 @@ export function Hotel({ size = 14, color = INDIGO }: { size?: number; color?: st
         <line key={y} x1={3.5} y1={y} x2={8.5} y2={y} stroke={GOLD} strokeWidth={1} />
       ))}
       <path d="M2 2 L6 0.5 L10 2" fill={RED} stroke={INK} strokeWidth={0.8} />
+    </svg>
+  );
+}
+
+/**
+ * Công trình trên bến xe, sân bay, Điện lực, Nước sạch: cột điện, tháp nước hoặc mỏ neo, mỗi cấp
+ * một chấm vàng.
+ */
+export function Works({ kind, level, color = RED, size }: { kind: string; level: number; color?: string; size?: number }) {
+  const line = { stroke: INK, strokeWidth: 1.2, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  return (
+    <svg viewBox="0 0 20 22" width={size} height={size && size * 1.1} className="works" aria-hidden>
+      {kind === 'power' ? (
+        <>
+          <path d="M6 17 L9.2 2 H10.8 L14 17 M7 12 L13.6 15.5 M13 12 L6.4 15.5 M8 7.5 L12.8 11 M12 7.5 L7.2 11" fill="none" {...line} />
+          <path d="M3.5 5.5 H16.5 M5 8.8 H15" fill="none" {...line} strokeWidth={1.6} />
+          <path d="M3.5 5.5 v2 M16.5 5.5 v2" fill="none" stroke={color} strokeWidth={2} />
+        </>
+      ) : kind === 'water' ? (
+        <>
+          <path d="M6.5 17 L8 10 M13.5 17 L12 10 M7 14 H13" fill="none" {...line} />
+          <path d="M4.5 4 H15.5 V9 Q10 12.5 4.5 9 Z" fill={SKY} {...line} />
+          <path d="M4 4 L10 1 L16 4 Z" fill={color} {...line} />
+        </>
+      ) : (
+        <>
+          <circle cx={10} cy={3.2} r={1.9} fill={color} {...line} />
+          <path d="M10 5.2 V16 M6.2 7.6 H13.8" fill="none" {...line} strokeWidth={1.8} />
+          <path d="M3 10.5 Q4 16.4 10 16.6 Q16 16.4 17 10.5 M3 10.5 l-.9 2.3 M3 10.5 l2.3 1.2 M17 10.5 l.9 2.3 M17 10.5 l-2.3 1.2" fill="none" {...line} strokeWidth={1.6} />
+        </>
+      )}
+      {Array.from({ length: level }, (_, i) => (
+        <circle key={i} cx={10 + (i - (level - 1) / 2) * 4.4} cy={19.8} r={1.7} fill={GOLD} stroke={INK} strokeWidth={0.8} />
+      ))}
     </svg>
   );
 }

@@ -4,7 +4,7 @@ import { groupName, money, t, teamName, tileName } from '../i18n/vi';
 import { D } from '../lib/gameData';
 import { tradePreview } from '../lib/tradePreview';
 import { groupColor, groupedOwnables } from '../lib/board';
-import { me, nameOf, offersFor, sideMembers, sideTiles, teammates, unmortgageCost } from '../lib/selectors';
+import { builtUp, me, nameOf, offersFor, sideMembers, sideTiles, teammates, unmortgageCost } from '../lib/selectors';
 import { act } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { Coach } from './Coach';
@@ -287,8 +287,14 @@ function Column(props: {
           const own = state.ownables[id];
           return (
             <label key={id} className="trade-item" style={{ borderLeftColor: groupColor(key) ?? 'var(--ink)' }}>
-              <input type="checkbox" checked={bundle.properties.includes(id)} onChange={() => toggle(id)} />
+              <input
+                type="checkbox"
+                checked={bundle.properties.includes(id)}
+                disabled={builtUp(state, id) && !bundle.properties.includes(id)}
+                onChange={() => toggle(id)}
+              />
               {tileName(id)}
+              {builtUp(state, id) && <span className="muted"> ({t.trade.built})</span>}
               {tag(id) && <span className="muted"> · {tag(id)}</span>}
               {own.mortgaged && <span className="muted"> ({t.tile.mortgaged})</span>}
               {own.mortgaged && props.unmortgage && bundle.properties.includes(id) && (

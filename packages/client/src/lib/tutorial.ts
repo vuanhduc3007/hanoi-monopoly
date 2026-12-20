@@ -134,8 +134,6 @@ export const TIPS: Tip[] = [
     id: 'welcome',
     scope: 'game',
     when: (c) => ({
-      quick: c.state.config.mode === 'quick',
-      minutes: D.config.quickMode.timeLimitMin,
       salary: salaryOf(c.state, c.self.id, D),
       start: D.board[0].name,
       team: isTeam(c),
@@ -148,7 +146,7 @@ export const TIPS: Tip[] = [
     target: 'roll',
     when: (c) =>
       freeTurn(c) && c.self.inJail && c.state.turn.phase === 'roll'
-        ? { fine: D.economy.jailFine, turns: D.economy.jailMaxTurns[c.state.config.mode] }
+        ? { fine: D.economy.jailFine, turns: D.economy.jailMaxTurns }
         : null,
   },
   {
@@ -222,7 +220,7 @@ export const TIPS: Tip[] = [
     target: 'assets',
     when: (c) =>
       freeTurn(c) && sideTiles(c.state, c.self.id).some((id) => c.state.ownables[id].level > 0)
-        ? { hotelAt: hotelLevel(c.state) - 1 }
+        ? { hotelAt: hotelLevel() - 1 }
         : null,
   },
   {
@@ -295,7 +293,7 @@ export const TIPS: Tip[] = [
     id: 'assetsIntro',
     scope: 'assets',
     when: (c) => ({
-      hotelAt: hotelLevel(c.state) - 1,
+      hotelAt: hotelLevel() - 1,
       rate: Math.round(D.economy.mortgageRate * 100),
       interest: Math.round(D.economy.unmortgageInterest * 100),
       sellRate: Math.round(D.economy.buildingSellRate * 100),

@@ -1,15 +1,16 @@
 /**
  * Character passives, drawbacks and skills — all driven by `characters.json`
  * entry types, never by character ID. Hooks are called by the engine at
- * fixed points: onTurnStart, onPassGo, onLand, onPayRent, onRentPaid,
- * onDrawCard, onPurchase, onBankrupt.
+ * fixed points: onTurnStart, onTurnEnd, onPassGo, onLand, onPayRent, onRentPaid,
+ * onDrawCard, onCardDrawn, onPurchase, onBuild, onDoubles, onJailed, onBankrupt.
  */
-import { activePlayers, emit, fail, hotelLevel, housesForHotel, opponentsOf, ownedBy, type Ctx } from './ctx';
+import { activePlayers, emit, fail, getPlayer, hotelLevel, housesForHotel, opponentsOf, ownedBy, teammates, type Ctx } from './ctx';
 import { characterFor, type GameData, type TableKind, type TileDef } from './data';
 import { expireEffectsOf, isImmune } from './effects';
-import { repayTasks } from './loans';
+import { owesTo, repayTasks } from './loans';
+import { gain, payTask } from './money';
 import { charactersOf, combined, rolesOf, skillAvailable, skillOf, trait, traitsOf } from './roles';
-import { blockRewind, recordFlow, rewindBlock, snapshotTurn } from './timeRewind';
+import { blockRewind, recordFlow, rewindBlock, snapshotTurn, splitFlow } from './timeRewind';
 import type { DeckName, Effect, PayTask, PlayerState, Task } from './types';
 
 // ---------------------------------------------------------------- queries
@@ -39,12 +40,22 @@ export function startingCash(d: GameData, characters: string[], players: number,
   return cashOnBoard(d, combined(d.economy.startingCash, own.map((t) => t.value as number)));
 }
 
-export function salaryFor(c: Ctx, p: PlayerState): number {
-  let salary = combined(c.d.economy.goSalary, traitsOf(c, p, 'go_salary').map((t) => t.value as number));
-  // SVBK's Tốt nghiệp: a passive (it used to be the skill slot).
+/**
+ * What the player's `pass`-th time through the start pays. Two passives count in tỷ as played
+ * (not scaled by the board): Hướng dẫn viên's `salary_growth` adds `step` for every time he has
+ * been through before, SVBK's `auto_salary_upgrade` is at least `salary` from a certain pass on.
+ */
+export function salaryAt(c: Ctx, p: PlayerState, pass: number): number {
+  const base = combined(c.d.economy.goSalary, traitsOf(c, p, 'go_salary').map((t) => t.value as number));
+  const growth = trait(c, p, 'salary_growth');
+  const salary = salaryOnBoard(c.d, base) + (growth ? (pass - 1) * (growth.step as number) : 0);
   const grad = trait(c, p, 'auto_salary_upgrade');
-  if (grad && p.goPasses >= (grad.afterGoPasses as number)) salary = grad.value as number;
-  return salaryOnBoard(c.d, salary);
+  return grad && pass >= (grad.afterGoPasses as number) ? Math.max(salary, grad.salary as number) : salary;
+}
+
+/** What the player's next time through the start pays. */
+export function salaryFor(c: Ctx, p: PlayerState): number {
+  return salaryAt(c, p, p.goPasses + 1);
 }
 
 /** Bank list price after character discounts (only for buying at list price). */
@@ -73,8 +84,10 @@ export function flashSalePrice(c: Ctx, sk: Effect, propertyId: string): number {
 }
 
 /**
- * Chủ trọ: rent factor on the owner's tile from `rent_bonus_groups` and Tăng giá phòng
- * raises (`rentBoosts`), applied after the full-group doubling.
+ * How much the owner raises a tile's rent, applied after the full-group doubling: Chủ trọ's
+ * `rent_bonus_groups` and Tăng giá phòng raises (`rentBoosts`), Tiếp viên's airport
+ * (`rent_bonus_properties`), Tù nhân while he is in jail (`jail_rent_bonus`), and Điện lực and
+ * Nước sạch with Phú thợ điện and Thủy Tinh on one side (`power_pair`).
  */
 export function ownerRentFactor(
   c: Ctx,
@@ -91,6 +104,34 @@ export function ownerRentFactor(
   const raises = hotel ? 0 : (owner.rentBoosts?.[propertyId] ?? 0);
   const sk = skillOf(c, owner, 'raise_rent');
   if (raises > 0 && sk) f *= 1 + raises * (sk.rate as number);
+  for (const t of traitsOf(c, owner, 'rent_bonus_properties')) {
+    if ((t.properties as string[]).includes(propertyId)) f *= 1 + (t.rate as number);
+  }
+  if (owner.inJail) for (const t of traitsOf(c, owner, 'jail_rent_bonus')) f *= 1 + (t.rate as number);
+  if (!group) f *= powerPair(c, owner, propertyId);
+  return f;
+}
+
+/**
+ * `power_pair`: the tiles it lists pay more while the owner's side (one player in a Song nhân
+ * vật game) also has the `partner`. Both characters carry it; it counts once.
+ */
+function powerPair(c: Ctx, owner: PlayerState, propertyId: string): number {
+  const side = activePlayers(c).filter((q) => q.id === owner.id || teammates(c, q.id, owner.id));
+  for (const q of side) {
+    const t = traitsOf(c, q, 'power_pair').find((x) => (x.properties as string[]).includes(propertyId));
+    if (t && side.some((x) => charactersOf(x).includes(t.partner as string))) return t.multiplier as number;
+  }
+  return 1;
+}
+
+/** What is between this payer and this owner: money he owes Tín dụng đen, Kỹ thuật viên's own discount. */
+export function payerRentFactor(c: Ctx, payer: PlayerState, ownerId: string, propertyId: string): number {
+  let f = 1;
+  const debt = trait(c, getPlayer(c, ownerId), 'debtor_rent');
+  if (debt && owesTo(payer, ownerId)) f *= 1 + (debt.rate as number);
+  const own = trait(c, payer, 'rent_discount_kinds');
+  if (own && (own.kinds as string[]).includes(c.d.ownables[propertyId].kind)) f *= 1 - (own.rate as number);
   return f;
 }
 
@@ -163,11 +204,16 @@ export function adjustRule(
   };
 }
 
-export function postRollOptions(c: Ctx, p: PlayerState): { adjust: boolean; reroll: boolean } {
+export function postRollOptions(
+  c: Ctx,
+  p: PlayerState,
+  context: 'normal' | 'jail',
+): { adjust: boolean; reroll: boolean; thirdDie: boolean } {
   const rule = adjustRule(c, p);
   return {
     adjust: !!rule && !p.lapAdjustUsed && p.adjustUses < rule.maxUses && p.cash >= rule.cost,
     reroll: skillAvailable(c, p, 'reroll'),
+    thirdDie: context === 'normal' && skillAvailable(c, p, 'third_die'),
   };
 }
 
@@ -188,6 +234,19 @@ export function useUpSkill(c: Ctx, p: PlayerState, type: string): void {
   if (rounds > 0) slot.skillCooldown = rounds;
 }
 
+/** The player's used skills are ready again at once (a card). Returns false when none was used. */
+export function readySkills(c: Ctx, p: PlayerState): boolean {
+  let any = false;
+  for (const { def, slot } of rolesOf(c, p)) {
+    if (!slot.skillUsed) continue;
+    any = true;
+    slot.skillUsed = false;
+    delete slot.skillCooldown;
+    emit(c, 'skillReady', { player: p.id, skill: def.skill.type });
+  }
+  return any;
+}
+
 export function onTurnStart(c: Ctx, p: PlayerState): void {
   expireEffectsOf(c, p.id);
   for (const { def, slot } of rolesOf(c, p)) {
@@ -203,25 +262,59 @@ export function onTurnStart(c: Ctx, p: PlayerState): void {
   snapshotTurn(c, p);
 }
 
+/** The player's turn is over. Tù nhân is paid for every one he ends in jail. */
+export function onTurnEnd(c: Ctx, p: PlayerState): void {
+  const wage = p.inJail ? trait(c, p, 'jail_wage') : undefined;
+  if (wage) gain(c, p, wage.amount as number, 'jailWage');
+}
+
+/** Somebody goes to jail. Returns what he pays the Cảnh sát playing against him. */
+export function onJailed(c: Ctx, p: PlayerState): Task[] {
+  return opponentsOf(c, p).flatMap((q) => {
+    const t = trait(c, q, 'jail_bounty');
+    return t ? [payTask(p.id, { kind: 'player', id: q.id }, t.amount as number, 'other', 'jailBounty')] : [];
+  });
+}
+
+/** Anybody rolls doubles: J79's song plays and the bank pays him his royalty. */
+export function onDoubles(c: Ctx): void {
+  for (const q of activePlayers(c)) {
+    const t = trait(c, q, 'doubles_royalty');
+    if (t) gain(c, q, t.amount as number, 'royalty');
+  }
+}
+
+/** A house, a hotel or works went up: the Tổ trưởng dân phố playing against the builder takes his fee. */
+export function onBuild(c: Ctx, builder: PlayerState): void {
+  for (const q of opponentsOf(c, builder)) {
+    const t = trait(c, q, 'build_fee');
+    if (t) handOver(c, builder, q, t.amount as number, 'buildFee');
+  }
+}
+
+/** A small sum from one player straight to another, as far as he has it (never a debt). */
+function handOver(c: Ctx, from: PlayerState, to: PlayerState, most: number, reason: string): void {
+  const amount = Math.min(most, Math.max(0, from.cash));
+  if (amount <= 0) return;
+  from.cash -= amount;
+  to.cash += amount;
+  recordFlow(c, from.id, { kind: 'player', id: to.id }, amount);
+  emit(c, 'payment', { from: from.id, to: { kind: 'player', id: to.id }, amount, kind: 'other', reason });
+}
+
 /** Salary and lap passives. Returns payments due right away (loan repayments), before the tile is handled. */
 export function onPassGo(c: Ctx, p: PlayerState): Task[] {
   p.goPasses += 1;
   p.lapAdjustUsed = false;
   const grad = trait(c, p, 'auto_salary_upgrade');
-  if (grad && p.goPasses === grad.afterGoPasses) emit(c, 'skillTriggered', { player: p.id, skill: grad.type });
-  const salary = salaryFor(c, p);
+  if (grad && p.goPasses === grad.afterGoPasses) emit(c, 'skillTriggered', { player: p.id, skill: grad.type, amount: grad.salary });
+  const salary = salaryAt(c, p, p.goPasses);
   p.cash += salary;
   emit(c, 'salary', { player: p.id, amount: salary, passes: p.goPasses });
   // Streamer Tộc trưởng: opponents donate a little of their salary to his stream.
   for (const q of opponentsOf(c, p)) {
     const t = trait(c, q, 'opponent_go_donation');
-    if (!t) continue;
-    const amount = Math.min(t.amount as number, Math.max(0, p.cash));
-    if (amount <= 0) continue;
-    p.cash -= amount;
-    q.cash += amount;
-    recordFlow(c, p.id, { kind: 'player', id: q.id }, amount);
-    emit(c, 'payment', { from: p.id, to: { kind: 'player', id: q.id }, amount, kind: 'other', reason: 'donate' });
+    if (t) handOver(c, p, q, t.amount as number, 'donate');
   }
   // F0 chứng khoán: dividend on the list price of unmortgaged holdings.
   const div = trait(c, p, 'dividend');
@@ -276,8 +369,8 @@ export function onLand(c: Ctx, p: PlayerState, tile: TileDef): { tasks: Task[]; 
 
 /**
  * Before rent is paid: the payer confirms with "Trả tiền" (and Ninja Lead may
- * use Ăn vạ instead, Đại Ái Tiên Tôn may turn the turn back). Short of cash without either, the payment goes straight to the
- * raise-cash decision. Returns true if a decision is pending.
+ * use Ăn vạ instead, Đại Ái Tiên Tôn may turn the turn back). Short of cash without either,
+ * the payment goes straight to the raise-cash decision. Returns true if a decision is pending.
  */
 export function onPayRent(c: Ctx, payer: PlayerState, task: PayTask, raw: number, propertyId: string): boolean {
   if (task.amount <= 0) return false;
@@ -291,22 +384,54 @@ export function onPayRent(c: Ctx, payer: PlayerState, task: PayTask, raw: number
   return true;
 }
 
-/** After rent was actually paid: Idol TikTok bonus from the bank. */
-export function onRentPaid(c: Ctx, ownerId: string, paid: number): void {
+/**
+ * After rent was actually paid: viewers' gifts to a Streamer on air and Idol TikTok's bonus (both
+ * from the bank), and what Phú thợ điện's solar panel on the tile brings him.
+ */
+export function onRentPaid(c: Ctx, payerId: string, ownerId: string, paid: number, propertyId: string): void {
   if (paid <= 0) return;
+  for (const e of c.s.activeEffects) {
+    const rate = e.effect.type === 'stream_fundraiser' ? (e.effect.rentShare as number | undefined) : undefined;
+    if (!rate || e.activator === payerId || teammates(c, e.activator, payerId)) continue;
+    gain(c, getPlayer(c, e.activator), Math.ceil(paid * rate - 1e-9), 'streamGift');
+  }
   const owner = c.s.players.find((x) => x.id === ownerId);
   if (!owner || owner.bankrupt) return;
   const t = trait(c, owner, 'rent_bonus_from_bank');
-  if (!t) return;
-  const bonus = Math.max(t.min as number, Math.ceil(paid * (t.rate as number) - 1e-9));
-  owner.cash += bonus;
-  emit(c, 'rentBonus', { player: owner.id, amount: bonus });
+  if (t) {
+    const bonus = Math.max(t.min as number, Math.ceil(paid * (t.rate as number) - 1e-9));
+    owner.cash += bonus;
+    emit(c, 'rentBonus', { player: owner.id, amount: bonus });
+  }
+  solarShare(c, payerId, owner, paid, propertyId);
+}
+
+/** The panel's share: out of an opponent's rent; on a tile of his own side the bank buys the power on top of it. */
+function solarShare(c: Ctx, payerId: string, owner: PlayerState, paid: number, propertyId: string): void {
+  const host = c.s.players.find((x) => x.id === c.s.ownables[propertyId]?.solar);
+  if (!host || host.bankrupt) return;
+  const rate = (skillOf(c, host, 'solar_panel')?.rate as number | undefined) ?? 0;
+  if (host.id === owner.id || teammates(c, host.id, owner.id)) return gain(c, host, Math.ceil(paid * rate - 1e-9), 'solar');
+  const share = Math.min(Math.ceil(paid * rate - 1e-9), Math.max(0, owner.cash));
+  if (share <= 0) return;
+  owner.cash -= share;
+  host.cash += share;
+  splitFlow(c, payerId, owner.id, host.id, share);
+  emit(c, 'payment', { from: owner.id, to: { kind: 'player', id: host.id }, amount: share, kind: 'other', reason: 'solar', propertyId });
 }
 
 /** Nghiện Tarot: draw two, choose one, for the listed decks. */
 export function onDrawCard(c: Ctx, p: PlayerState, deck: DeckName): 'drawTwo' | 'normal' {
   const t = trait(c, p, 'draw_two_choose_one');
   return t && (t.decks as string[]).includes(deck) ? 'drawTwo' : 'normal';
+}
+
+/** A card was drawn: MC danh hài's fee for presenting an opponent's. */
+export function onCardDrawn(c: Ctx, drawer: PlayerState): void {
+  for (const q of opponentsOf(c, drawer)) {
+    const t = trait(c, q, 'show_fee');
+    if (t) gain(c, q, t.amount as number, 'showFee');
+  }
 }
 
 /** Cò đất: commission whenever an opponent buys from the bank. */
@@ -355,7 +480,21 @@ export function eventHarms(c: Ctx, effect: Effect, p: PlayerState, drawerId: str
     case 'richest_cash_gain':
     case 'drawer_gain':
     case 'bank_to_fund':
+    case 'amnesty':
+    case 'skill_ready':
+    case 'auction_random':
+    case 'fund_share':
       return false;
+    // A card about somebody else's character is no business of his (its fallback may be).
+    case 'character_pays':
+    case 'character_pays_each':
+    case 'character_jail':
+    case 'character_gain':
+    case 'character_skill_ready': {
+      const who = activePlayers(c).find((x) => charactersOf(x).includes(effect.character));
+      if (!who) return !!effect.fallback && eventHarms(c, effect.fallback, p, drawerId, cardId);
+      return who.id === p.id && effect.type !== 'character_gain' && effect.type !== 'character_skill_ready';
+    }
     case 'unmortgage_interest':
       return (effect.value as number) > c.d.economy.unmortgageInterest;
     case 'repairs_all':

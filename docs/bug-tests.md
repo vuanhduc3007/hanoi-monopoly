@@ -12,7 +12,7 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Bot không bao giờ lên khách sạn nên giữ hết kho nhà | `bot` — *builds up to 3 houses … on to a hotel* |
 | Thợ xây không dùng được kỹ năng ở bàn nhỏ | `regressions` — *Thợ xây builds his free house on a lone tile at every classic table* |
 | Bot gửi đi gửi lại một đề nghị giao dịch | `bot` — *never re-sends an offer*; `regressions` — *turns keep passing* |
-| Bot F0 đứng hình khi chơi đội (Bắt đáy theo luật cũ) | `characters3` — *no Bắt đáy on a tile whose owner's teammate has houses*; `regressions` — cả 20 nhân vật ở 7 kiểu bàn |
+| Bot F0 đứng hình khi chơi đội (Bắt đáy theo luật cũ) | `characters3` — *no Bắt đáy on a tile whose owner's teammate has houses*; `regressions` — mọi nhân vật ở 7 kiểu bàn |
 | Đấu giá bàn 2 người, đối thủ hết tiền: mua đất giá 10 | `core` — *a broke table cannot take land for a token sum* |
 | Không bán nhà, thế chấp được khi đang phải trả tiền thuê | `characters3` — *raising cash for rent* |
 | Chơi đội vẫn giao dịch được với đồng đội | `teams` — *a player cannot trade with a teammate* |
@@ -27,6 +27,10 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Máy nhận lời một giao dịch không còn thực hiện được, bị từ chối, cả bàn đứng chờ hết giờ | `bot` — *turns down an offer that can no longer go through* |
 | Máy nâng giá từng 10 tỷ, một ô đắt đấu mãi không xong | `bot` — *raises dear land by a share of its price* |
 | Đại Ái Tiên Tôn: dừng ở ô phải trả tiền thuê thì chỉ có nút Trả tiền, phải trả xong mới quay ngược được (thiếu tiền thì không quay được) | `characters4` — *rewind at the rent: offered as he lands*, *offered even when he is short of cash* |
+
+| Lá "Hẹn cà phê Hồ Tây" ra hoài: hai lá Cơ hội cùng đưa tới Hồ Tây, và ván nào cũng xáo lại từ đầu | `cards` — *no two cards of a deck send the drawer to the same tile*, *recentCards: what the room drew last game starts at the bottom* |
+| Đại Ái Tiên Tôn: dừng ở ô thuế thì tiền bị trừ ngay, không kịp quay ngược | `characters5` — *is offered before the tax is paid* |
+| Streamer bật kỹ năng mà cả vòng không ai nộp thuế thì về tay không | `characters5` — *stream_fundraiser: gifts as it opens* |
 
 ## Phòng chơi và kết nối (`packages/server/test`)
 
@@ -48,6 +52,9 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Máy gửi đề nghị giao dịch rồi đi tiếp trước khi được trả lời | `pace` — *an offer is answered before its sender plays on* |
 | Đấu giá: không ai trả thêm được mà cả bàn vẫn chờ hết đồng hồ | `pace` — *closes after a moment instead of the whole countdown* |
 
+| Ván sau trong cùng phòng lại ra đúng những lá vừa rút ở ván trước | `controller` — *cards the room saw in its last game start the next one at the bottom* |
+| Trang mở từ bản cũ vào phòng của bản mới: gặp nhân vật, thẻ chưa từng có thì hỏng màn hình (chặn trước, chưa ai gặp) | `integration` — *a page from before an update is told so*; `client/connection` — *an old page is told to reload* |
+
 ## Giao diện (`packages/client/test`)
 
 | Lỗi | Test |
@@ -66,7 +73,7 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Nhãn BẠN của quân 3D nằm trên ô phía trên, che tên ô đó | `boardScene` — *your BẠN tag stays on your tile* |
 | Lỗi trong lớp 3D làm cả màn hình chơi trắng xóa | `board3d` — *a 3D layer that breaks leaves the 2D board, not a blank game screen* |
 | Dòng "Bộ thẻ" bị nút 3D che mất chữ trên máy tính bảng | `regressions` — *the deck line stays clear of the board buttons* |
-| Chữ "Keangnam" tràn mép ô ở màn hình 1366×768 | `regressions` — *a name with one long word is set smaller* |
+| Chữ "Keangnam" tràn mép ô ở màn hình 1366×768 | `regressions` — *every tile of every board keeps room for its picture, its whole name and its price* |
 | Chữ bàn cờ lộ qua cửa sổ, trông chồng chéo | `regressions` — *are solid: the board behind does not show through the text* |
 | Nhân vật ghi "rẻ hơn 0%" ở vài cỡ bàn | `i18n` — *never advertises "0%"* |
 | Mua đất mà hiện hình căn nhà | `regressions` — *buying land shows a claimed plot, not a house* |
@@ -110,7 +117,14 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Vào ván từ phòng chờ thì bàn cờ bị mất phần trên | `inSight` — *every screen opens at its top* |
 | Số tiền từ 10.000 tỷ tràn khỏi ô ví trên điện thoại | `table` — *five digits are set smaller* |
 | Chủ trọ: bảng thông tin ô vẫn ghi tiền thuê gốc, không cộng nội tại nhóm màu và Tăng giá phòng, nên trông như không có tác dụng | `dual` — *the tile shows the rents as raised by Chủ trọ* |
-| Đại Ái Tiên Tôn: bảng Trả tiền không có nút quay ngược | `dual` — *the rewind is offered right there, before paying* |
+| Đại Ái Tiên Tôn: bảng Trả tiền không có nút quay ngược | `dual` — *the rewind is offered right there, before paying*; ô thuế: `newskills` — *may turn the turn back before paying* |
+| Game lag khi bàn 3D đã có nhiều nhà: mỗi khung hình hơn 600 lệnh vẽ | `boardScene` — *a built-up board is drawn in a few dozen meshes, not some 600* |
+| Game lag: cảnh 3D vẽ lại liên tục dù xúc xắc đã nằm yên | `boardScene` — *dice lying on the table are not redrawn* |
+| Game khựng mỗi lần hiện khung mua đất, xây nhà: khung nào cũng mở một ngữ cảnh GPU mới | `popups` — *30 pop-ups one after the other share one GPU context* |
+| Mạng chậm, bấm một nút hai lần: lần hai bị máy chủ từ chối, hiện "Không hợp lệ theo luật" | `connection` — *a button tapped twice sends its action once until the server answers* |
+| Icon một số ô bé xíu hoặc mất hẳn, giá tiền ở hai cạnh bên bị cắt ("icon 1 số ô tự nhiên bị nhỏ quá, còn 1 số ô giá tiền bị cắt mất") | `regressions` — *every tile of every board keeps room for its picture, its whole name and its price*, *the styles of a tile keep to the shares its name was measured with* |
+| Màn hình hẹp: nhãn tiền ở cột phải làm khung bàn hiện thanh cuộn và cả bàn co lại, nhãn ở hàng trên bị khung che mất | `regressions` — *a money label stays on the board* |
+| Trang mới nối vào máy chủ bản cũ: hiện đủ 30 nhân vật nhưng không chọn được ai từ Cảnh sát trở đi, không nói vì sao | `connection` — *a new page on a server that is not updated yet says so*; `integration` (server) — *the version comes with the welcome* |
 
 ## Chưa có test tự động
 

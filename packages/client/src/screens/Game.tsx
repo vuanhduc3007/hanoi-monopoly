@@ -15,7 +15,7 @@ import { useCopyInvitation } from '../components/Invite';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n/vi';
 import { D } from '../lib/gameData';
-import { whyCantFlashSale, type PublicState } from '@hanoi-monopoly/engine';
+import { whyCantFlashSale, whyCantSolar, type PublicState } from '@hanoi-monopoly/engine';
 import { keepInSight } from '../lib/inSight';
 import { isMyTurn, me, nameOf, offersFor, teammates } from '../lib/selectors';
 import { act, leaveRoom, send } from '../net/connection';
@@ -200,10 +200,10 @@ export function Game({ room }: { room: RoomView }) {
   const self = me(room, state);
   const incoming = self ? offersFor(state, self.id).length : 0;
   const playing = !!self && !self.bankrupt;
-  // Choosing a tile on the board: Du lịch (only while it is still this player's roll) or
-  // Flash sale (an unowned tile, any time in the turn).
+  // Choosing a tile on the board: Du lịch (only while it is still this player's roll),
+  // Flash sale (an unowned tile) or a solar panel (an owned one), any time in the turn.
   const picking =
-    pick !== null && !!self && isMyTurn(room, state) && !state.pending && (pick === 'flash' || state.turn.phase === 'roll');
+    pick !== null && !!self && isMyTurn(room, state) && !state.pending && (pick !== 'travel' || state.turn.phase === 'roll');
   // An opponent's tile (not a teammate's): Hỏi mua opens Giao dịch asking for it.
   const askBuyFor = (pos: number) => {
     const ref = D.board[pos].ref;
@@ -223,9 +223,11 @@ export function Game({ room }: { room: RoomView }) {
       return act({ type: 'useSkill', skill: 'travel', position: pos });
     }
     const ref = D.board[pos].ref;
-    if (!ref || whyCantFlashSale(state, self!.id, ref, D) !== null) return setTile(pos);
+    const solar = pick === 'solar';
+    // Not a tile for it: say what it is instead.
+    if ((solar ? whyCantSolar(state, ref, D) : whyCantFlashSale(state, self!.id, ref, D)) !== null) return setTile(pos);
     setPick(null);
-    act({ type: 'useSkill', skill: 'flash_sale', propertyId: ref });
+    act({ type: 'useSkill', skill: solar ? 'solar_panel' : 'flash_sale', propertyId: ref });
   };
   return (
     <main className="game">

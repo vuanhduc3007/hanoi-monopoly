@@ -53,7 +53,7 @@ function lobby(seats: SeatView[], you = 'u1', settings: Partial<RoomView['settin
     room: {
       code: 'ABC234',
       phase: 'lobby',
-      settings: { mode: 'classic', board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick', ...settings },
+      settings: { board: 'auto', characters: true, scholarshipFund: true, buildingLimit: true, maxPlayers: 6, allowSpectators: true, teams: 0, draft: 'pick', ...settings },
       you,
       seats,
       spectators: 0,

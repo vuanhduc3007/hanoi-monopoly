@@ -32,7 +32,7 @@ let scene: Scene;
 const walking = () => (scene as unknown as { pieces: Map<string, { queue: unknown[] }> }).pieces.get('a')!.queue.length > 0;
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   scene = new BoardScene(document.createElement('canvas'), 'BẠN');
   scene.resize(400, 400, anchors, { x: 200, y: 200 });
@@ -180,6 +180,36 @@ describe('3D pieces stand on their own tile', () => {
     });
     for (const s of spots) expect(s.y).toBeGreaterThan(a.y - a.h / 2 + a.h * 0.4);
     expect(Math.abs(spots[0].x - spots[1].x)).toBeGreaterThan(a.w * 0.3);
+  });
+});
+
+describe('3D that old laptops and phones keep up with', () => {
+  const inner = () => scene as unknown as { scene: THREE.Scene; renderer: { render(): void }; dice: { obj: THREE.Group }[] };
+
+  it('a built-up board is drawn in a few dozen meshes, not some 600', () => {
+    const built = Array.from({ length: 30 }, (_, i) => ({ id: `P${i}`, position: i + 1, houses: i % 2 ? 4 : 0, hotel: i % 2 === 0, color: '#3a5a8c' }));
+    const bare = count();
+    scene.sync([piece(0)], built);
+    expect(count() - bare).toBe(built.length * 2);
+
+    function count() {
+      let meshes = 0;
+      inner().scene.traverse((o) => void ((o as THREE.Mesh).isMesh && meshes++));
+      return meshes;
+    }
+  });
+
+  it('dice lying on the table are not redrawn; they leave it a while later', () => {
+    scene.sync([piece(2)], [], planFromEvents([roll, moved(0, 2)], { a: 0 }, JAIL));
+    vi.advanceTimersByTime(2500);
+    expect(walking()).toBe(false);
+    const draws = vi.spyOn(inner().renderer, 'render');
+    vi.advanceTimersByTime(1000);
+    expect(draws).not.toHaveBeenCalled();
+    expect(inner().dice.map((d) => d.obj.visible)).toEqual([true, true]);
+    vi.advanceTimersByTime(2000);
+    expect(inner().dice.map((d) => d.obj.visible)).toEqual([false, false]);
+    expect(draws.mock.calls.length).toBeLessThanOrEqual(2);
   });
 });
 

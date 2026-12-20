@@ -3,7 +3,7 @@
  * Every card payment goes through `cardPay` (Idol ×1.5, bank → Quỹ).
  */
 import { blockRewind } from './timeRewind';
-import { cardPayMultiplier, eventCancelCandidate, eventPercent, onDrawCard, ownAmount, useUpSkill } from './characters';
+import { cardPayMultiplier, eventCancelCandidate, eventPercent, onCardDrawn, onDrawCard, ownAmount, readySkills, useUpSkill } from './characters';
 import {
   activePlayers,
   countBuildings,
@@ -18,7 +18,7 @@ import {
 } from './ctx';
 import { addActiveEffect, isImmune } from './effects';
 import { cardPay, gain } from './money';
-import { rollDie } from './rng';
+import { randomInt, rollDie } from './rng';
 import { charactersOf } from './roles';
 import type { DeckName, Effect, PlayerId, PlayerState, Task } from './types';
 
@@ -65,6 +65,7 @@ export function revealCard(c: Ctx, p: PlayerState): void {
   c.s.pending = null;
   const { deck, cardId } = pend;
   emit(c, 'cardDrawn', { player: p.id, deck, cardId });
+  onCardDrawn(c, p);
   if (deck === 'event') {
     const tarot = eventCancelCandidate(c, cardId, p.id);
     if (tarot) {
@@ -85,6 +86,7 @@ export function chooseCard(c: Ctx, p: PlayerState, cardId: string): void {
   c.s.pending = null;
   for (const other of pend.options) if (other !== cardId) c.s.decks[pend.deck].push(other);
   emit(c, 'cardDrawn', { player: p.id, deck: pend.deck, cardId, discarded: pend.options.filter((x) => x !== cardId) });
+  onCardDrawn(c, p);
   pushFront(c, ...finishCardTasks(c, p.id, cardId, []));
 }
 
@@ -250,6 +252,50 @@ const handlers: Record<string, Handler> = {
     const who = characterAtTable(a, a.effect.character);
     if (!who) return fallback(a);
     if (!a.exempt.includes(who.id)) gain(a.c, who, a.effect.amount, a.cardId);
+  },
+  /** A named character pays every opponent; without them at the table, the fallback applies. */
+  character_pays_each: (a) => {
+    const who = characterAtTable(a, a.effect.character);
+    if (!who) return fallback(a);
+    if (a.exempt.includes(who.id)) return;
+    const others = affected(a).filter((p) => p.id !== who.id && !teammates(a.c, p.id, who.id));
+    const amount = perPlayer(a.effect, others.length);
+    pushFront(a.c, ...others.map((p) => cardPay(a.c, who, { kind: 'player', id: p.id }, amount, a.cardId)));
+  },
+  /** A named character goes to jail (already there: nothing happens). */
+  character_jail: (a) => {
+    const who = characterAtTable(a, a.effect.character);
+    if (!who) return fallback(a);
+    if (!a.exempt.includes(who.id) && !who.inJail) pushFront(a.c, { t: 'goToJail', player: who.id });
+  },
+  /** A named character may use their skill again at once; it was ready: the bank pays `orGain`. */
+  character_skill_ready: (a) => {
+    const who = characterAtTable(a, a.effect.character);
+    if (!who) return fallback(a);
+    if (!readySkills(a.c, who)) gain(a.c, who, a.effect.orGain ?? 0, a.cardId);
+  },
+  /** The same for the player who drew the card. */
+  skill_ready: ({ c, drawer, effect, cardId }) => {
+    if (!readySkills(c, drawer)) gain(c, drawer, effect.orGain ?? 0, cardId);
+  },
+  /** Everybody in jail walks free; nobody there: the fallback applies. */
+  amnesty: (a) => {
+    const inside = affected(a).filter((p) => p.inJail);
+    if (inside.length === 0) return fallback(a);
+    pushFront(a.c, ...inside.map((p): Task => ({ t: 'leaveJail', player: p.id, how: 'amnesty' })));
+  },
+  /** A random unowned tile goes to auction; none left: the fallback applies. */
+  auction_random: (a) => {
+    const free = Object.keys(a.c.s.ownables).filter((id) => !a.c.s.ownables[id].owner);
+    if (free.length === 0) return fallback(a);
+    pushFront(a.c, { t: 'auction', propertyId: free[randomInt(a.c.s, free.length)] });
+  },
+  /** The drawer takes a share of the Quỹ (rounded up to tens), at least `min` (the bank adds what is missing). */
+  fund_share: ({ c, drawer, effect, cardId }) => {
+    const fund = c.s.config.scholarshipFund ? c.s.fund : 0;
+    const share = Math.min(fund, Math.ceil((fund * effect.rate) / 10 - 1e-9) * 10);
+    c.s.fund -= share;
+    gain(c, drawer, Math.max(share, effect.min), cardId);
   },
   all_pay_owner: (a) => {
     const owner = ownerOf(a.c, a.effect.property);

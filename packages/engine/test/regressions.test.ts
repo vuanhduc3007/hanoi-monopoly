@@ -15,6 +15,7 @@ import {
   type GameConfig,
   type GameData,
   type GameState,
+  type OwnableState,
 } from '../src';
 
 const CHARS = Object.keys(defaultData.characters);
@@ -22,19 +23,18 @@ const BOARD = (n: number) => (n <= 4 ? 'standard' : n <= 6 ? 'extended' : 'large
 
 interface Table {
   n: number;
-  mode: 'classic' | 'quick';
   teams: number;
 }
 const TABLES: Table[] = [
-  { n: 2, mode: 'classic', teams: 0 },
-  { n: 4, mode: 'quick', teams: 0 },
-  { n: 4, mode: 'classic', teams: 2 },
-  { n: 6, mode: 'classic', teams: 0 },
-  { n: 6, mode: 'quick', teams: 3 },
-  { n: 8, mode: 'classic', teams: 4 },
-  { n: 8, mode: 'quick', teams: 0 },
+  { n: 2, teams: 0 },
+  { n: 4, teams: 0 },
+  { n: 4, teams: 2 },
+  { n: 6, teams: 0 },
+  { n: 6, teams: 3 },
+  { n: 8, teams: 4 },
+  { n: 8, teams: 0 },
 ];
-const label = (t: Table) => `${t.n} players, ${t.mode}${t.teams ? `, ${t.teams} teams` : ''}`;
+const label = (t: Table) => `${t.n} players${t.teams ? `, ${t.teams} teams` : ''}`;
 
 /** A game of bots on the shipped data; `seed` also picks who plays what (next to each other in the list). */
 function table(t: Table, seed: number, d?: GameData): GameState {
@@ -43,7 +43,7 @@ function table(t: Table, seed: number, d?: GameData): GameState {
     character: CHARS[(seed * 7 + i) % CHARS.length],
     ...(t.teams ? { team: i % t.teams } : {}),
   }));
-  return createGame({ players, seed, config: { mode: t.mode, board: BOARD(t.n) } }, d).state;
+  return createGame({ players, seed, config: { board: BOARD(t.n) } }, d).state;
 }
 
 const sameSide = (s: GameState, a: string, b: string) => {
@@ -54,13 +54,13 @@ const sameSide = (s: GameState, a: string, b: string) => {
 /** GDD 4.6 written out again, from the public state alone (money and freezes aside). */
 function mayBuild(s: GameState, me: string, id: string, d: GameData): boolean {
   const def = d.ownables[id];
-  if (def.kind !== 'property') return false;
+  if (def.kind !== 'property') return mayBuildWorks(s, me, id, d);
   const group = d.groups[def.group!].properties;
   const mine = (x: string) => s.ownables[x].owner !== null && sameSide(s, me, s.ownables[x].owner!);
   const held = group.filter(mine);
   if (!mine(id) || held.some((x) => s.ownables[x].mortgaged)) return false;
   const level = s.ownables[id].level;
-  const houses = s.config.mode === 'quick' ? d.config.quickMode.housesForHotel : 4;
+  const houses = d.economy.housesForHotel;
   if (level > houses) return false;
   const rule = d.economy.earlyBuild!;
   if (held.length < group.length) {
@@ -71,6 +71,16 @@ function mayBuild(s: GameState, me: string, id: string, d: GameData): boolean {
   const used = Object.values(s.ownables);
   if (level === houses) return used.filter((o) => o.level === houses + 1).length < stock.hotels;
   return used.reduce((a, o) => a + (o.level <= houses ? o.level : 0), 0) < stock.houses;
+}
+
+/** The same for works on a station or a utility: a side's own tile, one of its characters builds there. */
+function mayBuildWorks(s: GameState, me: string, id: string, d: GameData): boolean {
+  const own = s.ownables[id];
+  if (!own.owner || !sameSide(s, me, own.owner) || own.mortgaged) return false;
+  const side = s.players.filter((p) => !p.bankrupt && sameSide(s, me, p.id));
+  const rules = side.flatMap((p) => d.characters[p.character ?? '']?.passives ?? []).filter((t) => t.type === 'tile_works');
+  const rule = rules.find((t) => t.properties?.includes(id) || t.kinds?.includes(d.ownables[id].kind));
+  return !!rule && (own.works ?? 0) < rule.costs.length;
 }
 
 describe('building: "thi thoảng xây nhà nhưng không xây được"', () => {
@@ -98,7 +108,8 @@ describe('building: "thi thoảng xây nhà nhưng không xây được"', () =>
             allowed++;
             if (allowed % 20 === 0) {
               const after = applyAction(s, { type: 'build', player: me, propertyId: id }, d).state;
-              expect(after.ownables[id].level).toBe(s.ownables[id].level + 1);
+              const up = (o: OwnableState) => o.level + (o.works ?? 0);
+              expect(up(after.ownables[id])).toBe(up(s.ownables[id]) + 1);
             }
           }
         }
@@ -113,7 +124,7 @@ describe('bots: "bot đứng hình", "bot gửi đi gửi lại một đề ngh�
   it('every character, on every kind of table: only legal moves, and turns keep passing', { timeout: 120_000 }, () => {
     const played = new Set<string>();
     for (const t of TABLES) {
-      for (let seed = 11; seed <= 14; seed++) {
+      for (let seed = 11; seed <= 16; seed++) {
         const s = table(t, seed);
         s.players.forEach((p) => played.add(p.character!));
         let turn = s.turn.number;
@@ -138,9 +149,7 @@ describe('bots: "bot đứng hình", "bot gửi đi gửi lại một đề ngh�
 });
 
 describe('characters at every table', () => {
-  const kinds = [2, 3, 4, 5, 6, 7, 8].flatMap((n) =>
-    (['classic', 'quick'] as const).flatMap((mode) => [false, true].map((teams) => ({ n, mode, teams }))),
-  );
+  const kinds = [2, 3, 4, 5, 6, 7, 8].flatMap((n) => [false, true].map((teams) => ({ n, teams })));
 
   it('everyone has an active skill — "còn nhân vật nào ko có skill chủ động"', () => {
     for (const id of CHARS) {

@@ -133,12 +133,6 @@ export function Lobby({ room }: { room: RoomView }) {
         </section>
         <section className="panel settings">
           <h3>{t.lobby.settings}</h3>
-          <Setting label={t.lobby.mode}>
-            <select disabled={!host} value={s.mode} onChange={(e) => set({ mode: e.target.value as 'classic' | 'quick' })}>
-              <option value="classic">{t.lobby.modes.classic}</option>
-              <option value="quick">{t.lobby.modes.quick}</option>
-            </select>
-          </Setting>
           <Setting label={t.lobby.board}>
             <select disabled={!host} value={s.board ?? 'auto'} onChange={(e) => set({ board: e.target.value as RoomSettings['board'] })}>
               <option value="auto">{t.lobby.boards.auto}</option>

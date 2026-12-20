@@ -10,9 +10,13 @@ import {
   largeData as L,
   modeOverrides,
   salaryOf,
+  type Effect,
   type GameData,
 } from '../src';
-import { baseCharacters, G } from './helpers';
+import { baseCharacters, G, listedCash } from './helpers';
+
+/** The traits without the starting cash, which has a field of its own in characters.json. */
+const rules = (list: Effect[]) => list.filter((t) => t.type !== 'starting_cash');
 
 describe('character numbers by table size (byTableSize)', () => {
   it('the first matching override replaces passives / drawbacks and merges into the skill', () => {
@@ -28,19 +32,24 @@ describe('character numbers by table size (byTableSize)', () => {
         for (const n of o.players) {
           const at = characterFor(d, ch.id, n);
           const first = ch.byTableSize!.find((x) => x.players.includes(n))!;
-          if (first.passives) expect(at.passives).toEqual(first.passives);
-          if (first.drawbacks) expect(at.drawbacks).toEqual(first.drawbacks);
+          if (first.passives) expect(rules(at.passives)).toEqual(first.passives);
+          if (first.drawbacks) expect(rules(at.drawbacks)).toEqual(first.drawbacks);
+          if (first.startingCash) expect(listedCash(at)).toBe(first.startingCash);
           expect(at.skill).toMatchObject({ ...ch.skill, ...first.skill });
         }
       }
       // A table size no override lists plays the base character.
       const plain = [2, 3, 4, 5, 6, 7, 8].find((n) => !ch.byTableSize!.some((o) => o.players.includes(n)));
-      if (plain !== undefined) expect(characterFor(d, ch.id, plain)).toBe(d.characters[ch.id]);
+      if (plain !== undefined) {
+        const at = characterFor(d, ch.id, plain);
+        expect([rules(at.passives), rules(at.drawbacks), at.skill]).toEqual([ch.passives, ch.drawbacks, ch.skill]);
+        expect(listedCash(at)).toBe(ch.startingCash ?? 1500);
+      }
     }
   });
 
   it('the kind of table (byMode) goes on top of that: every entry that fits, the last one wins', () => {
-    const tables = [{}, { mode: 'quick' as const }, { teams: true }, { mode: 'quick' as const, teams: true }, { dual: true }];
+    const tables = [{}, { teams: true }, { dual: true }];
     let checked = 0;
     for (const ch of Object.values(defaultData.characters)) {
       for (const table of tables) {
@@ -48,8 +57,10 @@ describe('character numbers by table size (byTableSize)', () => {
           const fits = modeOverrides(ch, n, table);
           const at = characterFor(defaultData, ch.id, n, table);
           const last = <K extends 'passives' | 'drawbacks'>(key: K) => fits.filter((m) => m[key]).at(-1)?.[key];
-          if (last('passives')) expect(at.passives, `${ch.id} ${n}`).toEqual(last('passives'));
-          if (last('drawbacks')) expect(at.drawbacks, `${ch.id} ${n}`).toEqual(last('drawbacks'));
+          if (last('passives')) expect(rules(at.passives), `${ch.id} ${n}`).toEqual(last('passives'));
+          if (last('drawbacks')) expect(rules(at.drawbacks), `${ch.id} ${n}`).toEqual(last('drawbacks'));
+          const cash = fits.filter((m) => m.startingCash).at(-1)?.startingCash;
+          if (cash) expect(listedCash(at), `${ch.id} ${n}`).toBe(cash);
           const skill = Object.assign({}, ...fits.map((m) => m.skill ?? {}));
           expect(at.skill, `${ch.id} ${n}`).toMatchObject(skill);
           checked += fits.length;
@@ -62,9 +73,9 @@ describe('character numbers by table size (byTableSize)', () => {
   it('a real game uses the override for its own table size', () => {
     const cash = (n: number) =>
       createGame({ players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, character: i === 0 ? 'C08' : null })), seed: 1 }).state.players[0].cash;
-    const listed = (n: number) => characterFor(defaultData, 'C08', n).passives.find((t) => t.type === 'starting_cash')!.value;
+    const listed = (n: number) => listedCash(characterFor(defaultData, 'C08', n));
     expect(listed(2)).not.toBe(listed(4));
-    for (const n of [2, 3, 4]) expect(cash(n), `${n} players`).toBe(cashOnBoard(defaultData, listed(n) as number));
+    for (const n of [2, 3, 4]) expect(cash(n), `${n} players`).toBe(cashOnBoard(defaultData, listed(n)));
   });
 });
 
@@ -114,7 +125,7 @@ describe('56-tile board for 7–8 players', () => {
       expect(m).toBeGreaterThan(1);
       expect(cash(board, n)).toBe(Math.ceil((1500 * s * m) / 10 - 1e-9) * 10);
       expect(cash(board, n)).toBeGreaterThan(cash('standard', 4));
-      const c08 = characterFor(defaultData, 'C08', n).passives[0].value as number;
+      const c08 = listedCash(characterFor(defaultData, 'C08', n));
       expect(cash(board, n, 'C08')).toBe(Math.ceil((c08 * s * m) / 10 - 1e-9) * 10);
     }
   });
@@ -124,7 +135,7 @@ describe('56-tile board for 7–8 players', () => {
   });
 });
 
-describe('byMode: own numbers for Nhanh and team games', () => {
+describe('byMode: own numbers for team games and Song nhân vật', () => {
   it('matching entries apply after byTableSize, in order; others are ignored', async () => {
     const { characterFor, defaultData } = await import('../src');
     const base = defaultData.characters.C02;
@@ -136,34 +147,36 @@ describe('byMode: own numbers for Nhanh and team games', () => {
           ...base,
           byTableSize: [{ players: [4], skill: { rate: 0.4 } }],
           byMode: [
-            { mode: 'quick' as const, skill: { cooldownRounds: 9 } },
+            { dual: true, skill: { cooldownRounds: 9 } },
             { teams: true, players: [4], skill: { rate: 0.3 } },
-            { mode: 'classic' as const, teams: false, drawbacks: [] },
+            { dual: false, teams: false, drawbacks: [] },
           ],
         },
       },
     };
     expect(characterFor(d, 'C02', 4).skill).toMatchObject({ rate: 0.4, cooldownRounds: base.skill.cooldownRounds });
-    expect(characterFor(d, 'C02', 4).drawbacks).toEqual([]);
-    expect(characterFor(d, 'C02', 4, { mode: 'quick' }).skill).toMatchObject({ rate: 0.4, cooldownRounds: 9 });
-    expect(characterFor(d, 'C02', 4, { mode: 'quick', teams: true }).skill).toMatchObject({ rate: 0.3, cooldownRounds: 9 });
+    expect(rules(characterFor(d, 'C02', 4).drawbacks)).toEqual([]);
+    expect(characterFor(d, 'C02', 4, { dual: true }).skill).toMatchObject({ rate: 0.4, cooldownRounds: 9 });
+    expect(characterFor(d, 'C02', 4, { dual: true, teams: true }).skill).toMatchObject({ rate: 0.3, cooldownRounds: 9 });
     expect(characterFor(d, 'C02', 6, { teams: true }).skill).toMatchObject({ rate: base.skill.rate });
-    expect(characterFor(d, 'C02', 4, { teams: true }).drawbacks).toEqual(base.drawbacks);
+    expect(rules(characterFor(d, 'C02', 4, { teams: true }).drawbacks)).toEqual(base.drawbacks);
   });
 
-  it('a game applies the overrides of its own mode (starting cash included)', async () => {
-    const { cashOnBoard, createGame, defaultData } = await import('../src');
+  it('a game applies the overrides of its own kind (starting cash included)', async () => {
+    const { cashOnBoard, characterFor, createGame, defaultData } = await import('../src');
     const base = defaultData.characters.C07;
     const d = {
       ...defaultData,
       characters: {
         ...defaultData.characters,
-        C07: { ...base, byMode: [{ mode: 'quick' as const, drawbacks: [{ type: 'starting_cash', value: 1234 }] }] },
+        C07: { ...base, byMode: [{ teams: true, startingCash: 1234 }] },
       },
     };
     const players = [{ id: 'a', character: 'C07' }, { id: 'b', character: null }];
-    expect(createGame({ players, seed: 1, config: { mode: 'quick' } }, d).state.players[0].cash).toBeLessThan(cashOnBoard(d, 1234));
-    expect(createGame({ players, seed: 1, config: { mode: 'classic' } }, d).state.players[0].cash).toBe(cashOnBoard(d, base.drawbacks[0].value as number));
+    const wallet = cashOnBoard(d, 1234) + cashOnBoard(d, 1500); // a team shares its money
+    const teams = [...players, { id: 'c', character: null }, { id: 'd', character: null }].map((p, i) => ({ ...p, team: i % 2 }));
+    expect(createGame({ players: teams, seed: 1 }, d).state.players[0].cash).toBe(wallet);
+    expect(createGame({ players, seed: 1 }, d).state.players[0].cash).toBe(cashOnBoard(d, listedCash(characterFor(d, 'C07', 2))));
   });
 });
 
@@ -197,7 +210,7 @@ describe('money on every board (economy.json moneyScale × the board’s own mul
     }
     // a lower starting cash keeps its share of the normal one
     const g = real('standard', 4, 'C08');
-    const listed = g.d.characters.C08.passives.find((t) => t.type === 'starting_cash')!.value as number;
+    const listed = listedCash(characterFor(g.d, 'C08', 4));
     expect(listed).toBeLessThan(1500);
     expect(g.cash('p1')).toBe(cashOnBoard(g.d, listed));
     expect(g.cash('p1') / 2000).toBeCloseTo(listed / 1500, 2);
@@ -205,12 +218,5 @@ describe('money on every board (economy.json moneyScale × the board’s own mul
     const bail = g.d.characters.C01.passives.find((t) => t.type === 'bailout')!;
     expect(bail.maxAmount).toBe(500);
     expect((['standard', 'extended', 'large'] as const).map((b) => bailoutMax(dataFor(b), bail))).toEqual([670, 770, 870]);
-  });
-
-  it('Nhanh deals its land out of the same starting cash', () => {
-    const r = createGame({ players: [{ id: 'a' }, { id: 'b' }], seed: 1, config: { mode: 'quick' } });
-    const dealt = r.events.filter((e) => e.type === 'dealt' && e.player === 'a').reduce((t, e) => t + (e.price as number), 0);
-    expect(dealt).toBeGreaterThan(0);
-    expect(r.state.players[0].cash + dealt).toBe(2000);
   });
 });

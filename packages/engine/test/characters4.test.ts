@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { auditAmount, botActionFor, whyCantRewind } from '../src';
-import { D, G, has } from './helpers';
-
-/** Hands the turn to `id` the way the game does (his turn-start hooks run). */
-function startTurn(g: G, id: string): G {
-  const i = g.s.players.findIndex((p) => p.id === id);
-  const prev = g.s.players[(i - 1 + g.s.players.length) % g.s.players.length].id;
-  g.setCurrent(prev);
-  g.s.turn.phase = 'end';
-  g.s.turn.extraRoll = false;
-  g.do({ type: 'endTurn', player: prev });
-  return g;
-}
+import { D, G, has, startTurn } from './helpers';
 
 const TAX1 = D.economy.taxes.TAX1;
 

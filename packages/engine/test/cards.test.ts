@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EFFECT_TYPES, perPlayer, type Effect } from '../src';
+import { createGame, EFFECT_TYPES, gameVersion, perPlayer, type Effect } from '../src';
 import { D, G, has } from './helpers';
 
 const plain = () => G.create([null, null, null]);
@@ -16,14 +16,52 @@ describe('card data coverage', () => {
     for (const t of types) expect(EFFECT_TYPES).toContain(t);
   });
 
-  it('every card of cards.json is dealt into its deck (GDD 17 / 16 / 32 + new cards)', () => {
-    const g = plain();
-    expect(g.s.decks.chance).toHaveLength(D.decks.chance.length);
-    expect(g.s.decks.community).toHaveLength(D.decks.community.length);
-    expect(g.s.decks.event).toHaveLength(D.decks.event.length);
-    expect(D.decks.chance.length).toBeGreaterThanOrEqual(17);
-    expect(D.decks.community.length).toBeGreaterThanOrEqual(16);
-    expect(D.decks.event.length).toBeGreaterThanOrEqual(32);
+  it('every card is dealt into its deck; one about a character only when somebody plays them', () => {
+    const decks = ['chance', 'community', 'event'] as const;
+    const without = plain();
+    const g = G.create(['C09', 'C21', null]);
+    for (const deck of decks) {
+      const wanted = (chars: string[]) =>
+        D.decks[deck].filter((x) => !x.needsCharacter || chars.includes(x.needsCharacter)).map((x) => x.id).sort();
+      expect([...without.s.decks[deck]].sort()).toEqual(wanted([]));
+      expect([...g.s.decks[deck]].sort()).toEqual(wanted(['C09', 'C21']));
+    }
+    // The second character of a Song nhân vật player counts too.
+    const players = [{ id: 'a', character: 'C01', second: 'C30' }, { id: 'b', character: 'C02', second: 'C03' }];
+    const ids = Object.values(createGame({ players, seed: 1 }, D).state.decks).flat();
+    const about = Object.values(D.cards).filter((x) => x.needsCharacter);
+    expect(ids.filter((id) => D.cards[id].needsCharacter).sort()).toEqual(
+      about.filter((x) => ['C01', 'C02', 'C03', 'C30'].includes(x.needsCharacter!)).map((x) => x.id).sort(),
+    );
+    // Enough cards for a long game even without characters, and every character has some.
+    expect(decks.map((deck) => without.s.decks[deck].length >= 25)).toEqual([true, true, true]);
+    const named = new Set(Object.values(D.cards).flatMap((x) => [x.needsCharacter, x.effect.toCharacter]));
+    for (const id of Object.keys(D.characters)) expect(named, id).toContain(id);
+    // A character's card that stays behind after they went bankrupt needs something else to do.
+    for (const x of about) expect(x.effect.fallback, x.id).toBeTruthy();
+  });
+
+  it('no two cards of a deck send the drawer to the same tile, and no two cards share a name', () => {
+    for (const cards of Object.values(D.decks)) {
+      const to = cards.filter((x) => x.effect.type === 'move_to').map((x) => x.effect.tile);
+      expect(new Set(to).size).toBe(to.length);
+    }
+    const names = Object.values(D.cards).map((x) => x.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('recentCards: what the room drew last game starts at the bottom, at most half a deck', () => {
+    const players = [{ id: 'a' }, { id: 'b' }];
+    const fresh = createGame({ players, seed: 7 }, D).state.decks;
+    const seen = fresh.event.slice(0, 5);
+    const again = createGame({ players, seed: 7, recentCards: [...seen, 'EV999'] }, D).state.decks;
+    expect(again.event.slice(-5).sort()).toEqual([...seen].sort());
+    expect([...again.event].sort()).toEqual([...fresh.event].sort());
+    expect(again.chance).toEqual(fresh.chance);
+    // Everything was seen: the older half is a fair draw again, only the latest half waits.
+    const all = createGame({ players, seed: 7, recentCards: fresh.event }, D).state.decks.event;
+    const half = Math.floor(fresh.event.length / 2);
+    expect(all.slice(-half).sort()).toEqual(fresh.event.slice(-half).sort());
   });
 
   it('every card resolves without error and non-kept cards return to the bottom', () => {
@@ -34,6 +72,17 @@ describe('card data coverage', () => {
       if (D.cards[id].keep) expect(deck).not.toContain(id);
       else expect(deck).toContain(id);
     }
+  });
+});
+
+describe('gameVersion (a page and its server must know the same game)', () => {
+  it('changes with a new character or card, not with a number', () => {
+    const now = gameVersion(D);
+    expect(gameVersion(D)).toBe(now);
+    expect(gameVersion({ ...D, characters: { ...D.characters, C99: D.characters.C01 } })).not.toBe(now);
+    expect(gameVersion({ ...D, cards: { ...D.cards, EV999: D.cards.EV01 } })).not.toBe(now);
+    const cheaper = { ...D.cards, EV01: { ...D.cards.EV01, effect: { type: 'bank_pays_all', amount: 1 } } };
+    expect(gameVersion({ ...D, cards: cheaper, economy: { ...D.economy, goSalary: 1 } })).toBe(now);
   });
 });
 
@@ -106,10 +155,11 @@ describe('Cơ hội / Cộng đồng effects', () => {
 
   it('jail_free_card: CH11 is kept, out of the deck', () => {
     const g = plain();
+    const size = g.s.decks.chance.length;
     g.draw('p1', 'CH11');
     expect(g.p('p1').jailCards).toEqual(['CH11']);
     expect(g.s.decks.chance).not.toContain('CH11');
-    expect(g.s.decks.chance).toHaveLength(D.decks.chance.length - 1);
+    expect(g.s.decks.chance).toHaveLength(size - 1);
   });
 
   it('gain: CH12 +150, CD01 +200', () => {
@@ -302,7 +352,7 @@ describe('Hanoi Event ⚡ effects', () => {
   it('all_pay: EV32 30 each into the Quỹ, Nô lệ tư bản 50', () => {
     const g = G.create([null, 'C08', null]);
     g.draw('p1', 'EV32');
-    expect([g.cash('p1'), g.cash('p2'), g.cash('p3')]).toEqual([1470, (D.characters.C08.passives[0].value as number) - 50, 1470]);
+    expect([g.cash('p1'), g.cash('p2'), g.cash('p3')]).toEqual([1470, 1450, 1470]);
     expect(g.s.fund).toBe(110);
   });
 
@@ -394,6 +444,85 @@ describe('Hanoi Event ⏳ effects', () => {
     expect(g.cash('p2')).toBe(1480);
     expect(g.s.fund).toBe(20);
     expect(g.s.pending).toMatchObject({ type: 'buy', propertyId: 'P19' });
+  });
+});
+
+describe('cards that change more than money', () => {
+  it('skill_ready: CH32 gives the drawer back a used skill; already ready: money instead', () => {
+    const g = G.create(['C08', null]);
+    g.p('p1').skillUsed = true;
+    g.p('p1').skillCooldown = 7;
+    const c0 = g.cash('p1');
+    expect(has(g.draw('p1', 'CH32'), 'skillReady', { player: 'p1', skill: 'travel' })).toBe(true);
+    expect(g.p('p1').skillUsed).toBe(false);
+    expect(g.p('p1').skillCooldown).toBeUndefined();
+    expect(g.cash('p1')).toBe(c0);
+    g.draw('p1', 'CH32');
+    expect(g.cash('p1')).toBe(c0 + (D.cards.CH32.effect.orGain as number));
+  });
+
+  it('character_skill_ready: CH37 readies that character’s skill whoever draws it', () => {
+    const g = G.create([null, 'C20']);
+    g.p('p2').skillUsed = true;
+    g.p('p2').skillCooldown = 3;
+    g.draw('p1', 'CH37');
+    expect(g.p('p2').skillUsed).toBe(false);
+    const c0 = g.cash('p2');
+    g.draw('p1', 'CH37');
+    expect(g.cash('p2')).toBe(c0 + (D.cards.CH37.effect.orGain as number));
+  });
+
+  it('character_jail: CH38 sends that character to jail; without them the fallback', () => {
+    const g = G.create([null, 'C24']);
+    g.draw('p1', 'CH38');
+    expect(g.p('p2')).toMatchObject({ inJail: true, position: 10 });
+    const h = plain();
+    h.draw('p1', 'CH38');
+    expect(h.cash('p1')).toBe(1500 + (D.cards.CH38.effect.fallback.amount as number));
+  });
+
+  it('character_pays_each: EV54 that character pays every opponent their share', () => {
+    const g = G.create([null, 'C02', null]);
+    const c0 = g.cash('p2');
+    const each = perPlayer(D.cards.EV54.effect, 2);
+    g.draw('p1', 'EV54');
+    expect(g.cash('p2')).toBe(c0 - 2 * each);
+    expect([g.cash('p1'), g.cash('p3')]).toEqual([1500 + each, 1500 + each]);
+  });
+
+  it('amnesty: EV48 opens the jail for everybody in it; empty: everyone gets a little', () => {
+    const g = plain();
+    for (const id of ['p2', 'p3']) Object.assign(g.p(id), { inJail: true, jailTurns: 1, position: 10 });
+    const ev = g.draw('p1', 'EV48');
+    expect(ev.filter((e) => e.type === 'leftJail').map((e) => [e.player, e.how])).toEqual([['p2', 'amnesty'], ['p3', 'amnesty']]);
+    expect(g.p('p2')).toMatchObject({ inJail: false, jailTurns: 0, position: 10 });
+    const h = plain();
+    h.draw('p1', 'EV48');
+    expect(h.cash('p2')).toBe(1500 + (D.cards.EV48.effect.fallback.amount as number));
+  });
+
+  it('auction_random: EV49 puts an unowned tile up for auction; none left: everyone gets a little', () => {
+    const g = plain();
+    g.draw('p1', 'EV49');
+    expect(g.s.pending).toMatchObject({ type: 'auction', highBidder: null });
+    const id = (g.s.pending as { propertyId: string }).propertyId;
+    expect(g.owner(id)).toBeNull();
+    const h = plain().give('p2', Object.keys(D.ownables));
+    h.draw('p1', 'EV49');
+    expect(h.s.pending).toBeNull();
+    expect(h.cash('p1')).toBe(1500 + (D.cards.EV49.effect.fallback.amount as number));
+  });
+
+  it('fund_share: CD25 takes a share of the Quỹ, at least `min`; with the Quỹ off the bank pays the minimum', () => {
+    const { rate, min } = D.cards.CD25.effect as unknown as { rate: number; min: number };
+    const g = plain();
+    g.s.fund = 300;
+    g.draw('p1', 'CD25');
+    expect(g.cash('p1')).toBe(1500 + 300 * rate);
+    expect(g.s.fund).toBe(300 - 300 * rate);
+    const h = G.create([null, null], { scholarshipFund: false });
+    h.draw('p1', 'CD25');
+    expect(h.cash('p1')).toBe(1500 + min);
   });
 });
 

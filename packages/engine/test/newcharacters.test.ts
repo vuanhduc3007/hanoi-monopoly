@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, botAction, contributionShares, createGame, sicboStake, type GameState } from '../src';
-import { D, G, has } from './helpers';
+import { D, G, has, withCharacter } from './helpers';
 
 // Numbers come from characters.json so balancing never breaks these tests.
 const CH = D.characters;
@@ -8,13 +8,9 @@ const num = (v: unknown) => v as number;
 const pos = (ref: string) => D.board.findIndex((t) => t.ref === ref);
 const gambleRule = CH.C09.passives[0];
 const up = (x: number) => Math.ceil(x - 1e-9);
-const start09 = () => num(CH.C09.drawbacks[0].value);
+const start09 = () => D.economy.startingCash;
 
 describe('C09 Con bạc', () => {
-  it('starting_cash drawback', () => {
-    expect(G.create(['C09', null]).cash('p1')).toBe(start09());
-  });
-
   it('gamble_payment on a purchase: Tài wins → pays less', () => {
     const g = G.create(['C09', null]);
     g.setCurrent('p1').at('p1', 0).roll('p1', 1, 2); // → P02
@@ -156,10 +152,6 @@ describe('C10 Thợ xây', () => {
     q.setCurrent('p1');
     expect(() => q.do({ type: 'useSkill', player: 'p1', propertyId: 'P05' })).toThrow(/groupMortgaged/);
   });
-
-  it('starting_cash drawback', () => {
-    expect(G.create(['C10', null]).cash('p1')).toBe(num(CH.C10.drawbacks[0].value));
-  });
 });
 
 describe('C11 F0 chứng khoán', () => {
@@ -182,25 +174,27 @@ describe('C11 F0 chứng khoán', () => {
 describe('C12 Tổ trưởng dân phố', () => {
   it('tax_override: the parking fee (TAX2) is free', () => {
     const g = G.create(['C12', null]);
+    const c0 = g.cash('p1');
     g.setCurrent('p1').at('p1', pos('TAX2') - 3).roll('p1', 1, 2);
     expect(g.p('p1').position).toBe(pos('TAX2'));
-    expect(g.cash('p1')).toBe(1500);
+    expect(g.cash('p1')).toBe(c0);
   });
 
-  it('go_donation: gives to the Quỹ on every GO pass', () => {
-    const g = G.create(['C12', null]);
+  it('go_donation (no longer shipped): gives to the Quỹ on every GO pass', () => {
+    const don = 40;
+    const g = G.createWith(withCharacter('C12', { drawbacks: [{ type: 'go_donation', amount: don }] }), ['C12', null]);
     g.setCurrent('p1').at('p1', 38).roll('p1', 1, 2);
-    const don = num(CH.C12.drawbacks[0].amount);
     expect(g.cash('p1')).toBe(1500 + D.economy.goSalary - don);
     expect(g.s.fund).toBe(don);
   });
 
   it('collect_contribution (Họp tổ dân phố): every opponent pays the leader and the Quỹ', () => {
     const g = G.create(['C12', null, null]);
+    const c0 = g.cash('p1');
     g.setCurrent('p1').do({ type: 'useSkill', player: 'p1' });
     const { toSelf, toFund } = contributionShares(CH.C12.skill, 2);
     expect(toSelf).toBeGreaterThan(0);
-    expect(g.cash('p1')).toBe(1500 + 2 * toSelf);
+    expect(g.cash('p1')).toBe(c0 + 2 * toSelf);
     expect(g.cash('p2')).toBe(1500 - toSelf - toFund);
     expect(g.s.fund).toBe(2 * toFund);
     expect(() => g.do({ type: 'useSkill', player: 'p1' })).toThrow();

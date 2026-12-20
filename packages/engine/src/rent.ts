@@ -1,9 +1,11 @@
 import { emit, getPlayer, hotelLevel, ownsFullGroup, ownedBy, pushFront, teammates, type Ctx } from './ctx';
-import { onPayRent, ownerRentFactor } from './characters';
+import { onPayRent, ownerRentFactor, payerRentFactor } from './characters';
+import { promote } from './detours';
 import { rentBlocked, rentMultipliers } from './effects';
 import { payTask } from './money';
 import { rollDice } from './rng';
 import type { LandContext, PlayerState } from './types';
+import { worksRule } from './works';
 
 export interface RentQuote {
   /** Unrounded amount after multipliers (before Ăn vạ). */
@@ -27,7 +29,7 @@ export function landRushFactor(c: Ctx, steps: number = landRushSteps(c)): number
 
 /**
  * What a tile held by `owner` asks before ⏳ cards and discounts: its houses (or ×2 for the
- * full group) → the owner's character factor → Sốt đất.
+ * full group) or works → the owner's character factor → Sốt đất.
  */
 export function listedRent(c: Ctx, owner: string, id: string, ctx: LandContext = {}, diceSum = 0): number {
   const own = c.s.ownables[id];
@@ -43,19 +45,24 @@ export function listedRent(c: Ctx, owner: string, id: string, ctx: LandContext =
     } else {
       raw = rent[`h${own.level}` as 'h1'];
     }
-    raw *= ownerRentFactor(c, getPlayer(c, owner), id);
   } else {
     const count = ownedBy(c, owner).filter((x) => c.d.ownables[x].kind === def.kind).length;
-    if (def.kind === 'transport') raw = c.d.economy.transportRent[count - 1] * (ctx.transportMultiplier ?? 1);
-    else raw = (ctx.utilityRollMultiplier ?? c.d.economy.utilityMultiplier[String(count)]) * diceSum;
+    const works = own.works ? worksRule(c, owner, id) : undefined;
+    const built = (list: unknown) => (works ? (list as number[])[own.works! - 1] : 0);
+    if (def.kind === 'transport') {
+      raw = (c.d.economy.transportRent[count - 1] + built(works?.bonus)) * (ctx.transportMultiplier ?? 1);
+    } else {
+      // CH08 asks at least what the tile would.
+      raw = Math.max(ctx.utilityRollMultiplier ?? c.d.economy.utilityMultiplier[String(count)], built(works?.multipliers)) * diceSum;
+    }
   }
-  return raw * landRushFactor(c);
+  return raw * ownerRentFactor(c, getPlayer(c, owner), id) * landRushFactor(c);
 }
 
 /**
  * Rent order (GDD 4.4): base → ×2 full group → owner's character factor (Chủ trọ) → Sốt đất
- * → card multipliers (in order)
- * → skill discount (applied later, on `raw`) → round up.
+ * → card multipliers (in order) → what is between payer and owner (a debt, the payer's own
+ * discount) → skill discount (applied later, on `raw`) → round up.
  */
 export function quoteRent(c: Ctx, payer: PlayerState, id: string, ctx: LandContext = {}, diceSum?: number): RentQuote {
   const own = c.s.ownables[id];
@@ -68,6 +75,7 @@ export function quoteRent(c: Ctx, payer: PlayerState, id: string, ctx: LandConte
 
   let raw = listedRent(c, owner, id, ctx, diceSum ?? (c.s.turn.dice ?? []).reduce((a, b) => a + b, 0));
   for (const m of rentMultipliers(c, id, payer, owner)) raw *= m;
+  raw *= payerRentFactor(c, payer, owner, id);
   return { raw, amount: Math.ceil(raw - 1e-9), owner };
 }
 
@@ -85,6 +93,8 @@ export function execRent(c: Ctx, payer: PlayerState, id: string, ctx: LandContex
     if (q.owner && q.note !== 'self') emit(c, 'rentWaived', { player: payer.id, propertyId: id, why: q.note });
     return;
   }
+  // MC danh hài may be waiting to take the payer to a tile of his own instead.
+  if (!ctx.promoted && promote(c, payer, id, q.amount, diceSum)) return;
   const task = payTask(payer.id, { kind: 'player', id: q.owner! }, q.amount, 'rent', id, q.owner!);
   emit(c, 'rentDue', { player: payer.id, owner: q.owner, propertyId: id, amount: q.amount });
   if (onPayRent(c, payer, task, q.raw, id)) return;

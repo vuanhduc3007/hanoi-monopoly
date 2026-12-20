@@ -1,4 +1,4 @@
-import { buildCostFor, canOwn, maxLevel } from './characters';
+import { buildCostFor, canOwn, maxLevel, onBuild } from './characters';
 import {
   earlyGroup,
   emit,
@@ -21,6 +21,7 @@ import { execPay, payTask } from './money';
 import { skillOf } from './roles';
 import { type PlayerState, RuleError, type Trade, type TradeBundle } from './types';
 import { blockRewind } from './timeRewind';
+import { addWorks, sellWorksLevel, worksBlock, worksLevel } from './works';
 
 // ---------------------------------------------------------------- stock
 
@@ -38,11 +39,12 @@ export function buildingStock(c: Ctx): { houses: number; hotels: number } {
 
 /**
  * Own turn (free phase or deciding on a purchase), or raising cash for something the
- * player owes: a debt, a rent prompt (Ăn vạ) or a tài xỉu bet (selling / mortgaging only).
+ * player owes: a debt, a rent or tax prompt, or a tài xỉu bet (selling / mortgaging only).
  */
 function canManage(c: Ctx, p: PlayerState, allowLiquidation: boolean): boolean {
   const pend = c.s.pending;
-  const owing = pend?.type === 'liquidation' || pend?.type === 'payRent' || pend?.type === 'gamble';
+  const owing =
+    pend?.type === 'liquidation' || pend?.type === 'payRent' || pend?.type === 'payTax' || pend?.type === 'gamble';
   if (allowLiquidation && owing && pend.player === p.id) return true;
   if (!isMyTurn(c, p.id)) return false;
   return pend === null || (pend.type === 'buy' && pend.player === p.id);
@@ -92,7 +94,9 @@ export function buildBlock(c: Ctx, p: PlayerState, id: string, cost?: number, pa
   if (!canManage(c, p, false)) return 'notYourTurn';
   const def = ownableDef(c, id);
   const own = c.s.ownables[id];
-  if (def.kind !== 'property' || !def.group || !def.buildCost) return 'notBuildable';
+  // Stations and utilities take works, from the characters who can build them.
+  if (def.kind !== 'property') return worksBlock(c, p, id);
+  if (!def.group || !def.buildCost) return 'notBuildable';
   if (!ownedBySide(c, id, p.id)) return 'notOwner';
   const full = ownsFullGroup(c, p.id, def.group);
   // Xây sớm: one tile short of the group, a first house is allowed already.
@@ -170,11 +174,17 @@ export function build(c: Ctx, p: PlayerState, id: string, free = false): void {
   const cost = free ? 0 : buildCostFor(c, p, id);
   const b = buildBlock(c, p, id, cost, free && partialFreeBuild(c, p));
   if (b) fail(BUILD_BLOCK_TEXT[b]);
+  if (c.d.ownables[id].kind !== 'property') {
+    addWorks(c, p, id);
+    onBuild(c, p);
+    return;
+  }
   const own = c.s.ownables[id];
   const toHotel = own.level + 1 === hotelLevel(c);
   p.cash -= cost;
   own.level += 1;
   emit(c, 'built', { player: p.id, propertyId: id, level: own.level, hotel: toHotel, cost, ...(free ? { free: true } : {}) });
+  onBuild(c, p);
 }
 
 /** Sells one level back to the bank. A hotel becomes H houses, or fewer if the stock is short. */
@@ -199,6 +209,7 @@ export function sellBuilding(c: Ctx, p: PlayerState, id: string): void {
   const def = ownableDef(c, id);
   const own = c.s.ownables[id];
   if (!ownedBySide(c, id, p.id)) fail('Not your property');
+  if (worksLevel(c, id) > 0) return sellWorksLevel(c, p, id);
   if (own.level === 0) fail('No buildings to sell');
   const group = groupProperties(c, def.group!).filter((g) => ownedBySide(c, g, p.id));
   const maxInGroup = Math.max(...group.map((g) => c.s.ownables[g].level));
@@ -213,7 +224,7 @@ export function mortgageProperty(c: Ctx, p: PlayerState, id: string): void {
   const own = c.s.ownables[id];
   if (!ownedBySide(c, id, p.id)) fail('Not your property');
   if (own.mortgaged) fail('Already mortgaged');
-  if (sideHasBuildings(c, def.group, p.id)) fail('Sell all buildings in the group first');
+  if (sideHasBuildings(c, def.group, p.id) || worksLevel(c, id) > 0) fail('Sell all buildings in the group first');
   own.mortgaged = true;
   p.cash += def.mortgage;
   emit(c, 'mortgaged', { player: p.id, propertyId: id, amount: def.mortgage });
@@ -435,7 +446,7 @@ function validateTrade(c: Ctx, t: Trade, toUnmortgage: string[]): void {
     for (const id of b.properties) {
       const def = ownableDef(c, id);
       if (!ownedBySide(c, id, giver.id)) fail(`${giver.id} does not own ${id}`);
-      if (sideHasBuildings(c, def.group, giver.id)) fail(`Cannot trade ${id}: its group has buildings`);
+      if (sideHasBuildings(c, def.group, giver.id) || worksLevel(c, id) > 0) fail(`Cannot trade ${id}: its group has buildings`);
       if (!canOwn(c, receiver, id)) fail(`${receiver.id} may not own ${id}`);
     }
     for (const card of b.jailCards) if (!sideCardHolder(c, giver, card)) fail(`${giver.id} lacks ${card}`);

@@ -1,20 +1,19 @@
-import type { CSSProperties } from 'react';
-import { landRush, type PublicState } from '@hanoi-monopoly/engine';
+import { Component, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { landRush, sideOfTile, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
-import { cardName, describeCard, money, t } from '../i18n/vi';
-import { groupColor, hasLongWord, sideLength, tileCell } from '../lib/board';
+import { cardName, describeCard, money, t, worksName } from '../i18n/vi';
+import { groupColor, sideLength, tileCell } from '../lib/board';
+import { nameSize } from '../lib/tileFit';
 import { colorOf, currentPlayer, forSale, hotelLevel, nameOf, ownerColorOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { useStore } from '../store';
-import { CardBack, Flag, Hotel, House, TileIcon } from '../art/icons';
+import { CardBack, Flag, Hotel, House, TileIcon, Works } from '../art/icons';
 import { artFor } from '../art/tileArt';
 import { ActiveEffects } from './ActiveEffects';
 import { Dice } from './Dice';
 import { Pieces2D } from './Pieces2D';
 import { useViewMode } from '../lib/viewPref';
 import { hasWebGL } from '../three/webgl';
-import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { lazy, Suspense } from 'react';
 
 /** three.js comes with the 3D layer only: the 2D board never downloads it. */
 const Board3D = lazy(() => import('../three/Board3D').then((m) => ({ default: m.Board3D })));
@@ -44,7 +43,6 @@ class ThreeGuard extends Component<{ onFail: () => void; children: ReactNode }, 
   }
 }
 
-/** S4 — the tiles around the centre panel (40, 48 or 56). */
 const SPOTLIGHT_MS = 3000;
 
 /** The player whose row was just clicked, for SPOTLIGHT_MS. */
@@ -60,8 +58,105 @@ function useSpotlight(): string | null {
   return live ? spot.player : null;
 }
 
+interface TileProps {
+  pos: number;
+  /** Which board: the same index is another tile on another one. */
+  board: string;
+  onOpen: (pos: number) => void;
+  owner?: string;
+  color?: string;
+  mortgaged?: boolean;
+  sale?: boolean;
+  level?: number;
+  works?: number;
+  /** The name of the player whose solar panel stands here. */
+  solar?: string;
+  /** A concert's ticket. */
+  ticket?: number;
+  flooded?: boolean;
+  /** A player row was clicked: whose piece stands here, and its colour. */
+  spot?: string;
+  spotColor?: string;
+  /** Houses stand on the 3D layer instead. */
+  bare: boolean;
+}
+
+/**
+ * One tile. Plain values only, so an update redraws the tiles it changes and not all 40 to 56
+ * (every message of a full board used to redraw some 1500 elements).
+ */
+const Tile = memo(function Tile(x: TileProps) {
+  const tile = D.board[x.pos];
+  const def = D.ownables[tile.ref];
+  const { row, col, side } = tileCell(x.pos);
+  const hotel = x.level === hotelLevel();
+  const art = artFor(tile.ref);
+  const size = nameSize({ name: tile.name, wide: side === 'left' || side === 'right', band: !!def?.group, price: !!def });
+  return (
+    <button
+      data-pos={x.pos}
+      className={`tile tile-${side} tile-${tile.type}${x.owner ? ' tile-owned' : ''}${x.spot ? ' tile-spotlight' : ''}${
+        x.flooded ? ' tile-flooded' : ''
+      }${def && !x.owner ? ' tile-priced' : ''}`}
+      style={
+        {
+          gridRow: row + 1,
+          gridColumn: col + 1,
+          ...(x.owner ? { '--owner': x.color } : {}),
+          ...(x.spot ? { '--spot': x.spotColor } : {}),
+        } as CSSProperties
+      }
+      onClick={() => x.onOpen(x.pos)}
+      title={tile.name}
+    >
+      {def?.group && <span className="tile-band" style={{ background: groupColor(def.group) }} />}
+      {art && (
+        <span className="tile-art">
+          <TileIcon kind={art} />
+        </span>
+      )}
+      <span className="tile-name" style={{ '--k': size } as CSSProperties}>
+        {tile.name}
+      </span>
+      {x.spot && <span className="tile-spot-label">{t.board.here(x.spot)}</span>}
+      {def && !x.owner && <span className="tile-price">{money(def.price)}</span>}
+      {x.owner && (
+        <span
+          className={`tile-owner${x.mortgaged ? ' mortgaged' : ''}`}
+          title={!x.mortgaged ? x.owner : x.sale ? t.tile.ownerForSale(x.owner) : t.tile.ownerMortgaged(x.owner)}
+        >
+          <Flag color={x.color!} mortgaged={x.mortgaged} />
+        </span>
+      )}
+      {x.sale && <span className="tile-sale">{t.tile.saleSign}</span>}
+      {!!x.level && !x.bare && (
+        <span className="tile-buildings" aria-label={hotel ? t.tile.hotel : t.tile.house(x.level)}>
+          {hotel ? <Hotel color={x.color!} /> : Array.from({ length: x.level }, (_, i) => <House key={i} color={x.color!} />)}
+        </span>
+      )}
+      {!!x.works && (
+        <span className="tile-works" title={worksName(tile.ref, x.works)} aria-label={worksName(tile.ref, x.works)}>
+          <Works kind={art ?? ''} level={x.works} color={x.color} />
+        </span>
+      )}
+      {(x.solar || x.ticket !== undefined) && (
+        <span className="tile-signs">
+          {x.solar && <span title={t.tile.solarSign(x.solar)}>☀️</span>}
+          {x.ticket !== undefined && <span title={t.tile.concertSign(money(x.ticket))}>🎤</span>}
+        </span>
+      )}
+    </button>
+  );
+});
+
+/** S4 — the tiles around the centre panel (40, 48 or 56). */
 export function Board({ state, room, onTile }: Props) {
-  const current = currentPlayer(state).id;
+  // The same function for the tiles whatever the screen around them does.
+  const latest = useRef(onTile);
+  latest.current = onTile;
+  const open = useCallback((pos: number) => latest.current(pos), []);
+  const floods = state.activeEffects.filter((e) => e.effect.type === 'flood').map((e) => e.effect.side as number);
+  const concerts = state.activeEffects.filter((e) => e.effect.type === 'concert');
   const spotId = useSpotlight();
   const spotted = spotId ? state.players.find((p) => p.id === spotId && !p.bankrupt) : undefined;
   const [threeD, setThreeD] = useState(false);
@@ -81,66 +176,27 @@ export function Board({ state, room, onTile }: Props) {
       aria-label={t.appTitle}
     >
       {D.board.map((tile) => {
-        const { row, col, side } = tileCell(tile.position);
         const own = state.ownables[tile.ref];
-        const def = D.ownables[tile.ref];
-        const hotel = own && own.level === hotelLevel(state);
+        const here = spotted?.position === tile.position ? spotted : undefined;
         return (
-          <button
+          <Tile
             key={tile.position}
-            data-pos={tile.position}
-            className={`tile tile-${side} tile-${tile.type}${own?.owner ? ' tile-owned' : ''}${
-              spotted?.position === tile.position ? ' tile-spotlight' : ''
-            }`}
-            style={
-              {
-                gridRow: row + 1,
-                gridColumn: col + 1,
-                ...(own?.owner ? { '--owner': ownerColorOf(room, state, own.owner) } : {}),
-                ...(spotted?.position === tile.position ? { '--spot': colorOf(room, spotted.id) } : {}),
-              } as CSSProperties
-            }
-            onClick={() => onTile(tile.position)}
-            title={tile.name}
-          >
-            {def?.group && <span className="tile-band" style={{ background: groupColor(def.group) }} />}
-            {artFor(tile.ref) && (
-              <span className="tile-art">
-                <TileIcon kind={artFor(tile.ref)!} />
-              </span>
-            )}
-            <span className={`tile-name${hasLongWord(tile.name) ? ' long' : ''}`}>{tile.name}</span>
-            {spotted?.position === tile.position && (
-              <span className="tile-spot-label" key={spotted.id}>
-                {t.board.here(nameOf(room, spotted.id))}
-              </span>
-            )}
-            {def && !own?.owner && <span className="tile-price">{money(def.price)}</span>}
-            {own?.owner && (
-              <span
-                className={`tile-owner${own.mortgaged ? ' mortgaged' : ''}`}
-                title={
-                  !own.mortgaged
-                    ? nameOf(room, own.owner)
-                    : forSale(state, tile.ref)
-                      ? t.tile.ownerForSale(nameOf(room, own.owner))
-                      : t.tile.ownerMortgaged(nameOf(room, own.owner))
-                }
-              >
-                <Flag color={ownerColorOf(room, state, own.owner)} mortgaged={own.mortgaged} />
-              </span>
-            )}
-            {forSale(state, tile.ref) && <span className="tile-sale">{t.tile.saleSign}</span>}
-            {own && own.level > 0 && (
-              <span className="tile-buildings" aria-label={hotel ? t.tile.hotel : t.tile.house(own.level)}>
-                {hotel ? (
-                  <Hotel color={ownerColorOf(room, state, own.owner!)} />
-                ) : (
-                  Array.from({ length: own.level }, (_, i) => <House key={i} color={ownerColorOf(room, state, own.owner!)} />)
-                )}
-              </span>
-            )}
-          </button>
+            pos={tile.position}
+            board={D.id}
+            onOpen={open}
+            bare={threeD}
+            owner={own?.owner ? nameOf(room, own.owner) : undefined}
+            color={own?.owner ? ownerColorOf(room, state, own.owner) : undefined}
+            mortgaged={own?.mortgaged}
+            sale={forSale(state, tile.ref)}
+            level={own?.level}
+            works={own?.works}
+            solar={own?.solar && nameOf(room, own.solar)}
+            ticket={concerts.find((e) => e.effect.propertyId === tile.ref)?.effect.ticket as number | undefined}
+            flooded={floods.length > 0 && floods.includes(sideOfTile(D, tile.position))}
+            spot={here && nameOf(room, here.id)}
+            spotColor={here && colorOf(room, here.id)}
+          />
         );
       })}
       <Center state={state} room={room} />
@@ -160,25 +216,6 @@ export function Board({ state, room, onTile }: Props) {
       <SicboResult room={room} />
       <LandRushBanner />
       <MoneyFloaters state={state} room={room} />
-    </div>
-  );
-}
-
-/** Chế độ Nhanh: time left, and the other way the game ends. */
-function QuickCountdown({ endsAt, teams }: { endsAt: number | null; teams: boolean }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  if (endsAt === null) return null;
-  const left = Math.max(0, Math.ceil((endsAt - now) / 1000));
-  const mm = Math.floor(left / 60);
-  const ss = String(left % 60).padStart(2, '0');
-  return (
-    <div className={`quick-countdown${left <= 300 ? ' quick-low' : ''}`}>
-      ⏳ {t.board.quickLeft(`${mm}:${ss}`)}
-      <div className="muted">{t.board.quickEnd(D.config.quickMode.endWhenBankrupt, teams)}</div>
     </div>
   );
 }
@@ -204,9 +241,6 @@ function Center({ state, room }: { state: PublicState; room: RoomView }) {
         <div className={`land-rush-line${rush.factor > 1 ? ' on' : ''}`}>
           🔥 {rush.factor > 1 ? t.board.landRush(rush.factor, rush.next) : t.board.landRushSoon(rush.next)}
         </div>
-      )}
-      {state.config.mode === 'quick' && (
-        <QuickCountdown endsAt={room.quickEndsAt ?? null} teams={state.players.some((p) => p.team !== undefined && p.team !== null)} />
       )}
       {lastCard && (
         <div key={lastCard.at} className={`card-flip deck-${D.cards[lastCard.cardId]?.deck}`}>

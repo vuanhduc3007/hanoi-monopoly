@@ -4,18 +4,18 @@ Nov 9, 2026 · @Duc
 
 ## 1. Tổng quan
 
-Hanoi Monopoly là game Cờ Tỷ Phú online nhiều người trên web, bối cảnh Hà Nội, concept "Cũ & Mới": đi từ ven đô vào Phố cổ, đất càng gần Hồ Gươm càng đắt. Luật nền giữ đúng Monopoly cổ điển; bản sắc nằm ở địa danh, bộ thẻ Hanoi Event, 8 nhân vật có kỹ năng và phong cách Đông Hồ hiện đại.
+Hanoi Monopoly là game Cờ Tỷ Phú online nhiều người trên web, bối cảnh Hà Nội, concept "Cũ & Mới": đi từ ven đô vào Phố cổ, đất càng gần Hồ Gươm càng đắt. Luật nền giữ đúng Monopoly cổ điển; bản sắc nằm ở địa danh, bộ thẻ Hanoi Event, 30 nhân vật có kỹ năng và phong cách Đông Hồ hiện đại.
 
 | Hạng mục | Giá trị |
 | --- | --- |
 | Tên | Hanoi Monopoly |
 | Thể loại | Board game kinh tế / chiến thuật, online nhiều người |
 | Nền tảng | Web (React + Colyseus) |
-| Số người chơi | 2–6 mỗi phòng |
+| Số người chơi | 2–8 mỗi phòng |
 | Độ tuổi | 10+ |
-| Thời lượng | Truyền thống 60–120 phút; Nhanh 45–60 phút |
+| Thời lượng | 60–120 phút; Sốt đất (mục 4.4) giữ cho ván không kéo dài mãi |
 | Đơn vị tiền | Tỷ đồng (ký hiệu hiển thị: "tỷ") |
-| Mục tiêu | Người cuối cùng không phá sản (Truyền thống) hoặc tài sản cao nhất khi hết giờ (Nhanh) |
+| Mục tiêu | Người (chơi đội: đội) cuối cùng không phá sản |
 | Phong cách | Đông Hồ hiện đại, vui nhộn |
 
 **Quy ước cho người lập trình (Claude Code):**
@@ -164,8 +164,8 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 - Thu tự động khi dừng chân. Đất thế chấp: không thu.
 - Đủ nhóm màu, chưa xây: đất trống x2 (kể cả khi ô khác trong nhóm đang thế chấp).
 - Chủ đang ở Bãi giữ xe vẫn thu.
-- Thứ tự cộng dồn hệ số: tiền thuê cơ bản → x2 đủ nhóm → Sốt đất → hệ số thẻ ⏳ (nhân lần lượt) → kỹ năng giảm (Ăn vạ) → làm tròn lên. Thưởng Idol TikTok tính trên số tiền thực trả.
-- **Sốt đất** (`economy.landRush`; chủ phòng bật/tắt, mặc định bật ở Truyền thống, tắt ở Nhanh): từ vòng 25 mọi tiền thuê x2, rồi cứ 10 vòng lại thêm một nấc (x3, x4…), không có trần. Bàn 48 và 56 ô bắt đầu từ vòng 20 (khối `economy` của file bàn): đông người và nhiều tiền đệm hơn nên lâu phá sản hơn. Một vòng = mỗi người còn trong ván đi một lượt. Giữa bàn cờ luôn ghi vòng hiện tại, hệ số đang áp dụng và vòng tăng kế tiếp; lúc tăng có băng thông báo. Mục đích: ván đông người chắc chắn kết thúc.
+- Thứ tự cộng dồn hệ số: tiền thuê cơ bản (kể cả công trình trên bến xe, điện, nước) → x2 đủ nhóm → hệ số riêng của chủ ô (Chủ trọ, Tù nhân đang ngồi tù…) → Sốt đất → hệ số thẻ và kỹ năng ⏳ (nhân lần lượt, gồm cả ngập lụt) → phần riêng giữa hai người (đang nợ Tín dụng đen, Kỹ thuật viên ở ô điện nước) → kỹ năng giảm (Ăn vạ) → làm tròn lên. Thưởng Idol TikTok và phần của tấm pin mặt trời tính trên số tiền thực trả.
+- **Sốt đất** (`economy.landRush`; chủ phòng bật/tắt, mặc định bật): từ vòng 25 mọi tiền thuê x2, rồi cứ 10 vòng lại thêm một nấc (x3, x4…), không có trần. Bàn 48 và 56 ô bắt đầu từ vòng 20 (khối `economy` của file bàn): đông người và nhiều tiền đệm hơn nên lâu phá sản hơn. Một vòng = mỗi người còn trong ván đi một lượt. Giữa bàn cờ luôn ghi vòng hiện tại, hệ số đang áp dụng và vòng tăng kế tiếp; lúc tăng có băng thông báo. Mục đích: ván đông người chắc chắn kết thúc.
 
 ### 4.5 Rút thẻ
 
@@ -192,9 +192,9 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 
 ### 4.8 Bãi giữ xe
 
-- Bị vào khi: dừng ô 30, thẻ CH10, CD16, EV19, hoặc tung đôi 3 lần. Dừng ô 10 do tung xúc xắc = ghé qua.
+- Bị vào khi: dừng ô 30, thẻ CH10, CD16, EV19, CH38 (Tù nhân), tung đôi 3 lần, hoặc bị Cảnh sát bắt. Tù nhân còn có thể tự thú. Dừng ô 10 do tung xúc xắc = ghé qua.
 - Ra bằng: nộp 50 (vào Quỹ nếu bật), dùng thẻ CH11, hoặc tung đôi (đi theo số đó, không tung thêm). Tối đa 3 lượt; lượt 3 trượt đôi thì bắt buộc nộp 50 rồi đi.
-- Trong Bãi giữ xe vẫn thu thuê, xây, giao dịch, thế chấp.
+- Trong Bãi giữ xe vẫn thu thuê, xây, giao dịch, thế chấp. Thẻ EV48 (Đặc xá) thả mọi người đang ở trong.
 
 ### 4.9 Quỹ khuyến học (ô 20)
 
@@ -208,22 +208,18 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 - Không đủ tiền trả: hệ thống yêu cầu bán nhà/thế chấp/giao dịch (60 giây). Vẫn thiếu sau khi đã thanh lý hết → phá sản (Thiếu gia Vin được dùng kỹ năng trước).
 - Nợ người chơi: chủ nợ nhận tiền, đất, thẻ; nhà bán về ngân hàng 50%, tiền chuyển cho chủ nợ; đất thế chấp xử lý như 4.7.
 - Nợ ngân hàng: toàn bộ đất về ngân hàng, hủy thế chấp, đấu giá ngay từng ô.
-- Thắng (Truyền thống): người cuối cùng còn lại.
+- Thắng: người (chơi đội: đội) cuối cùng còn lại.
 
-### 4.11 Chế độ Nhanh
+### 4.11 Chỉ còn một chế độ
 
-| Thay đổi | Chi tiết |
-| --- | --- |
-| Chia đất đầu ván | Mỗi người nhận ngẫu nhiên 2 ô (chỉ BĐS, giao thông, tiện ích), trả giá in cho ngân hàng. Nghện Tarot không nhận ô 14/24/34 |
-| Lên khách sạn sớm | Chỉ cần 3 nhà mỗi ô |
-| Bãi giữ xe | Tối đa 2 lượt |
-| Kết thúc | Hết 60 phút hoặc khi người thứ 2 phá sản |
-| Tính tài sản | Tiền mặt + giá mua đất (thế chấp tính 50%) + giá xây công trình; cao nhất thắng |
-| Quỹ khuyến học | Tắt (SVBK nhận 150 khi dừng Văn Miếu) |
+Chế độ Nhanh (chia đất đầu ván, 60 phút, tính tài sản) đã bỏ ngày 2026-12-20: Sốt đất đã giữ cho ván kết thúc. Cách chơi theo đội và Song nhân vật vẫn còn.
 
 ## 5. Bộ thẻ
 
-Ba bộ thẻ, tổng 65 lá: Cơ hội (17, chủ yếu di chuyển), Cộng đồng (16, chủ yếu tiền), Hanoi Event (32, tác động cả bàn). Ô rút: Cộng đồng 2, 33; Cơ hội 7, 22; Hanoi Event 17, 36 và khi tung đôi 3 lần.
+Ba bộ thẻ, tổng 160 lá: Cơ hội (38, chủ yếu di chuyển), Cộng đồng (32, chủ yếu tiền), Hanoi Event (90, tác động cả bàn và thẻ của từng nhân vật). Ô rút: Cộng đồng 2, 33; Cơ hội 7, 22; Hanoi Event 17, 36 và khi tung đôi 3 lần. Mục 5.1–5.3 là 65 lá đầu tiên, mục 5.4 là các lá thêm sau.
+
+- **Thẻ 🎭 chỉ vào bộ khi nhân vật của nó có trong ván** (`needsCharacter`). Không có nhân vật nào thì bộ còn 34 / 29 / 38 lá. Nhân vật phá sản giữa ván mà thẻ vẫn còn trong bộ thì dùng phương án dự phòng.
+- **Ít gặp lại lá cũ**: lá đã rút nằm dưới đáy bộ. Ván sau trong cùng phòng, các lá đã rút ở ván trước cũng bắt đầu từ đáy bộ.
 
 ### 5.1 Cơ hội (CH)
 
@@ -309,11 +305,127 @@ Ba bộ thẻ, tổng 65 lá: Cơ hội (17, chủ yếu di chuyển), Cộng đ
 
 Khi một người phải trả cho chính mình (ví dụ chủ Phố cổ ở EV07), khoản đó bỏ qua. Mọi khoản "trả" từ thẻ của Idol TikTok nhân 1,5.
 
+### 5.4 Thẻ thêm sau
+
+🎭 = thẻ của một nhân vật, chỉ vào bộ khi nhân vật đó có trong ván.
+
+**Cơ hội**
+
+| ID | Tên | Hiệu ứng |
+| --- | --- | --- |
+| CH18 | Theo hội nhóm "lùa gà" chứng khoán, cháy tài khoản | Trả 80 |
+| CH19 | Không đội mũ bảo hiểm, phạt theo Nghị định 168 | Trả 60 |
+| CH20 | Chốt lời cổ phiếu đúng đỉnh | Nhận 100 |
+| CH21 | Săn được vé concert ở Mỹ Đình | Đi đến Mỹ Đình |
+| CH22 | Xem pháo hoa từ đài quan sát Lotte | Đi đến Lotte Center Hanoi |
+| CH23 | Đi thử tuyến Metro mới | Đi đến Metro Cát Linh – Hà Đông |
+| CH24 | Đi chợ đêm Long Biên | Đi đến Long Biên |
+| CH25 | Lỡ chuyến xe buýt, đi bộ lùi 2 ô | Lùi 2 ô (không nhận lương) |
+| CH26 | Trúng voucher ngày sale đôi | Nhận 60 |
+| CH27 | Viếng Lăng Bác sáng sớm | Đi đến Ba Đình |
+| CH28 | Ăn đêm ở phố cổ | Đi đến Phố cổ Hà Nội |
+| CH29 | Nhận việc ở tòa Keangnam | Đi đến Keangnam Landmark 72 |
+| CH30 | Dạo Vincom Bà Triệu tránh nóng | Đi đến Vincom Center Bà Triệu |
+| CH31 | Ôn thi ở quán cà phê Cầu Giấy | Đi đến Cầu Giấy |
+| CH32 | Cốc trà đá vỉa hè, tỉnh cả người | Kỹ năng của bạn hồi lại ngay; đang sẵn sàng rồi thì nhận 50 |
+| CH33 | Trả lại ví nhặt được, được hậu tạ | Nhận 40 |
+| CH34 | Xe thủng săm giữa cầu Chương Dương | Trả 30 |
+| CH35 | 🎭 Sao Thủy nghịch hành, thầy bói cũng xui | Nghiện Tarot trả 80 cho ngân hàng; dự phòng: người rút nhận 30 |
+| CH36 | 🎭 Tờ rơi cho vay dán kín cột điện | Tín dụng đen nhận 100 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 |
+| CH37 | 🎭 Xuân Thu Thiền kêu một tiếng | Kỹ năng của Đại Ái Tiên Tôn hồi lại ngay (đang sẵn sàng rồi thì nhận 60); dự phòng: Ngân hàng lì xì mỗi người 20 |
+| CH38 | 🎭 Tái phạm lần nữa | Tù nhân vào Bãi giữ xe; dự phòng: người rút nhận 30 |
+
+**Cộng đồng**
+
+| ID | Tên | Hiệu ứng |
+| --- | --- | --- |
+| CD17 | Trời ô nhiễm, mua máy lọc không khí | Trả 40 |
+| CD18 | Rủ nhau chơi pickleball, sắm vợt mới | Trả 30 |
+| CD19 | Clip review quán phở lên xu hướng | Nhận 60 |
+| CD20 | Trúng Vietlott giải nhỏ | Nhận 50 |
+| CD21 | Thưởng Tết dương lịch | Nhận 80 |
+| CD22 | Đóng phí quản lý chung cư | Trả 40 |
+| CD23 | Đi nhổ răng khôn | Trả 50 |
+| CD24 | Làm định danh điện tử sớm, phường tặng quà | Nhận 20 |
+| CD25 | Quỹ khuyến học trao học bổng | Nhận 50% Quỹ khuyến học (ít nhất 40, thiếu thì ngân hàng bù) |
+| CD26 | Rủ cả xóm chè chén, tỉnh táo hẳn | Kỹ năng của bạn hồi lại ngay; đang sẵn sàng rồi thì nhận 40 |
+| CD27 | Rửa xe, thay dầu đón Tết | Trả 30 |
+| CD28 | Hàng xóm cho mâm cỗ, khỏi nấu cơm | Nhận 30 |
+| CD29 | Đi họp lớp, cả hội góp tiền | Các người chơi khác góp cho bạn tổng 60 (chia đều, làm tròn lên hàng chục) |
+| CD30 | 🎭 Ninja Lead đi chợ sớm, mua được giá hời | Ninja Lead nhận 80 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 |
+| CD31 | 🎭 Nối nhầm dây, kỹ thuật viên đền thiết bị | Kỹ thuật viên trả 80 cho ngân hàng; dự phòng: người rút nhận 30 |
+| CD32 | 🎭 Kể chuyện cười nhạt, khán giả đòi lại vé | MC danh hài trả tổng 80, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 |
+
+**Hanoi Event**
+
+| ID | Tên | Hiệu ứng | Loại |
+| --- | --- | --- | --- |
+| EV33 | 🎭 Công an phường triệt phá sòng tài xỉu | Con bạc trả 150 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV34 | 🎭 VN-Index lập đỉnh mới | F0 chứng khoán nhận 150 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV35 | 🎭 Chứng khoán đỏ lửa, F0 bị gọi ký quỹ | F0 chứng khoán trả 120 cho ngân hàng; dự phòng: Mỗi người trả 10 vào Quỹ | ⚡ |
+| EV36 | Mùa sửa nhà cuối năm | Mỗi chủ trả 15/nhà, 50/khách sạn cho Thợ xây (không có thì cho ngân hàng) | ⚡ |
+| EV37 | 🎭 Tổ dân phố vận động quỹ vì người nghèo | Mỗi người trả 10 cho Tổ trưởng dân phố; dự phòng: Mỗi người trả 10 vào Quỹ | ⚡ |
+| EV38 | 🎭 KOL bị phạt vì quảng cáo sai sự thật | Idol TikTok trả 100 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV39 | Chỉ số AQI vượt 300, cả phố đeo khẩu trang | Mỗi người trả 20 vào Quỹ | ⚡ |
+| EV40 | 🎭 Công ty tăng lương cuối năm | Nô lệ tư bản nhận 100 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV41 | 🎭 Công an triệt phá đường dây tín dụng đen | Tín dụng đen trả 150 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV42 | 🎭 Mùa nhập học, phòng trọ cháy hàng | Chủ trọ nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV43 | 🎭 Ngày hội săn sale 12.12 | Thánh săn sale nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV44 | 🎭 Mùa cúm, phòng khám đông nghịt | Mỗi người trả 20 cho Bác sĩ lạ; dự phòng: Mỗi người trả 20 vào Quỹ | ⚡ |
+| EV45 | 🎭 Xem ngày động thổ đầu năm | Thầy phong thủy nhận 100 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV46 | Vành đai 4 thông xe, đất phía Tây lên giá | Thuê nhóm Cam, nhóm Đỏ +50% | ⏳ |
+| EV47 | Phố phường treo cờ mừng đại lễ | Ngân hàng lì xì mỗi người 30 | ⚡ |
+| EV48 | Đặc xá ngày Quốc khánh | Mọi người đang ở Bãi giữ xe được ra miễn phí; không có ai thì: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV49 | Thanh lý đất công | Ngân hàng đem đấu giá ngẫu nhiên một ô chưa có chủ; hết ô trống thì: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV50 | Nắng nóng, cả phố tranh nhau nước sạch | Mỗi người trả 20 cho chủ Nước sạch Hà Nội | ⚡ |
+| EV51 | Nội Bài khánh thành nhà ga mới | Ngân hàng trả 100 cho chủ mỗi ô Sân bay Nội Bài | ⚡ |
+| EV52 | 🎭 Tập đoàn nhà báo lãi kỷ lục | Thiếu gia Vin nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV53 | 🎭 Siêu xe dính phạt nguội liên hoàn | Thiếu gia Vin trả 150 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV54 | 🎭 Xi nhan trái rẽ phải, Ninja Lead đền cả phố | Ninja Lead trả tổng 120, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV55 | 🎭 Tài xế công nghệ bị bùng đơn hàng loạt | Tài xế Grab trả 80 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV56 | 🎭 Cò đất chốt cọc cả dãy phố trong đêm | Cò đất nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV57 | 🎭 Khách đòi lại tiền cọc, cò đất tắt máy | Cò đất trả tổng 120, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV58 | 🎭 Trải bài đầu năm, cả xóm xếp hàng xem | Mỗi người trả 15 cho Nghiện Tarot; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV59 | 🎭 Sinh viên Bách khoa vô địch Robocon | SVBK nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV60 | 🎭 Thi lại Giải tích lần thứ năm | SVBK trả 80 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV61 | 🎭 Bị cắt thưởng vì đi muộn hai phút | Nô lệ tư bản trả 80 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV62 | 🎭 Con bạc trúng Vietlott | Con bạc nhận 150 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV63 | 🎭 Thép với xi măng tăng giá, thầu xây bù lỗ | Thợ xây trả 100 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV64 | 🎭 Loa phường bị phản ánh, tổ trưởng khao cả ngõ | Tổ trưởng dân phố trả tổng 100, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV65 | 🎭 Quên xem giỏ hàng, đơn về chật nhà | Thánh săn sale trả 100 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV66 | 🎭 Kiểm tra phòng cháy nhà trọ | Chủ trọ trả 120 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV67 | 🎭 Xem nhầm hướng nhà, thầy đền gia chủ | Thầy phong thủy trả tổng 100, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV68 | 🎭 Cổng không gian mở nhầm phòng mổ | Bác sĩ lạ trả 100 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV69 | 🎭 Buổi live phá kỷ lục người xem | Mỗi người trả 15 cho Streamer Tộc trưởng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV70 | 🎭 Đang live thì rớt mạng | Streamer Tộc trưởng trả 80 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV71 | 🎭 Thu thuế vượt chỉ tiêu, được thưởng | Cán bộ thuế nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV72 | 🎭 Kê khai nhầm mã số thuế | Cán bộ thuế trả 80 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV73 | 🎭 Thiên kiếp giáng xuống phố cổ | Đại Ái Tiên Tôn trả 100 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV74 | 🎭 Phá án lớn, cảnh sát được thưởng nóng | Cảnh sát nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV75 | 🎭 Đuổi quái xế, mô tô đặc chủng hỏng | Cảnh sát trả 80 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV76 | 🎭 Đoàn khách quốc tế bo đậm | Hướng dẫn viên du lịch nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV77 | 🎭 Lạc đoàn ở phố cổ, hướng dẫn viên đền tour | Hướng dẫn viên du lịch trả tổng 100, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV78 | 🎭 Mạng cả ngõ sập, gọi kỹ thuật viên | Mỗi người trả 15 cho Kỹ thuật viên; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV79 | 🎭 Thư nhà gửi vào trại | Tù nhân nhận 100 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV80 | 🎭 Nóng 40 độ, thợ điện chạy không kịp | Mỗi người trả 15 cho Phú thợ điện; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV81 | 🎭 Chập điện đầu ngõ, thợ điện đền dây | Phú thợ điện trả 100 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV82 | 🎭 Mưa trắng trời, Thủy Tinh nổi giận | Kỹ năng của Thủy Tinh hồi lại ngay (đang sẵn sàng rồi thì nhận 80); dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV83 | 🎭 Sơn Tinh đến trước, Thủy Tinh mất lễ vật | Thủy Tinh trả tổng 120, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV84 | 🎭 Gala cười cháy vé | Mỗi người trả 15 cho MC danh hài; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV85 | 🎭 Tàu du lịch sông Hồng kín khách | Thuyền trưởng nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV86 | 🎭 Bão lớn, tàu phải neo bến | Thuyền trưởng trả 100 cho ngân hàng; dự phòng: người rút nhận 30 | ⚡ |
+| EV87 | 🎭 Vé concert bán hết trong năm phút | J79 nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV88 | 🎭 Dời lịch diễn phút chót, hoàn tiền vé | J79 trả tổng 120, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV89 | 🎭 Đường bay mới kín chỗ | Tiếp viên hàng không nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV90 | 🎭 Chuyến bay hoãn, tiếp viên xin lỗi cả khoang | Tiếp viên hàng không trả tổng 100, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+
 ## 6. Nhân vật
 
-Mỗi người chơi chọn 1 trong 8 nhân vật, gồm nội tại (+), điểm yếu (−) và kỹ năng dùng 1 lần/ván. Nhân vật cũng là quân cờ trên bàn. Chủ phòng có thể tắt hệ thống này (chế độ Cổ điển).
+Mỗi người chơi chọn 1 trong 30 nhân vật, gồm nội tại (+), có thể có điểm yếu (−), và một kỹ năng hồi lại sau vài lượt. Nhân vật cũng là quân cờ trên bàn. Chủ phòng có thể tắt hệ thống này (Cổ điển).
 
-| ID | Nhân vật | Nội tại (+) | Điểm yếu (−) | Kỹ năng (1 lần/ván) |
+Tám nhân vật đầu tiên, theo bản thiết kế gốc (con số hiện hành ở `data/characters.json`):
+
+| ID | Nhân vật | Nội tại (+) | Điểm yếu (−) | Kỹ năng |
 | --- | --- | --- | --- | --- |
 | C01 | Thiếu gia Vin | Lương 250. Mua P10, P11, P13, P14 giảm 20% | Thanh tra thuế (EV10) 20%. Thuế ô 4 trả 300 | Bố ơi cứu con: khi sắp phá sản, ngân hàng trả hộ tối đa 400 của khoản nợ |
 | C02 | Ninja Lead | Dừng ô 30 không bị vào Bãi giữ xe (ở lại ô 30). Miễn EV05, EV19 | Dừng ở P21, P22 trả thêm 30 phí phát thải (vào Quỹ) | Ăn vạ: giảm 50% một lần trả tiền thuê |
@@ -321,7 +433,7 @@ Mỗi người chơi chọn 1 trong 8 nhân vật, gồm nội tại (+), điể
 | C04 | Idol TikTok | Nhận thêm 10% tiền thuê thu được (tối thiểu 10) từ ngân hàng | Mọi khoản phải trả từ thẻ x1,5 | Bóc phốt: chọn 1 đối thủ, đất của họ không thu thuê trong 1 vòng |
 | C05 | Cò đất | Nhận 10 từ ngân hàng mỗi khi đối thủ mua đất từ ngân hàng (kể cả đấu giá) | Không được lên khách sạn | Tung tin quy hoạch: 1 nhóm màu tùy chọn, thuê x2 trong 1 vòng (mọi chủ đều hưởng) |
 | C06 | Nghện Tarot | Rút thẻ Cơ hội, Cộng đồng: rút 2 chọn 1, lá còn lại về đáy | Không được sở hữu P08, P14, P20 (ô 14, 24, 34) | Giải hạn: hủy hiệu ứng của 1 thẻ Event đối với bản thân |
-| C07 | SVBK | Dừng Văn Miếu nhận thêm 100 (150 khi Quỹ tắt). Mua nhóm Hồng giảm 20% | Bắt đầu 1.400 | Tốt nghiệp (tự động): từ lần qua ô 0 thứ 5, lương 250 |
+| C07 | SVBK | Dừng Văn Miếu nhận thêm 100 (150 khi Quỹ tắt). Mua nhóm Hồng giảm 20%. Tốt nghiệp: từ lần qua Hoàng thành thứ 3 (chơi đội: thứ 2), lương ít nhất 350 trên bàn 40 ô, 400 trên bàn lớn | — | Săn học bổng: rút tiền từ Quỹ khuyến học |
 | C08 | Nô lệ tư bản | Vốn khởi đầu thấp, giảm theo số người (số liệu ở `characters.json`) | Không (EV32 trả 50) | Du lịch: thay cho tung xúc xắc, chọn một ô bất kỳ rồi đi tới đó (qua Hoàng thành vẫn nhận lương, dừng ô nào xử lý như bình thường); không dùng khi ở Bãi giữ xe; hồi 10 lượt |
 
 **Quy tắc và làm rõ:**
@@ -334,7 +446,8 @@ Mỗi người chơi chọn 1 trong 8 nhân vật, gồm nội tại (+), điể
 - Bóc phốt và Tung tin quy hoạch hết hạn khi người dùng bắt đầu lượt kế tiếp, như thẻ ⏳.
 - Các con số là bản nháp; chỉnh theo tỉ lệ thắng từ công cụ mô phỏng (mục 7.4). Mục tiêu: mọi nhân vật có tỉ lệ thắng trong khoảng ±3 điểm phần trăm quanh mức trung bình.
 - Lương và tiền khởi đầu của nhân vật ghi theo mức gốc (lương 200, khởi đầu 1.500). Trong ván, chúng nhân theo bàn như mục 3.1: lương 280 thành 350 trên bàn 40 ô, 420 trên bàn 48 và 56 ô.
-- Nhân vật thêm sau (C09–C20: Con bạc, Thợ xây, F0 chứng khoán, Tổ trưởng dân phố, Thánh săn sale, Chủ trọ, Thầy phong thủy, Tín dụng đen, Bác sĩ lạ, Streamer Tộc trưởng, Cán bộ thuế, Đại Ái Tiên Tôn) và các con số hiện hành: `data/characters.json`, lý do thiết kế trong `docs/decisions.md`. Kỹ năng nay hồi lại sau vài lượt thay vì 1 lần/ván.
+- Nhân vật thêm sau (C09–C30) và các con số hiện hành: `data/characters.json`, lý do thiết kế trong `docs/decisions.md`. C21–C30 và các nhân vật vừa làm lại: mục 6.2. Kỹ năng nay hồi lại sau vài lượt thay vì 1 lần/ván.
+- **Tiền khởi đầu là núm cân bằng**: mỗi nhân vật có tiền khởi đầu riêng theo loại bàn, kỹ năng và nội tại thì giữ số tròn, dễ nhớ. Trên 1.500 ghi là điểm mạnh, dưới 1.500 ghi là điểm yếu.
 - Đã chỉnh sau mô phỏng 10.000 ván (2026-11-09): Tài xế Grab giới hạn 3 lần ±1 mỗi ván (trước: không giới hạn, +11 điểm %); SVBK bắt đầu 1.400 (trước: 1.200, −5 đến −8 điểm %). Chi tiết: `docs/decisions.md`.
 
 ### 6.1 Song nhân vật (bàn 2–3 người)
@@ -347,6 +460,62 @@ Chủ phòng bật ở phòng chờ. Mỗi người chơi hai nhân vật cùng 
 - Thẻ nhắc tên một nhân vật thì áp dụng cho người giữ nhân vật đó, dù là nhân vật thứ nhất hay thứ hai.
 - Quân cờ trên bàn là nhân vật thứ nhất.
 
+### 6.2 Nhân vật làm lại và nhân vật mới (2026-12-20)
+
+Con số trong hai bảng là của bàn 4 người. Bàn khác có số riêng, xem `byTableSize` và `byMode` trong `data/characters.json`. Lương và phí ghi bằng tỷ; mọi nhân vật còn có tiền khởi đầu riêng (không ghi ở đây).
+
+**Làm lại**
+
+| ID | Nhân vật | Nội tại (+) | Điểm yếu (−) | Kỹ năng |
+| --- | --- | --- | --- | --- |
+| C07 | SVBK | Từ lần thứ 3 qua Hoàng thành (chơi đội: thứ 2), lương ít nhất 350; bàn 48 và 56 ô 400. Dừng Văn Miếu nhận thêm 100. Mua nhóm Hồng giảm 20% | — | **Săn học bổng**: rút tối đa 80 từ Quỹ khuyến học, Quỹ trống hoặc tắt thì ngân hàng cấp 40 |
+| C12 | Tổ trưởng dân phố | Miễn phí ô 38. Phí xây dựng: mỗi lần đối thủ xây nhà, khách sạn hay công trình thì nộp 10 | — | **Họp tổ dân phố**: các đối thủ góp tổng 90 cho mình và 30 vào Quỹ |
+| C16 | Tín dụng đen | Đối thủ thiếu tiền trả nợ được vay nóng (tối đa 300), trả lại 130%. Ai đang nợ mình thì trả tiền thuê cho mình cao hơn 30% | — | **Giải ngân**: ép một đối thủ mình chọn vay 150, trả lại 160% khi qua Hoàng thành |
+| C18 | Streamer Tộc trưởng | Mỗi lần đối thủ qua Hoàng thành thì donate 10 | Lương 180 (gốc) | **Lên sóng gây quỹ**: nhận ngay 60. Đến lượt kế, thuế, phí, tiền phạt của đối thủ vào túi mình, và mỗi khoản tiền thuê đối thủ trả được người xem (ngân hàng) tặng thêm 20% |
+| C20 | Đại Ái Tiên Tôn | Xuân Thu Thiền: một lần mỗi ván, không trả nổi nợ thì quay lại đầu lượt gần nhất, món nợ biến mất | Khoản trả từ thẻ ×1,2 | **Nghịch chuyển quang âm**: cuối lượt, hoặc khi dừng ở ô phải trả tiền thuê **hay nộp thuế** (trước khi trả), quay ngược cả lượt rồi tung lại |
+
+**Nhân vật mới**
+
+| ID | Nhân vật | Nội tại (+) | Kỹ năng |
+| --- | --- | --- | --- |
+| C21 | Cảnh sát | Đối thủ vào Bãi giữ xe, vì bất cứ lý do gì, thì nộp cho mình 100 | **Bắt giữ**: đưa một đối thủ vào Bãi giữ xe |
+| C22 | Hướng dẫn viên du lịch | Sau mỗi lần qua Hoàng thành, lương tăng thêm 10 (bàn 48 và 56 ô: 20) | **Dẫn tour**: thay cho tung xúc xắc, đi thẳng về Hoàng thành lĩnh lương; mỗi đối thủ đứng trên đường về mua vé 50 |
+| C23 | Kỹ thuật viên | Trả nửa tiền thuê ở Điện lực và Nước sạch | **Tăng ca**: tung và đi thêm một lần trước lượt chính |
+| C24 | Tù nhân | Ngồi trong Bãi giữ xe: tiền thuê mọi ô của mình cao hơn 30%, và cuối mỗi lượt ở đó nhận lương 30 | **Tự thú**: thay cho tung xúc xắc, tự vào Bãi giữ xe |
+| C25 | Phú thợ điện | Xây được ở Điện lực (bảng dưới). Mua ô này giảm 30%. Ép mua lại từ đối thủ với 150% giá gốc. Nội tại ẩn | **Lắp điện mặt trời**: chọn một ô đã có chủ, đến hết ván hưởng 30% mỗi lần ô đó thu tiền thuê |
+| C26 | Thủy Tinh | Như trên, với Nước sạch. Nội tại ẩn | **Dâng nước**: một cạnh bàn ngập trong 2 lượt của mình, tiền thuê trên cạnh đó giảm 50%, riêng đất của mình tăng 50% |
+| C27 | MC danh hài | Đối thủ rút thẻ thì ngân hàng trả cát-xê 10 | **Nâng đỡ**: kéo đối thủ sắp trả tiền thuê cho người khác về ô của mình |
+| C28 | Thuyền trưởng | Xây được trên bến xe, ga, sân bay của mình (bảng dưới) | **Ra khơi**: thay cho tung xúc xắc, tới thẳng một ô giao thông bất kỳ (qua Hoàng thành vẫn nhận lương) |
+| C29 | J79 | Ai tung đôi, kể cả mình, thì ngân hàng trả tiền bản quyền 15 | **Mở concert**: ở một ô đất của mình đến lượt kế, đối thủ đi qua hoặc dừng lại mua vé bằng 25% tiền thuê ô đó (ít nhất 30) |
+| C30 | Tiếp viên hàng không | Giữ Nội Bài thì đối thủ dừng ở ô sát bên được đưa ngay về sân bay. Tiền thuê sân bay cao hơn 50%. Mua ô này giảm 30%, ép mua lại với 150% giá gốc | **Bay nhanh**: tung xong thì tung thêm một viên, cộng vào số bước |
+
+**Công trình** (giá mỗi cấp; tiền thuê điện, nước tính theo tổng xúc xắc)
+
+| Cấp | Phú thợ điện | Thủy Tinh | Giá | Tiền thuê, bàn 40 ô | Bàn 48 và 56 ô |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Hạ áp | Giếng khoan | 60 | ×10 | ×8 |
+| 2 | Trung áp | Trạm bơm | 80 | ×18 | ×13 |
+| 3 | Cao áp | Nhà máy nước | 100 | ×28 | ×19 |
+| 4 | Siêu cao áp | Thủy cung | 120 | ×40 | ×26 |
+
+| Cấp | Thuyền trưởng | Giá | Cộng vào tiền thuê | Bàn 7–8 người | Chơi đội |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Bến đậu | 80 | +30 | +20 | +40 |
+| 2 | Kho hàng | 120 | +70 | +50 | +90 |
+| 3 | Sào huyệt | 160 | +130 | +100 | +160 |
+
+**Quy tắc và làm rõ:**
+
+- **Công trình** theo luật của nhà: chỉ xây và bán trong lượt của mình, bán lại được nửa giá, ô đang có công trình thì không thế chấp, không giao dịch được. Không lấy nhà từ kho ngân hàng.
+- **Nội tại ẩn của Phú thợ điện và Thủy Tinh**: hai người cùng đội (hoặc một người chơi cả hai ở Song nhân vật) thì tiền thuê Điện lực và Nước sạch của họ nhân đôi. Trong game chỉ ghi "Nội tại ẩn: ???" để người chơi tự khám phá.
+- **Ép mua lại**: trong lượt của mình, khi không còn gì đang chờ. Chủ cũ không từ chối được. Ô có công trình thì chủ cũ được trả thêm nửa giá công trình; ô đang thế chấp thì ngân hàng thu tiền chuộc trước.
+- **Tăng ca**: ở ô dừng giữa chừng chỉ được mua đất trống (hoặc đấu giá) và nhận Quỹ ở Văn Miếu. Không trả tiền thuê, không nộp thuế, không rút thẻ, không bị vào Bãi giữ xe. Sau đó tung lượt chính như thường.
+- **Nâng đỡ**: bấm trước, kỹ năng chờ sẵn. Đối thủ sắp trả tiền thuê cho người khác bị chuyển sang ô đắt nhất của mình mà vẫn rẻ hơn ô đó, rồi trả cho mình thay vì cho chủ cũ. Chỉ còn hai phe thì không có "người khác" nữa: khi đó đối thủ dừng ở một ô của mình bị chuyển lên ô đắt hơn kế tiếp của mình.
+- **Đưa đón** chỉ chạy khi sân bay thuộc phe của Tiếp viên và không thế chấp. Không nhận lương trên đường bay. Ô sát bên đã có nhà thì không đưa đón, để chủ ô vẫn thu được tiền. Ô sát bên: bàn 40 ô là Hồ Tây và ô Hanoi Event; bàn 48 ô là ô 40 và 42; bàn 56 ô là ô 29 và 31.
+- **Điện mặt trời**: ô của đối thủ thì trích từ tiền thuê họ thu; ô của phe mình thì ngân hàng trả thêm phần đó. Mỗi ô một tấm.
+- **Dâng nước** và **Mở concert** hết hạn khi người dùng bắt đầu lượt (concert: lượt kế; ngập: sau đủ số lượt). Bàn cờ hiện dấu 🌊, 🎤, ☀️ trên ô.
+- **Dẫn tour, Tự thú, Ra khơi, Tăng ca** dùng trước khi tung và không dùng được khi đang ở Bãi giữ xe. Bắt giữ, Lắp điện mặt trời, Dâng nước, Nâng đỡ, Mở concert dùng lúc nào cũng được trong lượt của mình.
+
 ## 7. Online multiplayer & kỹ thuật
 
 Kiến trúc server-authoritative: React client chỉ gửi hành động và hiển thị; Colyseus server giữ trạng thái, chạy luật, tung xúc xắc, xáo bài.
@@ -355,11 +524,10 @@ Kiến trúc server-authoritative: React client chỉ gửi hành động và hi
 
 | Tham số | Giá trị | Mặc định |
 | --- | --- | --- |
-| mode | classic / quick | classic |
 | characters | bật / tắt | bật |
 | dual (Song nhân vật) | bật / tắt, chỉ có tác dụng ở bàn tối đa 3 người | tắt |
-| landRush (Sốt đất) | bật / tắt | bật (classic), tắt (quick) |
-| scholarshipFund (Quỹ khuyến học) | bật / tắt | bật (classic), tắt (quick) |
+| landRush (Sốt đất) | bật / tắt | bật |
+| scholarshipFund (Quỹ khuyến học) | bật / tắt | bật |
 | buildingLimit | bật / tắt | bật |
 | maxPlayers | 2–8 | 8 |
 | allowSpectators | bật / tắt | bật |
@@ -384,6 +552,7 @@ Kiến trúc server-authoritative: React client chỉ gửi hành động và hi
 | Treo máy | 2 lượt liên tiếp không có dấu hiệu nào | Bot chơi thay đến khi người chơi bấm bất cứ gì |
 | Mở Giao dịch | Dừng đồng hồ của mình, tối đa 5 phút mỗi quyết định | Đồng hồ chạy tiếp |
 | Một người chơi với toàn máy | Không tính giờ (trừ đấu giá) | — |
+| Trang đang mở là bản cũ (nhân vật, thẻ hoặc giao thức khác máy chủ) | Ngay khi vào phòng | Không cho vào, báo tải lại trang |
 
 ### 7.3 Thành phần hệ thống
 
@@ -393,7 +562,7 @@ Kiến trúc server-authoritative: React client chỉ gửi hành động và hi
 4. **Dữ liệu JSON** (mục 9): board, properties, cards, characters, config. Engine đọc, không hard-code.
 5. **RNG có seed** trên server, ghi seed vào log để phát lại ván khi debug.
 
-**Danh sách action từ client:** `roll`, `buy`, `declineBuy`, `bid`, `build`, `sellBuilding`, `mortgage`, `unmortgage`, `proposeTrade`, `respondTrade`, `payJailFine`, `useJailCard`, `useSkill`, `chooseCard` (Nghện Tarot), `adjustStep` (Tài xế Grab), `endTurn`, `pass` (thôi trả giá ô đang đấu), `chat`, `emote`.
+**Danh sách action từ client:** `roll`, `buy`, `declineBuy`, `bid`, `build`, `sellBuilding`, `mortgage`, `unmortgage`, `proposeTrade`, `respondTrade`, `payJailFine`, `useJailCard`, `useSkill`, `chooseCard` (Nghện Tarot), `adjustStep` (Tài xế Grab), `endTurn`, `pass` (thôi trả giá ô đang đấu), `forceBuy` (ép mua lại ô của nghề mình), `chat`, `emote`.
 
 ### 7.4 Bot và cân bằng
 
@@ -453,9 +622,9 @@ Toàn bộ số liệu trong tài liệu này đã được xuất thành 5 file
 | --- | --- |
 | board.json | 40 ô, 8 nhóm màu (tên, màu), 22 BĐS, 4 giao thông, 2 tiện ích |
 | economy.json | Tiền khởi đầu, lương, thuế, phạt, thế chấp, bảng thuê giao thông/tiện ích, đấu giá |
-| cards.json | 17 Cơ hội, 16 Cộng đồng, 32 Hanoi Event, mỗi thẻ có `effect.type` có cấu trúc |
-| characters.json | 8 nhân vật với passives, drawbacks, skill dạng dữ liệu |
-| config.json | Cấu hình phòng, đồng hồ, chế độ Nhanh, Quỹ khuyến học |
+| cards.json | 38 Cơ hội, 32 Cộng đồng, 90 Hanoi Event, mỗi thẻ có `effect.type` có cấu trúc, thẻ nhân vật có `needsCharacter` |
+| characters.json | 30 nhân vật với passives, drawbacks, skill dạng dữ liệu, số riêng theo cỡ bàn (`byTableSize`) và cách chơi (`byMode`) |
+| config.json | Cấu hình phòng, đồng hồ, Quỹ khuyến học |
 
 **Lộ trình gợi ý cho Claude Code:**
 
@@ -471,4 +640,4 @@ Toàn bộ số liệu trong tài liệu này đã được xuất thành 5 file
 - [ ] Chỉnh số liệu nhân vật theo kết quả mô phỏng
 - [x] Có chế độ chơi với bot: **Chơi với máy** ở trang chủ, và thêm máy ở phòng chờ
 - [ ] Quyết định có tài khoản người dùng/bảng xếp hạng hay chỉ chơi theo phòng
-- [ ] Nếu phát hành công khai: rà lại tên thương hiệu (Monopoly, Vinhomes, Grab…) và nhân vật Thiếu gia Vin
+- [ ] Nếu phát hành công khai: rà lại tên thương hiệu (Monopoly, Vinhomes, Grab…) và các nhân vật gợi nhớ người hoặc hãng có thật (Thiếu gia Vin, Tài xế Grab, J79)

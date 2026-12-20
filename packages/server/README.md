@@ -10,15 +10,19 @@ npx -y pnpm@9.15.0 server            # ws://localhost:2567  (PORT, BOT_DELAY_MS,
 
 ```ts
 import { Client } from 'colyseus.js';
+import { gameVersion } from '@hanoi-monopoly/engine';
 const client = new Client('ws://localhost:2567');
-const room = await client.create('hanoi', { name });            // host; room.roomId is the 6-char code
-const room2 = await client.joinById(code, { name, secret });   // player (lobby) or spectator (game started / full)
-const again2 = await client.joinById(code, { secret, resume: true }); // after a reload: take the same seat back
-const again3 = await client.joinById(code, { secret, reclaim: true }); // new tab, same browser: only an unused seat (disconnected / bot-played)
-const watch = await client.joinById(code, { spectator: true });
-const solo = await client.create('hanoi', { name, bots: 3 });   // "Chơi với máy": computer players sit down with the host
+const version = gameVersion();                                  // sent with every create and join
+const room = await client.create('hanoi', { version, name });   // host; room.roomId is the 6-char code
+const room2 = await client.joinById(code, { version, name, secret });   // player (lobby) or spectator (game started / full)
+const again2 = await client.joinById(code, { version, secret, resume: true }); // after a reload: take the same seat back
+const again3 = await client.joinById(code, { version, secret, reclaim: true }); // new tab, same browser: only an unused seat (disconnected / bot-played)
+const watch = await client.joinById(code, { version, spectator: true });
+const solo = await client.create('hanoi', { version, name, bots: 3 });   // "Chơi với máy": computer players sit down with the host
 const again = await client.reconnect(room.reconnectionToken);  // after a dropped connection
 ```
+
+A page whose `version` is not the server's is refused with `CO_BAN_MOI_TAI_LAI_TRANG`: it lacks a character, a card or a kind of message, and would break in the middle of a game. `gameVersion()` follows the ids in `data/` by itself; raise `PROTOCOL` in `packages/engine/src/version.ts` for a new pending decision, event or action.
 
 ## Client → server messages
 
@@ -28,7 +32,7 @@ const again = await client.reconnect(room.reconnectionToken);  // after a droppe
 | `learner` | `{ on }` — tutorial on/off for this player: shows 🎓 in `room.seats[].learner`, and their decision clocks get `timers.learnerExtraSec` more (not the 90 s turn clock) | any time |
 | `thinking` | `{ mode: 'assets' \| 'trade' \| null }` — open panel: Tài sản adds time once, Giao dịch pauses your clock | playing |
 | `ready` | `{ ready: boolean }` | lobby |
-| `setConfig` | `{ mode?, board?, characters?, dual?, scholarshipFund?, buildingLimit?, landRush?, maxPlayers?, allowSpectators?, teams?, draft? }` — `dual`: Song nhân vật, two characters each (only when at most `room.dualMaxPlayers` seats start); `landRush`: Sốt đất, rents rise from a certain round on (changing `mode` resets it and `scholarshipFund` to the mode's default); `board`: `auto` (40 tiles for 2–4, 48 for 5–6, 56 for 7–8 players) \| `standard` \| `extended` \| `large`; `maxPlayers` 2–8; `teams`: 0 (off) or one of `room.teamCounts` (2/3/4) — changing it deals every seat evenly; `draft`: `pick` \| `random` (Bốc thăm: characters drawn for everyone) | lobby, host |
+| `setConfig` | `{ board?, characters?, dual?, scholarshipFund?, buildingLimit?, landRush?, maxPlayers?, allowSpectators?, teams?, draft? }` — `dual`: Song nhân vật, two characters each (only when at most `room.dualMaxPlayers` seats start); `landRush`: Sốt đất, rents rise from a certain round on; `board`: `auto` (40 tiles for 2–4, 48 for 5–6, 56 for 7–8 players) \| `standard` \| `extended` \| `large`; `maxPlayers` 2–8; `teams`: 0 (off) or one of `room.teamCounts` (2/3/4) — changing it deals every seat evenly; `draft`: `pick` \| `random` (Bốc thăm: characters drawn for everyone) | lobby, host |
 | `setTeam` | `{ team }` — 0-based; resets your ready flag | lobby, teams on |
 | `shuffleTeams` | `{}` — deal seats into teams evenly at random | lobby, host, teams on |
 | `addBot` | `{}` — a computer player takes a seat (always ready; a person joining a full table takes one's place) | lobby, host |
@@ -57,8 +61,8 @@ const again = await client.reconnect(room.reconnectionToken);  // after a droppe
 
 | Type | Payload |
 | --- | --- |
-| `joined` | `{ role: 'player' \| 'spectator', code }` |
-| `room` | `{ code, phase, settings, you, seats[], spectators, picking: { order, index, current, available, clock } \| null, quickEndsAt, now }` — each seat has `bot` (a computer player's number, null for people), `character`, `second` (Song nhân vật), `team` (null when teams are off) and `learner`; `picking.index` is the place in `order` being picked; `quickEndsAt` is when a quick game ends on time (server ms), null otherwise; `now` is the server's clock |
+| `joined` | `{ role: 'player' \| 'spectator', code, version }`; a page whose own version differs leaves again and says the server is not updated yet (`MAY_CHU_CHUA_CAP_NHAT`) |
+| `room` | `{ code, phase, settings, you, seats[], spectators, picking: { order, index, current, available, clock } \| null, now }` — each seat has `bot` (a computer player's number, null for people), `character`, `second` (Song nhân vật), `team` (null when teams are off) and `learner`; `picking.index` is the place in `order` being picked; `now` is the server's clock |
 | `turnOrder` | `{ order, rolls, teams }` — with teams the rolled order is re-dealt so teams alternate |
 | `picked` | `{ seat, character, random }` |
 | `clock` | `{ clock }` — the clock changed without a game update (paused / extended) |

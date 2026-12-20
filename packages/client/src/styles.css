@@ -359,9 +359,6 @@ select {
   border: none;
   border-radius: 0;
   background: var(--paper);
-  padding: 2px;
-  font-size: clamp(7px, 0.75vw, 11px);
-  line-height: 1.1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -421,15 +418,12 @@ select {
 }
 .tile-band {
   width: 100%;
-  height: 22%;
   flex: none;
-  margin-bottom: 2px;
 }
 .tile-name {
   font-weight: 600;
 }
 .tile-price {
-  margin-top: auto;
   color: var(--muted);
 }
 .tile-card {
@@ -981,7 +975,6 @@ button.link,
 }
 .tile {
   background: #f7eed8;
-  gap: 1px;
 }
 .tile-art {
   flex: 1 1 auto;
@@ -989,26 +982,19 @@ button.link,
   width: 100%;
   display: grid;
   place-items: center;
-  padding: 1px 0;
 }
 .tile-art .tile-icon {
   width: auto;
   height: 100%;
-  max-width: 80%;
-  max-height: 34px;
-}
-.tile-corner .tile-art .tile-icon {
-  max-height: 56px;
+  max-width: 100%;
 }
 .tile-name {
   flex: none;
 }
 .tile-price {
   flex: none;
-  margin-top: 0;
 }
 .tile-band {
-  height: 16%;
   border-bottom: 1.5px solid var(--ink);
 }
 .tile-buildings {
@@ -1748,40 +1734,111 @@ button.bet {
 }
 
 
-/* ---------------------------------------------------------------- tile text follows the tile size
-   (40 / 48 / 56 tiles: the board's grid has side + 2 cells, corners 1.6× wide). */
+/* ---------------------------------------------------------------- what stands in a tile
+   Sized in cells: a cell is the short side of a tile (40 / 48 / 56 tiles: the board's grid has
+   side + 2 of them, corners 1.6× wide), so a tile looks the same on every board at every width.
+   lib/tileFit.ts knows the same shares and sets the size of each name (--k) so that the picture
+   keeps its room: it used to get what the name and the price left over. */
 .board {
   container-type: inline-size;
   --units: calc(var(--side, 9) + 3.2);
+  --cell: calc((100cqw - 2px * (var(--side, 9) + 1)) / var(--units));
 }
 .board .tile {
-  font-size: clamp(6px, calc(100cqw / var(--units) * 0.215), 12px);
+  --picture: 0.6;
+  --price: 0.2;
+  padding: calc(var(--cell) * 0.03);
+  padding-bottom: calc(var(--cell) * 0.05);
+  font-size: min(12px, calc(var(--cell) * 0.22));
   line-height: 1.08;
   overflow-wrap: break-word;
   hyphens: auto;
 }
-.board .tile-corner {
-  font-size: clamp(6px, calc(100cqw / var(--units) * 0.23), 13px);
+.board .tile-band {
+  height: calc(var(--cell) * 0.22);
+  margin-bottom: calc(var(--cell) * 0.02);
+}
+.board .tile-art {
+  margin-bottom: calc(var(--cell) * 0.02);
+}
+.board .tile-art .tile-icon {
+  max-height: calc(var(--cell) * var(--picture));
+}
+.board .tile-name {
+  font-size: min(12px, calc(var(--cell) * var(--k, 0.22)));
+  /* The same number of lines, without a lone last word ("Phí gửi xe Phố / cổ"). */
+  text-wrap: balance;
 }
 .board .tile-price {
-  font-size: 0.9em;
+  font-size: min(11px, calc(var(--cell) * var(--price)));
 }
-/* One long word ("Keangnam") must not run over the sides of its tile. */
-.board .tile-name.long {
-  font-size: 0.88em;
+/* Up the sides a tile is low and wide: the price stands beside the picture, the name under both. */
+.board .tile-left,
+.board .tile-right {
+  --picture: 0.46;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 42fr) minmax(0, 58fr);
+  align-items: stretch;
 }
-/* Tiles narrower than ~30px: icon and price only (tap a tile, or zoom in, for its name). */
+.board .tile-left .tile-band,
+.board .tile-right .tile-band {
+  grid-area: 1 / 1 / auto / -1;
+  height: calc(var(--cell) * 0.13);
+}
+.board .tile-left .tile-art,
+.board .tile-right .tile-art {
+  grid-area: 2 / 1 / auto / -1;
+}
+.board .tile-left .tile-name,
+.board .tile-right .tile-name {
+  grid-area: 3 / 1 / auto / -1;
+}
+.board .tile-left.tile-priced .tile-art,
+.board .tile-right.tile-priced .tile-art {
+  grid-column: 1;
+  justify-items: end;
+}
+.board .tile-left .tile-price,
+.board .tile-right .tile-price {
+  grid-area: 2 / 2;
+  place-self: center start;
+  margin-left: calc(var(--cell) * 0.03);
+  white-space: nowrap;
+}
+.board .tile-corner {
+  font-size: min(13px, calc(var(--cell) * 0.24));
+}
+.board .tile-corner .tile-name {
+  font-size: inherit;
+}
+.board .tile-corner .tile-art .tile-icon {
+  max-height: min(56px, calc(var(--cell) * 0.9));
+}
+/* Tiles narrower than ~30px: icon and price only, in the room of the name as well (tap a tile,
+   or zoom in, for its name). */
 @container (max-width: 365px) {
+  .board-standard .tile:not(.tile-corner) {
+    --picture: 0.8;
+    --price: 0.26;
+  }
   .board-standard .tile:not(.tile-corner) .tile-name {
     display: none;
   }
 }
 @container (max-width: 425px) {
+  .board-extended .tile:not(.tile-corner) {
+    --picture: 0.8;
+    --price: 0.26;
+  }
   .board-extended .tile:not(.tile-corner) .tile-name {
     display: none;
   }
 }
 @container (max-width: 485px) {
+  .board-large .tile:not(.tile-corner) {
+    --picture: 0.8;
+    --price: 0.26;
+  }
   .board-large .tile:not(.tile-corner) .tile-name {
     display: none;
   }
@@ -1825,6 +1882,11 @@ button.bet {
   animation: flag-plant 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
   transform-origin: 20% 95%;
 }
+/* A low tile: the pole ends above a name of two lines. */
+.tile-left .tile-owner,
+.tile-right .tile-owner {
+  width: clamp(10px, calc(var(--cell) * 0.36), 20px);
+}
 .tile-owner .flag {
   width: 100%;
   height: auto;
@@ -1852,6 +1914,63 @@ button.bet {
   font-size: clamp(6px, calc(100cqw / var(--units) * 0.17), 11px);
   font-weight: 700;
   line-height: 1.35;
+  pointer-events: none;
+}
+/* Works on a station or a utility: where the sale sign goes (built ground is never mortgaged). */
+.tile-works {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  z-index: 3;
+  width: clamp(11px, calc(100cqw / var(--units) * 0.4), 24px);
+  line-height: 0;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+}
+/* Up the sides the name takes the whole height: only its margin is free. */
+.tile-left .tile-works,
+.tile-right .tile-works {
+  width: clamp(9px, calc(100cqw / var(--units) * 0.27), 18px);
+}
+.tile-works svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+/* ☀️ solar panel, 🎤 concert: on the colour band, clear of the name. */
+.tile-signs {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  z-index: 3;
+  display: flex;
+  gap: 1px;
+  font-size: clamp(8px, calc(100cqw / var(--units) * 0.22), 14px);
+  line-height: 1;
+}
+/* Under the works or the sale sign, never over the name. */
+.tile-works ~ .tile-signs,
+.tile-sale ~ .tile-signs {
+  top: calc(var(--cell) * 0.46);
+}
+.tile-left .tile-works ~ .tile-signs,
+.tile-right .tile-works ~ .tile-signs,
+.tile-left .tile-sale ~ .tile-signs,
+.tile-right .tile-sale ~ .tile-signs {
+  top: calc(var(--cell) * 0.3);
+}
+/* Dâng nước: the water stands halfway up the tile, behind the writing. */
+.tile-flooded .tile-name,
+.tile-flooded .tile-price {
+  position: relative;
+  z-index: 2;
+}
+.tile-flooded::after {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  z-index: 1;
+  border-top: 2px solid #2e6f9e;
+  background: repeating-linear-gradient(0deg, rgba(46, 111, 158, 0.42) 0 5px, rgba(143, 179, 201, 0.42) 5px 9px);
   pointer-events: none;
 }
 .mortgage-buy {
@@ -1948,6 +2067,11 @@ button.small {
   }
 }
 
+.celebration-works {
+  display: block;
+  padding: 10px 30px 4px;
+  line-height: 0;
+}
 .celebration-flag .flag {
   width: 72px;
   height: 90px;
@@ -2042,19 +2166,7 @@ button.small {
   font-style: italic;
 }
 
-/* Chế độ Nhanh / Đội */
-.quick-countdown {
-  font-weight: 700;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.quick-countdown .muted {
-  font-weight: 400;
-  font-size: 11px;
-}
-.quick-low {
-  color: var(--red);
-}
+/* Đội */
 .player-worth {
   font-size: 11px;
   font-weight: 400;
@@ -2080,14 +2192,6 @@ button.small {
 .team-total-worth {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-@media (max-width: 600px) {
-  .quick-countdown {
-    font-size: 12px;
-  }
-  .quick-countdown .muted {
-    display: none;
-  }
 }
 
 /* Tín dụng đen: what a player owes. */
@@ -2376,7 +2480,6 @@ button.small {
     width: 5cqw;
     height: auto;
   }
-  .board-center .quick-countdown,
   .board-center .land-rush-line {
     font-size: 2.8cqw;
   }

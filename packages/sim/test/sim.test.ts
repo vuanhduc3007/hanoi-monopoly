@@ -5,20 +5,18 @@ const base: BatchOptions = {
   games: 24,
   seed: 100,
   players: 4,
-  mode: 'classic',
   characters: true,
   maxRounds: 200,
-  quickRounds: 40,
 };
 
 describe('runGame', () => {
   it('is deterministic for a seed', () => {
-    const o = { seed: 5, players: 4, mode: 'classic' as const, characters: true, maxRounds: 200, quickRounds: 40 };
+    const o = { seed: 5, players: 4, characters: true, maxRounds: 200 };
     expect(runGame(o)).toEqual(runGame(o));
   });
 
   it('records a coherent result', () => {
-    const r = runGame({ seed: 9, players: 3, mode: 'classic', characters: true, maxRounds: 200, quickRounds: 40 });
+    const r = runGame({ seed: 9, players: 3, characters: true, maxRounds: 200 });
     expect(r.result).toHaveLength(3);
     expect(new Set(r.result.map((p) => p.character)).size).toBe(3);
     expect(r.result.map((p) => p.rank).sort()).toEqual([1, 2, 3]);
@@ -27,7 +25,7 @@ describe('runGame', () => {
   });
 
   it('notes when the first house went up, and how many games never had one', () => {
-    const opts = { seed: 9, players: 3, mode: 'classic' as const, characters: true, maxRounds: 200, quickRounds: 40 };
+    const opts = { seed: 9, players: 3, characters: true, maxRounds: 200 };
     const r = runGame(opts);
     expect(r.firstHouse).toBeGreaterThan(0);
     expect(runGame({ ...opts, maxRounds: 1 }).firstHouse).toBeNull();
@@ -37,10 +35,10 @@ describe('runGame', () => {
   });
 
   it('Song nhân vật: two characters each, both counted in the balance table', () => {
-    const r = runGame({ seed: 9, players: 2, mode: 'classic', characters: true, dual: true, maxRounds: 200, quickRounds: 40 });
+    const r = runGame({ seed: 9, players: 2, characters: true, dual: true, maxRounds: 200 });
     const all = r.result.flatMap((p) => [p.character, p.second]);
     expect(new Set(all).size).toBe(4);
-    const forced = runGame({ seed: 1, players: 2, mode: 'classic', characters: true, dual: true, maxRounds: 5, quickRounds: 40, lineup: ['C07', 'C08', 'C01', 'C02'] });
+    const forced = runGame({ seed: 1, players: 2, characters: true, dual: true, maxRounds: 5, lineup: ['C07', 'C08', 'C01', 'C02'] });
     expect(forced.result.map((p) => [p.character, p.second])).toEqual([['C07', 'C01'], ['C08', 'C02']]);
     const t = simulateRange({ ...base, players: 2, dual: true }, 0, 10);
     expect(Object.values(t.characters).reduce((a, b) => a + b.games, 0)).toBe(10 * 4);
@@ -48,23 +46,15 @@ describe('runGame', () => {
   });
 
   it('respects the round limit', () => {
-    const r = runGame({ seed: 3, players: 6, mode: 'classic', characters: true, maxRounds: 5, quickRounds: 40 });
+    const r = runGame({ seed: 3, players: 6, characters: true, maxRounds: 5 });
     expect(r.endedBy).toBe('roundLimit');
     expect(r.rounds).toBeLessThanOrEqual(6);
   });
 
-  it('quick mode ends by the 2nd bankruptcy or the round limit', () => {
-    for (let seed = 1; seed <= 6; seed++) {
-      const r = runGame({ seed, players: 4, mode: 'quick', characters: true, maxRounds: 200, quickRounds: 40 });
-      expect(['quickBankrupt', 'roundLimit']).toContain(r.endedBy);
-      expect(r.result.filter((p) => p.bankruptAtTurn !== null).length).toBeLessThanOrEqual(2);
-    }
-  });
-
   it('can force a line-up and run without characters', () => {
-    const r = runGame({ seed: 1, players: 2, mode: 'classic', characters: true, maxRounds: 50, quickRounds: 40, lineup: ['C07', 'C08'] });
+    const r = runGame({ seed: 1, players: 2, characters: true, maxRounds: 50, lineup: ['C07', 'C08'] });
     expect(r.result.map((p) => p.character)).toEqual(['C07', 'C08']);
-    const n = runGame({ seed: 1, players: 2, mode: 'classic', characters: false, maxRounds: 50, quickRounds: 40 });
+    const n = runGame({ seed: 1, players: 2, characters: false, maxRounds: 50 });
     expect(n.result.every((p) => p.character === null)).toBe(true);
   });
 });

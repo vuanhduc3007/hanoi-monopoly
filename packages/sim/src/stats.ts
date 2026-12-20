@@ -27,7 +27,7 @@ export function newTotals(tiles = 40): Totals {
   return {
     games: 0,
     byPlayers: {},
-    endedBy: { lastStanding: 0, quickBankrupt: 0, roundLimit: 0 },
+    endedBy: { lastStanding: 0, roundLimit: 0 },
     turns: [],
     rounds: [],
     characters: {},

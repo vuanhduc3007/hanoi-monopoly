@@ -1,24 +1,13 @@
 {
   "room": {
-    "modes": [
-      "classic",
-      "quick"
-    ],
     "maxPlayers": 8,
     "dualMaxPlayers": 3,
     "minPlayers": 2,
     "defaults": {
-      "mode": "classic",
       "characters": true,
-      "scholarshipFund": {
-        "classic": true,
-        "quick": false
-      },
+      "scholarshipFund": true,
       "buildingLimit": true,
-      "landRush": {
-        "classic": true,
-        "quick": false
-      },
+      "landRush": true,
       "dual": false,
       "allowSpectators": true,
       "board": "auto",
@@ -73,14 +62,6 @@
   "tradeLimits": {
     "openPerPartner": 1,
     "perPartnerPerTurn": 2
-  },
-  "quickMode": {
-    "dealPropertiesPerPlayer": 2,
-    "housesForHotel": 3,
-    "jailMaxTurns": 2,
-    "timeLimitMin": 60,
-    "endWhenBankrupt": 2,
-    "scoring": "cash + list price (mortgaged 50%) + build cost"
   },
   "fund": {
     "inflows": [

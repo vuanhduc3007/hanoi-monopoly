@@ -158,8 +158,8 @@ describe('team games: winning', () => {
     expect(g.s.status).toBe('playing');
   });
 
-  it('time limit: teams ranked by net worth with the shared wallet counted once', () => {
-    const g = teams([null, null, null, null], [0, 1, 0, 1], { mode: 'quick' });
+  it('round limit: teams ranked by net worth with the shared wallet counted once', () => {
+    const g = teams([null, null, null, null], [0, 1, 0, 1]);
     for (const id of Object.keys(g.s.ownables)) g.s.ownables[id] = { owner: null, mortgaged: false, level: 0 };
     // Team 0: 1200 + a tile. Team 1: 1500 cash only (it would win if each copy of the wallet counted).
     g.setCash('p1', 1200).setCash('p2', 1500).give('p3', ['P22']);
@@ -170,7 +170,7 @@ describe('team games: winning', () => {
   });
 
   it('without teams nothing changes: no winnerTeam', () => {
-    const g = G.create([null, null], { mode: 'quick' });
+    const g = G.create([null, null]);
     g.do({ type: 'endGame' });
     expect(g.s.winnerTeam).toBeUndefined();
   });

@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   botAction,
   createGame,
+  dataFor,
   loanOfferFor,
   netWorth,
   portalTargetsFor,
   whyCantMoveHouse,
-  defaultData,
   whyCantFlashSale,
   type Effect,
 } from '../src';
-import { D, G, has } from './helpers';
+import { D, G, has, withCharacter } from './helpers';
 
 // C13–C17. Numbers come from characters.json so balancing never breaks these tests.
 const CH = D.characters;
@@ -27,11 +27,10 @@ const ready = (g: G, id: string) => {
   delete g.p(id).skillCooldown;
 };
 
-describe('C13 Thánh săn sale', () => {
-  it('starting_cash drawback', () => {
-    expect(G.create(['C13', null]).cash('p1')).toBe(num(traitOf('C13', 'starting_cash').value));
-  });
+/** Thánh săn sale whose Flash sale may, or may not, be the last tile of a colour group. */
+const saleData = (completesGroup: boolean) => withCharacter('C13', { skill: { ...CH.C13.skill, completesGroup } });
 
+describe('C13 Thánh săn sale', () => {
   it('auction_discount: the winner pays less than the winning bid', () => {
     const g = G.create(['C13', null]);
     g.setCurrent('p2').at('p2', 0).roll('p2', 1, 2); // → P02
@@ -63,17 +62,19 @@ describe('C13 Thánh săn sale', () => {
   });
 
   it('flash_sale may not complete a colour group (completesGroup: false), except where a table size allows it', () => {
-    expect(CH.C13.skill.completesGroup).toBe(false);
-    const g = G.create(['C13', null]);
+    const g = G.createWith(saleData(false), ['C13', null]);
     g.give('p1', ['P21']);
     expect(whyCantFlashSale(g.s, 'p1', 'P22', g.d)).toBe('completesGroup');
     expect(() => g.do({ type: 'useSkill', player: 'p1', propertyId: 'P22' })).toThrow(/complete/);
     expect(whyCantFlashSale(g.s, 'p1', 'P20', g.d)).toBeNull();
-    // The shipped data lets small tables complete a group.
-    const small = new G(createGame({ players: [{ id: 'p1', character: 'C13' }, { id: 'p2', character: null }], seed: 1 }).state);
-    small.give('p1', ['P21']);
-    small.d = defaultData;
-    expect(whyCantFlashSale(small.s, 'p1', 'P22', defaultData)).toBeNull();
+    // The shipped data lets small tables complete a group, the bigger boards do not.
+    for (const [n, board, why] of [[2, 'standard', null], [8, 'large', 'completesGroup']] as const) {
+      const d = dataFor(board);
+      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, character: i === 0 ? 'C13' : null }));
+      const real = new G(createGame({ players, seed: 1, config: { board } }, d).state, d);
+      real.give('p1', ['P21']);
+      expect(whyCantFlashSale(real.s, 'p1', 'P22', d), board).toBe(why);
+    }
   });
 
   it('flash_sale needs the cash and the turn', () => {
@@ -282,7 +283,7 @@ describe('C16 Tín dụng đen', () => {
 
   it('bots: Giải ngân when cash allows, Vay nóng when short', () => {
     const g = G.create(['C16', null, null]);
-    expect(botAction(g.s, g.d)).toEqual({ type: 'useSkill', player: 'p1', skill: 'forced_loan' });
+    expect(botAction(g.s, g.d)).toMatchObject({ type: 'useSkill', player: 'p1', skill: 'forced_loan' });
     g.give('p3', ['P03', 'P04', 'P05'], { level: 2 });
     g.setCash('p2', 10).setCurrent('p2').at('p2', 0);
     g.roll('p2', 2, 4);
@@ -406,7 +407,7 @@ describe('EV42 Chủ trọ card', () => {
 
 describe('bots use the new skills', () => {
   it('Flash sale joins a started group (not the completing tile); Tăng giá phòng goes on the best tile; Dời nhà moves to richer rent', () => {
-    const sale = G.create(['C13', null]);
+    const sale = G.createWith(saleData(false), ['C13', null]);
     sale.give('p1', ['P21']);
     expect(botAction(sale.s, sale.d)).toEqual({ type: 'roll', player: 'p1' }); // P22 would complete the group
     sale.give('p1', ['P18']);

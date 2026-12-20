@@ -90,7 +90,7 @@ export function formatReport(sum: Summary, o: ReportOptions): string {
   out.push(`Số người: ${byP}`);
   const e = sum.endedBy;
   out.push(
-    `Kết thúc: còn 1 người ${pct(e.lastStanding / sum.games)}, phá sản thứ 2 (Nhanh) ${pct(e.quickBankrupt / sum.games)}, chạm giới hạn vòng ${pct(e.roundLimit / sum.games)}`,
+    `Kết thúc: còn 1 người / 1 đội ${pct(e.lastStanding / sum.games)}, chạm giới hạn vòng ${pct(e.roundLimit / sum.games)}`,
   );
   out.push(
     `Độ dài: trung bình ${sum.length.avgTurns.toFixed(0)} lượt (${sum.length.avgRounds.toFixed(0)} vòng), trung vị ${sum.length.medianTurns}, p90 ${sum.length.p90Turns}`,

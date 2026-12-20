@@ -35,6 +35,8 @@ function toonRamp(): THREE.DataTexture {
 }
 
 const outlineMaterial = new THREE.MeshBasicMaterial({ color: COLORS.ink, side: THREE.BackSide });
+/** Used by many models at once: never disposed with one of them. */
+const shared = new Set<unknown>([outlineMaterial]);
 
 export function toon(color: number | string): THREE.MeshToonMaterial {
   return new THREE.MeshToonMaterial({ color, gradientMap: toonRamp() });
@@ -48,6 +50,84 @@ export function inked(geometry: THREE.BufferGeometry, color: number | string, th
   outline.scale.setScalar(1 + thickness);
   g.add(outline, body);
   return g;
+}
+
+type Flat = THREE.MeshToonMaterial | THREE.MeshBasicMaterial;
+/** Materials of flattened models: the colours are in the vertices, so one of each kind does for all. */
+const flatMaterials = new Map<string, Flat>();
+function flatMaterial(like: Flat): Flat {
+  const key = `${like.type}:${like.side}`;
+  let m = flatMaterials.get(key);
+  if (!m) {
+    m =
+      like instanceof THREE.MeshToonMaterial
+        ? new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: like.side })
+        : new THREE.MeshBasicMaterial({ vertexColors: true, side: like.side });
+    flatMaterials.set(key, m);
+    shared.add(m);
+  }
+  return m;
+}
+
+/** The parts as one geometry, in the coordinates `toModel` leads to. */
+function bake(parts: THREE.Mesh[], toModel: THREE.Matrix4, coloured: boolean): THREE.BufferGeometry {
+  const position: number[] = [];
+  const normal: number[] = [];
+  const color: number[] = [];
+  const index: number[] = [];
+  const v = new THREE.Vector3();
+  const place = new THREE.Matrix4();
+  const turn = new THREE.Matrix3();
+  for (const part of parts) {
+    place.multiplyMatrices(toModel, part.matrixWorld);
+    turn.getNormalMatrix(place);
+    const pos = part.geometry.getAttribute('position');
+    const nor = part.geometry.getAttribute('normal');
+    const order = part.geometry.getIndex();
+    const c = (part.material as Flat).color;
+    const base = position.length / 3;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(place);
+      position.push(v.x, v.y, v.z);
+      if (!coloured) continue;
+      v.fromBufferAttribute(nor, i).applyMatrix3(turn).normalize();
+      normal.push(v.x, v.y, v.z);
+      color.push(c.r, c.g, c.b);
+    }
+    for (let i = 0; i < (order?.count ?? pos.count); i++) index.push(base + (order ? order.getX(i) : i));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  if (coloured) {
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  }
+  geo.setIndex(index);
+  return geo;
+}
+
+/**
+ * The same model in as few meshes as possible: one ink outline and one coloured body. A house has
+ * 8 meshes and a hotel 9; drawn one by one, a built-up board took some 600 draw calls a frame,
+ * which is what weak laptops and phones choke on.
+ */
+export function flatten(model: THREE.Object3D): THREE.Group {
+  model.updateMatrixWorld(true);
+  const kinds = new Map<Flat, THREE.Mesh[]>();
+  model.traverse((o) => {
+    const part = o as THREE.Mesh;
+    if (!part.isMesh) return;
+    const m = part.material as Flat;
+    const kind = m === outlineMaterial ? m : flatMaterial(m);
+    if (!kinds.has(kind)) kinds.set(kind, []);
+    kinds.get(kind)!.push(part);
+  });
+  const out = new THREE.Group();
+  out.name = model.name;
+  const toModel = model.matrixWorld.clone().invert();
+  for (const [material, parts] of kinds) out.add(new THREE.Mesh(bake(parts, toModel, material !== outlineMaterial), material));
+  disposeObject(model);
+  return out;
 }
 
 function at<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T {
@@ -209,6 +289,98 @@ const ACCESSORIES: Record<string, Accessory> = {
       at(butterfly, h.x + 0.34, h.y + 0.16, h.z + 0.1),
     ];
   },
+  // Cảnh sát: a green peaked cap with a red band and a gold badge, a baton in hand.
+  C21: (h) => [
+    at(inked(new THREE.CylinderGeometry(0.23, 0.17, 0.09, 14), 0x4f7a3a), h.x, h.y + 0.19, h.z),
+    at(inked(new THREE.CylinderGeometry(0.175, 0.175, 0.05, 14), COLORS.red), h.x, h.y + 0.13, h.z),
+    at(inked(new THREE.BoxGeometry(0.2, 0.02, 0.1), COLORS.ink), h.x, h.y + 0.1, h.z + 0.18),
+    at(inked(new THREE.OctahedronGeometry(0.04), COLORS.gold), h.x, h.y + 0.19, h.z + 0.21),
+    at(inked(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 8), COLORS.ink), h.x + 0.26, h.y - 0.22, h.z + 0.08).rotateZ(-0.5),
+  ],
+  // Hướng dẫn viên du lịch: a straw hat and the guide's little flag held high.
+  C22: (h) => [
+    at(inked(new THREE.CylinderGeometry(0.28, 0.28, 0.025, 18), 0xe3c27a), h.x, h.y + 0.1, h.z),
+    at(inked(new THREE.CylinderGeometry(0.14, 0.17, 0.12, 14), 0xe3c27a), h.x, h.y + 0.17, h.z),
+    at(inked(new THREE.CylinderGeometry(0.014, 0.014, 0.62, 6), COLORS.brown), h.x + 0.28, h.y + 0.02, h.z + 0.06),
+    at(inked(new THREE.BoxGeometry(0.2, 0.13, 0.015), COLORS.red), h.x + 0.39, h.y + 0.26, h.z + 0.06),
+  ],
+  // Kỹ thuật viên: a blue cap and a wrench.
+  C23: (h) => [
+    at(inked(new THREE.SphereGeometry(0.185, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), COLORS.indigo), h.x, h.y + 0.04, h.z),
+    at(inked(new THREE.BoxGeometry(0.2, 0.02, 0.14), COLORS.indigo), h.x, h.y + 0.05, h.z + 0.2),
+    at(inked(new THREE.BoxGeometry(0.045, 0.26, 0.03), 0xb9bfc6), h.x + 0.26, h.y - 0.22, h.z + 0.08),
+    at(inked(new THREE.TorusGeometry(0.05, 0.02, 6, 10, Math.PI * 1.5), 0xb9bfc6), h.x + 0.26, h.y - 0.05, h.z + 0.08).rotateZ(Math.PI * 0.75),
+  ],
+  // Tù nhân: striped cap and shirt, ball and chain at his feet.
+  C24: (h) => [
+    at(inked(new THREE.CylinderGeometry(0.17, 0.175, 0.08, 14), COLORS.paper), h.x, h.y + 0.15, h.z),
+    at(inked(new THREE.CylinderGeometry(0.178, 0.178, 0.025, 14), COLORS.ink, 0.01), h.x, h.y + 0.15, h.z),
+    ...[0.2, 0.33, 0.46].map((y) => at(inked(new THREE.CylinderGeometry(0.262 - y * 0.27, 0.272 - y * 0.27, 0.05, 14), COLORS.ink, 0.01), 0, y, 0)),
+    at(inked(new THREE.SphereGeometry(0.09, 12, 8), COLORS.ink), 0.34, 0.1, 0.2),
+    at(inked(new THREE.TorusGeometry(0.035, 0.012, 5, 10), 0xb9bfc6), 0.24, 0.1, 0.22),
+  ],
+  // Phú thợ điện: yellow helmet, and a red bolt in hand.
+  C25: (h) => [
+    at(inked(new THREE.SphereGeometry(0.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xf0c83c), h.x, h.y + 0.03, h.z),
+    at(inked(new THREE.BoxGeometry(0.06, 0.18, 0.03), COLORS.red), h.x + 0.29, h.y - 0.1, h.z + 0.08).rotateZ(-0.45),
+    at(inked(new THREE.BoxGeometry(0.06, 0.18, 0.03), COLORS.red), h.x + 0.25, h.y - 0.25, h.z + 0.08).rotateZ(-0.45),
+  ],
+  // Thủy Tinh: a crown of blue waves and a golden trident.
+  C26: (h) => {
+    const trident = new THREE.Group();
+    trident.add(inked(new THREE.CylinderGeometry(0.016, 0.016, 0.7, 6), COLORS.gold));
+    trident.add(at(inked(new THREE.BoxGeometry(0.2, 0.025, 0.025), COLORS.gold), 0, 0.3, 0));
+    for (const x of [-0.09, 0, 0.09]) trident.add(at(inked(new THREE.ConeGeometry(0.025, 0.14, 5), COLORS.gold), x, 0.38, 0));
+    const crown = [0, 1, 2, 3, 4].map((i) => {
+      const a = (i / 5) * Math.PI * 2 + Math.PI / 2;
+      return at(inked(new THREE.ConeGeometry(0.06, 0.16, 5), 0x2e6f9e), h.x + Math.cos(a) * 0.13, h.y + 0.19, h.z + Math.sin(a) * 0.13);
+    });
+    return [...crown, at(trident, h.x + 0.3, h.y - 0.12, h.z + 0.06)];
+  },
+  // MC danh hài: a red bow tie, slick hair and a golden microphone.
+  C27: (h) => [
+    at(inked(new THREE.SphereGeometry(0.18, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), COLORS.ink), h.x, h.y + 0.02, h.z - 0.01),
+    at(inked(new THREE.ConeGeometry(0.05, 0.09, 4), COLORS.red), h.x - 0.05, h.y - 0.2, h.z + 0.15).rotateZ(-Math.PI / 2),
+    at(inked(new THREE.ConeGeometry(0.05, 0.09, 4), COLORS.red), h.x + 0.05, h.y - 0.2, h.z + 0.15).rotateZ(Math.PI / 2),
+    at(inked(new THREE.CylinderGeometry(0.02, 0.026, 0.18, 8), COLORS.ink), h.x + 0.25, h.y - 0.2, h.z + 0.1),
+    at(inked(new THREE.SphereGeometry(0.06, 10, 8), COLORS.gold), h.x + 0.25, h.y - 0.07, h.z + 0.1),
+  ],
+  // Thuyền trưởng: a white captain's cap and a ship's wheel.
+  C28: (h) => {
+    const wheel = new THREE.Group();
+    wheel.add(inked(new THREE.TorusGeometry(0.12, 0.022, 6, 16), COLORS.brown));
+    for (const a of [0, Math.PI / 4, Math.PI / 2, (Math.PI * 3) / 4]) {
+      wheel.add(inked(new THREE.BoxGeometry(0.36, 0.022, 0.022), COLORS.brown).rotateZ(a));
+    }
+    wheel.add(inked(new THREE.SphereGeometry(0.035, 8, 6), COLORS.gold));
+    return [
+      at(inked(new THREE.CylinderGeometry(0.22, 0.18, 0.09, 14), 0xffffff), h.x, h.y + 0.2, h.z),
+      at(inked(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 14), COLORS.indigo), h.x, h.y + 0.14, h.z),
+      at(inked(new THREE.BoxGeometry(0.2, 0.02, 0.1), COLORS.ink), h.x, h.y + 0.11, h.z + 0.18),
+      at(wheel, h.x + 0.27, h.y - 0.28, h.z + 0.14),
+    ];
+  },
+  // J79: spiky bright hair, dark glasses and a microphone on its stand.
+  C29: (h) => [
+    ...[-0.1, 0, 0.1].map((x) => at(inked(new THREE.ConeGeometry(0.07, 0.2, 5), COLORS.pink), h.x + x, h.y + 0.2 - Math.abs(x) * 0.4, h.z)),
+    at(inked(new THREE.BoxGeometry(0.28, 0.06, 0.04), COLORS.ink), h.x, h.y + 0.02, h.z + 0.16),
+    at(inked(new THREE.CylinderGeometry(0.015, 0.015, 0.62, 6), COLORS.ink), h.x + 0.28, 0.36, h.z + 0.14),
+    at(inked(new THREE.SphereGeometry(0.055, 10, 8), COLORS.gold), h.x + 0.28, 0.7, h.z + 0.14),
+  ],
+  // Tiếp viên hàng không: a small blue hat, a red scarf and a paper plane.
+  C30: (h) => {
+    const plane = new THREE.Group();
+    plane.add(inked(new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8), 0xffffff).rotateZ(Math.PI / 2));
+    plane.add(inked(new THREE.BoxGeometry(0.07, 0.015, 0.3), 0xffffff));
+    plane.add(at(inked(new THREE.BoxGeometry(0.05, 0.09, 0.015), COLORS.red), -0.11, 0.05, 0));
+    plane.rotation.set(0.2, 0.5, 0.35);
+    return [
+      at(inked(new THREE.SphereGeometry(0.18, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), COLORS.ink), h.x, h.y + 0.01, h.z - 0.02),
+      at(inked(new THREE.CylinderGeometry(0.11, 0.13, 0.07, 12), COLORS.indigo), h.x + 0.03, h.y + 0.19, h.z),
+      at(inked(new THREE.CylinderGeometry(0.15, 0.17, 0.06, 12), COLORS.red), 0, h.y - 0.18, 0),
+      at(plane, h.x + 0.34, h.y + 0.12, h.z + 0.08),
+    ];
+  },
 };
 
 const BODY_COLORS: Record<string, number> = {
@@ -232,6 +404,16 @@ const BODY_COLORS: Record<string, number> = {
   C18: 0x2f5d50,
   C19: 0x5e6b3a,
   C20: 0x2e5a3c,
+  C21: 0x5d8a45,
+  C22: 0xe98a3a,
+  C23: 0x5c7fa3,
+  C24: COLORS.paper,
+  C25: 0xd98a2b,
+  C26: 0x2e6f9e,
+  C27: 0x8e2f4a,
+  C28: 0x1f3f5f,
+  C29: 0x3b2352,
+  C30: 0x2f6c8f,
 };
 
 export const CHARACTER_MODEL_IDS = Object.keys(ACCESSORIES);
@@ -342,10 +524,9 @@ export function makeYouMarker(color: string): THREE.Group {
 export function disposeObject(o: THREE.Object3D): void {
   o.traverse((c) => {
     const m = c as THREE.Mesh;
-    m.geometry?.dispose();
-    const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-    if (Array.isArray(mat)) mat.forEach((x) => x !== outlineMaterial && x.dispose());
-    else if (mat && mat !== outlineMaterial) mat.dispose();
+    if (m.geometry && !shared.has(m.geometry)) m.geometry.dispose();
+    const mat = m.material as THREE.Material | undefined;
+    if (mat && !shared.has(mat)) mat.dispose();
   });
 }
 
@@ -365,35 +546,54 @@ const PIPS: Record<number, [number, number][]> = {
   6: [[0.28, 0.24], [0.72, 0.24], [0.28, 0.5], [0.72, 0.5], [0.28, 0.76], [0.72, 0.76]],
 };
 
-function dieFace(value: number): THREE.Material {
+/** The six faces side by side, in DIE_FACES order. */
+function diePicture(): THREE.Material {
   const c = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   const g = c?.getContext('2d');
   if (!c || !g) return toon(COLORS.paper);
-  c.width = c.height = 128;
-  g.fillStyle = '#fffaf0';
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#2B2522';
-  g.lineWidth = 10;
-  g.strokeRect(5, 5, 118, 118);
-  for (const [x, y] of PIPS[value]) {
-    g.fillStyle = value === 1 ? '#B8312F' : '#2B2522';
-    g.beginPath();
-    g.arc(x * 128, y * 128, value === 1 ? 17 : 12, 0, Math.PI * 2);
-    g.fill();
-  }
+  c.width = 128 * DIE_FACES.length;
+  c.height = 128;
+  DIE_FACES.forEach((value, i) => {
+    const left = i * 128;
+    g.fillStyle = '#fffaf0';
+    g.fillRect(left, 0, 128, 128);
+    g.strokeStyle = '#2B2522';
+    g.lineWidth = 10;
+    g.strokeRect(left + 5, 5, 118, 118);
+    for (const [x, y] of PIPS[value]) {
+      g.fillStyle = value === 1 ? '#B8312F' : '#2B2522';
+      g.beginPath();
+      g.arc(left + x * 128, y * 128, value === 1 ? 17 : 12, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() });
+}
+
+/** Painted once: a throw used to draw and upload twelve pictures. */
+let dieKit: { cube: THREE.BufferGeometry; faces: THREE.Material } | null = null;
+function die(): { cube: THREE.BufferGeometry; faces: THREE.Material } {
+  if (dieKit) return dieKit;
+  const cube = new THREE.BoxGeometry(1, 1, 1);
+  // Four corners per face: each face shows its own sixth of the picture.
+  const uv = cube.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setX(i, (Math.floor(i / 4) + uv.getX(i)) / DIE_FACES.length);
+  cube.clearGroups();
+  dieKit = { cube, faces: diePicture() };
+  shared.add(cube).add(dieKit.faces);
+  return dieKit;
 }
 
 /** A die (1 unit cube) with pip faces and an ink outline. */
 export function makeDie(): THREE.Group {
   const g = new THREE.Group();
   g.name = 'die';
-  const geo = new THREE.BoxGeometry(1, 1, 1);
-  const outline = new THREE.Mesh(geo, outlineMaterial);
+  const { cube, faces } = die();
+  const outline = new THREE.Mesh(cube, outlineMaterial);
   outline.scale.setScalar(1.08);
-  g.add(outline, new THREE.Mesh(geo, DIE_FACES.map(dieFace)));
+  g.add(outline, new THREE.Mesh(cube, faces));
   return g;
 }
 

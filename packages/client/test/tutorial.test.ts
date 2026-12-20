@@ -32,7 +32,7 @@ describe('tutorial tips', () => {
       expect(text, x.id).toBeTypeOf('function');
       // Fill every parameter a tip may use with something printable.
       const sample = { tile: 'P01', group: Object.keys(D.groups)[0], characters: 'C01,C04', owner: 'A', from: 'B', host: 'C' };
-      const out = text({ fine: 50, turns: 3, round: 25, factor: 2, every: 10, rate: 50, interest: 10, hotelAt: 4, cash: 5, ...(x.when(c) ?? {}), ...sample, price: 60, amount: 10, cost: 50 });
+      const out = text({ fine: 50, turns: 3, round: 25, factor: 2, every: 10, rate: 50, interest: 10, hotelAt: 4, cash: 5, ...(x.when(c) ?? {}), ...sample, price: 60, amount: 10, cost: 50, count: 2 });
       expect(out.title.length, x.id).toBeGreaterThan(0);
       expect(out.body.join(' '), x.id).not.toMatch(/undefined|NaN/);
     }

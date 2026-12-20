@@ -26,7 +26,7 @@ Chỉ cần `git push`. Render tự build lại và thay bản mới (`autoDeplo
 
 ## Điều cần biết về gói Free
 
-- Không có ai truy cập khoảng 15 phút thì server **ngủ**. Người đầu tiên vào lại phải chờ khoảng 1 phút để server thức dậy (trang sẽ tải chậm, cứ đợi).
+- Không có ai truy cập khoảng 15 phút thì server **ngủ**. Người đầu tiên vào lại phải chờ khoảng 1 phút để server thức dậy (trang sẽ tải chậm, cứ đợi). Trang itch.io tự gọi `/health` cho tới khi server trả lời và ghi rõ "Máy chủ đang thức dậy" rồi "Máy chủ đã sẵn sàng".
 - Server ngủ hoặc khởi động lại thì **các phòng đang mở biến mất** (ván chỉ nằm trong bộ nhớ).
 - Gói Free có giới hạn số giờ chạy mỗi tháng; với một dịch vụ thì thường đủ. Điều kiện có thể thay đổi — xem trang giá của Render.
 

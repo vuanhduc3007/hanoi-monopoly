@@ -2717,6 +2717,9 @@
         {
           "type": "jail_bounty",
           "amount": 100
+        },
+        {
+          "type": "jail_choice"
         }
       ],
       "drawbacks": [],
@@ -2735,6 +2738,9 @@
             {
               "type": "jail_bounty",
               "amount": 60
+            },
+            {
+              "type": "jail_choice"
             }
           ],
           "skill": {
@@ -2750,6 +2756,9 @@
             {
               "type": "jail_bounty",
               "amount": 80
+            },
+            {
+              "type": "jail_choice"
             }
           ],
           "skill": {
@@ -2766,6 +2775,9 @@
             {
               "type": "jail_bounty",
               "amount": 120
+            },
+            {
+              "type": "jail_choice"
             }
           ]
         },
@@ -2779,6 +2791,9 @@
             {
               "type": "jail_bounty",
               "amount": 140
+            },
+            {
+              "type": "jail_choice"
             }
           ]
         }
@@ -2816,6 +2831,9 @@
             {
               "type": "jail_bounty",
               "amount": 100
+            },
+            {
+              "type": "jail_choice"
             }
           ]
         },
@@ -2830,6 +2848,9 @@
             {
               "type": "jail_bounty",
               "amount": 100
+            },
+            {
+              "type": "jail_choice"
             }
           ]
         },
@@ -2907,7 +2928,7 @@
             7,
             8
           ],
-          "startingCash": 2000,
+          "startingCash": 2100,
           "passives": [
             {
               "type": "salary_growth",
@@ -3914,7 +3935,7 @@
             5,
             6
           ],
-          "startingCash": 1320,
+          "startingCash": 1210,
           "skill": {
             "cooldownRounds": 9
           }
@@ -3924,7 +3945,7 @@
             7,
             8
           ],
-          "startingCash": 1190,
+          "startingCash": 1070,
           "passives": [
             {
               "type": "tile_works",
@@ -3959,14 +3980,14 @@
           "players": [
             5
           ],
-          "startingCash": 1460
+          "startingCash": 1410
         },
         {
           "teams": false,
           "players": [
             7
           ],
-          "startingCash": 1460
+          "startingCash": 1400
         },
         {
           "teams": true,

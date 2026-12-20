@@ -165,7 +165,9 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 - Đủ nhóm màu, chưa xây: đất trống x2 (kể cả khi ô khác trong nhóm đang thế chấp).
 - Chủ đang ở Bãi giữ xe vẫn thu.
 - Thứ tự cộng dồn hệ số: tiền thuê cơ bản (kể cả công trình trên bến xe, điện, nước) → x2 đủ nhóm → hệ số riêng của chủ ô (Chủ trọ, Tù nhân đang ngồi tù…) → Sốt đất → hệ số thẻ và kỹ năng ⏳ (nhân lần lượt, gồm cả ngập lụt) → phần riêng giữa hai người (đang nợ Tín dụng đen, Kỹ thuật viên ở ô điện nước) → kỹ năng giảm (Ăn vạ) → làm tròn lên. Thưởng Idol TikTok và phần của tấm pin mặt trời tính trên số tiền thực trả.
-- **Sốt đất** (`economy.landRush`; chủ phòng bật/tắt, mặc định bật): từ vòng 25 mọi tiền thuê x2, rồi cứ 10 vòng lại thêm một nấc (x3, x4…), không có trần. Bàn 48 và 56 ô bắt đầu từ vòng 20 (khối `economy` của file bàn): đông người và nhiều tiền đệm hơn nên lâu phá sản hơn. Một vòng = mỗi người còn trong ván đi một lượt. Giữa bàn cờ luôn ghi vòng hiện tại, hệ số đang áp dụng và vòng tăng kế tiếp; lúc tăng có băng thông báo. Mục đích: ván đông người chắc chắn kết thúc.
+- **Sốt đất** (`economy.landRush`; chủ phòng bật/tắt, mặc định bật): từ vòng 25 tiền thuê **đất đủ bộ** x2, rồi cứ 10 vòng lại thêm một nấc (x3, x4…), không có trần. Bàn 48 và 56 ô bắt đầu từ vòng 20 (khối `economy` của file bàn): đông người và nhiều tiền đệm hơn nên lâu phá sản hơn. Một vòng = mỗi người còn trong ván đi một lượt. Giữa bàn cờ luôn ghi vòng hiện tại, hệ số đang áp dụng và vòng tăng kế tiếp; lúc tăng có băng thông báo. Mục đích: ván đông người chắc chắn kết thúc.
+  - **Đủ bộ** là nhóm màu đủ ô (chơi đội: cả đội gộp lại), hoặc bến xe / điện nước khi chủ có từ 2 ô cùng loại (`economy.landRushHeld`). Đất lẻ, kể cả ô đã xây sớm khi chưa đủ nhóm, giữ giá thường, rồi tăng theo chậm hơn 2 nấc, tức 20 vòng (`economy.landRushLoneLag`): không ai chịu giao dịch thì ván vẫn kết thúc.
+  - **Thuế đầu cơ** (`economy.speculationTax`): khi đang Sốt đất, ai đã có một nhóm màu đủ bộ mà còn giữ đất lẻ của nhóm khác thì mỗi lần qua Hoàng thành nộp 10% giá in của từng ô lẻ, vào Quỹ khuyến học (Quỹ tắt thì nộp ngân hàng). Ô đang thế chấp vẫn tính; nhóm đã có nhà, bến xe, điện nước thì không. Chơi đội: nhóm đủ bộ tính cho cả đội, mỗi người nộp cho ô lẻ của mình.
 
 ### 4.5 Rút thẻ
 
@@ -192,7 +194,7 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 
 ### 4.8 Bãi giữ xe
 
-- Bị vào khi: dừng ô 30, thẻ CH10, CD16, EV19, CH38 (Tù nhân), tung đôi 3 lần, hoặc bị Cảnh sát bắt. Tù nhân còn có thể tự thú. Dừng ô 10 do tung xúc xắc = ghé qua.
+- Bị vào khi: dừng ô 30, thẻ CH10, CD16, EV19, CH38 (Tù nhân), tung đôi 3 lần, hoặc bị Cảnh sát bắt. Tù nhân còn có thể tự thú. Cảnh sát được hỏi trước mỗi lần: Miễn thì đứng yên tại chỗ (tung đôi lần 3 thì vẫn hết lượt tung), hết giờ chưa chọn cũng là Miễn. Dừng ô 10 do tung xúc xắc = ghé qua.
 - Ra bằng: nộp 50 (vào Quỹ nếu bật), dùng thẻ CH11, hoặc tung đôi (đi theo số đó, không tung thêm). Tối đa 3 lượt; lượt 3 trượt đôi thì bắt buộc nộp 50 rồi đi.
 - Trong Bãi giữ xe vẫn thu thuê, xây, giao dịch, thế chấp. Thẻ EV48 (Đặc xá) thả mọi người đang ở trong.
 
@@ -478,7 +480,7 @@ Con số trong hai bảng là của bàn 4 người. Bàn khác có số riêng,
 
 | ID | Nhân vật | Nội tại (+) | Kỹ năng |
 | --- | --- | --- | --- |
-| C21 | Cảnh sát | Đối thủ vào Bãi giữ xe, vì bất cứ lý do gì, thì nộp cho mình 100 | **Bắt giữ**: đưa một đối thủ vào Bãi giữ xe |
+| C21 | Cảnh sát | Đối thủ vào Bãi giữ xe, vì bất cứ lý do gì, thì nộp cho mình 100. **Người nhà**: mỗi lần chính mình sắp vào Bãi giữ xe thì được chọn Miễn (đứng yên, không mất tiền) hoặc Vào | **Bắt giữ**: đưa một đối thủ vào Bãi giữ xe |
 | C22 | Hướng dẫn viên du lịch | Sau mỗi lần qua Hoàng thành, lương tăng thêm 10 (bàn 48 và 56 ô: 20) | **Dẫn tour**: thay cho tung xúc xắc, đi thẳng về Hoàng thành lĩnh lương; mỗi đối thủ đứng trên đường về mua vé 50 |
 | C23 | Kỹ thuật viên | Trả nửa tiền thuê ở Điện lực và Nước sạch | **Tăng ca**: tung và đi thêm một lần trước lượt chính |
 | C24 | Tù nhân | Ngồi trong Bãi giữ xe: tiền thuê mọi ô của mình cao hơn 30%, và cuối mỗi lượt ở đó nhận lương 30 | **Tự thú**: thay cho tung xúc xắc, tự vào Bãi giữ xe |

@@ -13,7 +13,10 @@ import {
   makeDie,
   makeHotel,
   makeHouse,
+  makeWorks,
   makeYouMarker,
+  WORKS_STEPS,
+  type WorksKind,
 } from './models';
 import { DICE_MS, easeOutBack, slotOffset, timed, type Step, type TimedStep } from './path';
 
@@ -42,6 +45,8 @@ export interface BuildingView {
   position: number;
   houses: number;
   hotel: boolean;
+  /** Works on a station or a utility, instead of houses. */
+  works?: { kind: WorksKind; level: number };
   /** Owner's player colour (roofs / tower). */
   color: string;
 }
@@ -103,6 +108,13 @@ const MAX_RATIO = 1.5;
  * of memory (a lost context leaves a blank board).
  */
 const MAX_PIXELS = 3_000_000;
+/** Frames slower than this on average, over so many of them: draw fewer pixels from now on. */
+const SLOW_FRAME_MS = 28;
+const SLOW_FRAMES = 40;
+/** A longer gap is a pause (the page was away), not a slow frame. */
+const PAUSE_MS = 250;
+const LESS = 0.8;
+const LEAST = 0.6;
 const TOUCH_MAX_RATIO = 1.25;
 const TOUCH_MAX_PIXELS = 1_500_000;
 
@@ -155,6 +167,28 @@ const reachOf = (hotel: boolean): number => {
   return hotel ? reaches.hotel : reaches.house;
 };
 
+/** How far down its tile the ground of works is, and how much of a short tile the tallest fill (in short sides). */
+const WORKS_GROUND = 0.47;
+const WORKS_REACH = 0.45;
+/** They lean back, so the board's high camera sees their fronts and not just their roofs. */
+const WORKS_LEAN = THREE.MathUtils.degToRad(-35);
+let tallestWorks = 0;
+function standingWorks(kind: WorksKind, level: number, color?: string): THREE.Object3D {
+  const m = makeWorks(kind, level, color);
+  m.rotation.x = WORKS_LEAN;
+  const holder = new THREE.Group();
+  holder.add(m);
+  return holder;
+}
+/**
+ * Works are the same size on every side of the board, in the corner opposite the flag: a tile up
+ * the sides is low and wide, so what fits there is what they all get. `side` is a tile's short side.
+ */
+export function worksSpot(a: { x: number; y: number; w: number; h: number }, side: number): { x: number; ground: number; size: number } {
+  tallestWorks ||= Math.max(...(Object.keys(WORKS_STEPS) as WorksKind[]).map((k) => screenReach(standingWorks(k, WORKS_STEPS[k]))));
+  return { x: a.x - a.w / 2 + side * 0.29, ground: a.y - a.h / 2 + side * WORKS_GROUND, size: (side * WORKS_REACH) / tallestWorks };
+}
+
 /**
  * Where a piece's feet go (canvas px, down the screen). Where the tile has room (the tall
  * tiles of the top and bottom rows) just above its name: the figure rises over the picture
@@ -202,6 +236,9 @@ export class BoardScene {
   private maxRatio: number;
   private touch = false;
   private lost = false;
+  /** Below 1 on a device that cannot keep up (or is busy with a video call beside the game). */
+  private sharpness = 1;
+  private pace = { last: 0, frames: 0, ms: 0 };
   private canvas: HTMLCanvasElement;
   /** Called when a piece starts its arrest pause (for the 2D banner + whistle). */
   onArrest?: (playerId: string) => void;
@@ -234,9 +271,7 @@ export class BoardScene {
     this.height = Math.max(1, height);
     this.anchors = anchors;
     this.center = center;
-    const budget = this.touch ? TOUCH_MAX_PIXELS : MAX_PIXELS;
-    this.renderer.setPixelRatio(Math.min(this.maxRatio, Math.sqrt(budget / (this.width * this.height))));
-    this.renderer.setSize(this.width, this.height, false);
+    this.setPixels();
     const c = this.camera;
     c.left = -this.width / 2;
     c.right = this.width / 2;
@@ -262,6 +297,28 @@ export class BoardScene {
     }
     this.syncBuildings(keep, false);
     this.render();
+  }
+
+  private setPixels(): void {
+    const budget = this.touch ? TOUCH_MAX_PIXELS : MAX_PIXELS;
+    this.renderer.setPixelRatio(this.sharpness * Math.min(this.maxRatio, Math.sqrt(budget / (this.width * this.height))));
+    this.renderer.setSize(this.width, this.height, false);
+  }
+
+  /** Watches the frames of a walk: late ones in a row cost sharpness, not smoothness. */
+  private keepUp(now: number): void {
+    const p = this.pace;
+    const gap = now - p.last;
+    p.last = now;
+    if (gap > PAUSE_MS) return;
+    p.frames += 1;
+    p.ms += gap;
+    if (p.frames < SLOW_FRAMES) return;
+    const slow = p.ms / p.frames > SLOW_FRAME_MS;
+    p.frames = p.ms = 0;
+    if (!slow || this.sharpness <= LEAST) return;
+    this.sharpness = Math.max(LEAST, this.sharpness * LESS);
+    this.setPixels();
   }
 
   /** Screen point (canvas px) → point on the ground plane. */
@@ -448,18 +505,25 @@ export class BoardScene {
     const want = new Map(list.map((b) => [b.id, b]));
     for (const [id, b] of this.buildings) {
       const v = want.get(id);
-      if (!v || `${v.houses}:${v.hotel}:${v.color}` !== b.key) {
+      if (!v || keyOf(v) !== b.key) {
         this.scene.remove(b.obj);
         disposeObject(b.obj);
         this.buildings.delete(id);
       }
     }
     for (const v of list) {
-      if (this.buildings.has(v.id) || (!v.hotel && v.houses === 0)) continue;
+      if (this.buildings.has(v.id) || (!v.hotel && !v.houses && !v.works)) continue;
       const a = this.anchors[v.position];
       if (!a) continue;
       const street = new THREE.Group();
-      const count = v.hotel ? 1 : v.houses;
+      if (v.works) {
+        const spot = worksSpot(a, this.unit * Math.cos(ELEVATION));
+        const m = standingWorks(v.works.kind, v.works.level, v.color);
+        m.position.copy(this.groundAt(spot.x, spot.ground));
+        m.scale.setScalar(spot.size);
+        street.add(m);
+      }
+      const count = v.works ? 0 : v.hotel ? 1 : v.houses;
       const size = this.unit * (v.hotel ? HOTEL_SIZE : HOUSE_SIZE);
       const { ground, scale } = buildingSpot(a, reachOf(v.hotel) * size, reachOf(true) * this.unit * HOTEL_SIZE, a.w > a.h * 1.15);
       for (let i = 0; i < count; i++) {
@@ -471,7 +535,7 @@ export class BoardScene {
       }
       const group = flatten(street);
       this.scene.add(group);
-      this.buildings.set(v.id, { key: `${v.houses}:${v.hotel}:${v.color}`, obj: group, born: animate ? performance.now() : -1e9 });
+      this.buildings.set(v.id, { key: keyOf(v), obj: group, born: animate ? performance.now() : -1e9 });
     }
   }
 
@@ -547,8 +611,10 @@ export class BoardScene {
   start(): void {
     if (this.running || this.lost) return;
     this.running = true;
+    this.pace.last = -Infinity;
     const tick = () => {
       if (!this.running) return;
+      this.keepUp(performance.now());
       this.step();
       this.frame = requestAnimationFrame(tick);
     };
@@ -670,6 +736,8 @@ export class BoardScene {
     this.renderer.forceContextLoss();
   }
 }
+
+const keyOf = (v: BuildingView): string => `${v.houses}:${v.hotel}:${v.works?.level ?? 0}:${v.color}`;
 
 function lastTile(queue: Step[], fallback: number): number {
   for (let i = queue.length - 1; i >= 0; i--) if (queue[i].mode !== 'pause') return queue[i].tile;

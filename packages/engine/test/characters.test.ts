@@ -40,7 +40,7 @@ describe('character data', () => {
       // C18–C20: test/characters4.test.ts
       'opponent_go_donation', 'stream_fundraiser', 'tax_share', 'tax_multiplier', 'tax_audit', 'rewind', 'revive',
       // C12 / C16 reworked, C21–C30: test/characters5.test.ts
-      'build_fee', 'debtor_rent', 'jail_bounty', 'arrest', 'salary_growth', 'tour', 'rent_discount_kinds', 'overtime',
+      'build_fee', 'debtor_rent', 'jail_bounty', 'jail_choice', 'arrest', 'salary_growth', 'tour', 'rent_discount_kinds', 'overtime',
       'jail_rent_bonus', 'jail_wage', 'self_jail', 'tile_works', 'forced_purchase', 'power_pair', 'solar_panel', 'flood',
       'show_fee', 'promote', 'sail', 'doubles_royalty', 'concert', 'airport_shuttle', 'rent_bonus_properties', 'third_die',
     ]);

@@ -1,6 +1,6 @@
 /** A single 3D model turning on a small stage (purchase pop-up, character preview). */
 import * as THREE from 'three';
-import { disposeObject } from './models';
+import { disposeObject, flatten } from './models';
 
 /**
  * The stage left over from the last pop-up. Opening a GPU context and compiling its shaders takes
@@ -55,8 +55,12 @@ export class Showcase {
   }
 
   /** Replace the model; it springs in from below and keeps turning. */
-  show(model: THREE.Object3D, height = 1): void {
+  show(parts: THREE.Object3D, height = 1): void {
     this.clear();
+    // Flattened models share their materials. With materials of its own, every pop-up took its
+    // shaders along when it closed and the next one had to compile them again: a stutter with
+    // every purchase and house.
+    const model = flatten(parts);
     model.scale.setScalar(1.25 / Math.max(0.4, height));
     this.holder.add(model);
     this.born = performance.now();

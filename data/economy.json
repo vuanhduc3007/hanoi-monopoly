@@ -30,6 +30,9 @@
     "everyRounds": 10,
     "step": 1
   },
+  "landRushHeld": 2,
+  "landRushLoneLag": 2,
+  "speculationTax": 0.1,
   "monopolyBaseRentMultiplier": 2,
   "buildingLimit": {
     "houses": 48,

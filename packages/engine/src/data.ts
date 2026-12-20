@@ -175,10 +175,16 @@ export interface Economy {
    */
   mortgageSale?: { priceRate: number; graceTurns: number; perTurn: number };
   /**
-   * Sốt đất (rooms that play with it): rents rise by `step` × the normal rent in round
+   * Sốt đất (rooms that play with it): the rents of full sets rise by `step` × the normal rent in round
    * `fromRound` and again every `everyRounds` rounds, without end.
    */
   landRush?: { fromRound: number; everyRounds: number; step: number };
+  /** Stations / utilities an owner needs of a kind for the Sốt đất to raise them (left out: every rent rises). */
+  landRushHeld?: number;
+  /** How many rises later lone land starts to follow (left out: never). */
+  landRushLoneLag?: number;
+  /** Thuế đầu cơ: share of the list price per lone tile, at every pass through the start during a Sốt đất. */
+  speculationTax?: number;
   monopolyBaseRentMultiplier: number;
   buildingLimit: { houses: number; hotels: number };
   transportRent: number[];

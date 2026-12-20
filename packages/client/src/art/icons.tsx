@@ -814,36 +814,159 @@ export function Hotel({ size = 14, color = INDIGO }: { size?: number; color?: st
   );
 }
 
-/**
- * Công trình trên bến xe, sân bay, Điện lực, Nước sạch: cột điện, tháp nước hoặc mỏ neo, mỗi cấp
- * một chấm vàng.
- */
+type Draw = (color: string) => JSX.Element;
+const thin = { stroke: INK, strokeWidth: 1.1, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+/** A lightning bolt around (x, y). */
+const bolt = (x: number, y: number, k = 1) => (
+  <path d={`M${x + 1.2 * k} ${y - 5 * k} L${x - 2.8 * k} ${y + 0.6 * k} H${x - 0.3 * k} L${x - 1.3 * k} ${y + 5 * k} L${x + 2.8 * k} ${y - 1 * k} H${x + 0.4 * k} Z`} fill={GOLD} {...thin} strokeWidth={0.9} />
+);
+/** A steel pylon standing at x, `top` high, with the owner's insulators on its arms. */
+const pylon = (x: number, top: number, w: number, color: string, arms: number) => (
+  <>
+    <path d={`M${x - w} 25 L${x - 0.7} ${top} H${x + 0.7} L${x + w} 25 L${x - w * 0.55} ${top + (25 - top) * 0.55} M${x - w} 25 L${x + w * 0.55} ${top + (25 - top) * 0.55}`} fill="none" {...thin} strokeWidth={1.4} />
+    {Array.from({ length: arms }, (_, i) => {
+      const y = top + 2 + i * 3.6;
+      const r = w * 0.85 + i * 0.6;
+      return (
+        <g key={i}>
+          <path d={`M${x - r} ${y} H${x + r}`} {...thin} strokeWidth={1.5} />
+          <path d={`M${x - r} ${y} v2.2 M${x + r} ${y} v2.2`} stroke={color} strokeWidth={1.8} />
+        </g>
+      );
+    })}
+  </>
+);
+
+/** Each step another building, the last one the landmark (as the hotel is after the houses). */
+const WORKS: Record<'power' | 'water' | 'station', Draw[]> = {
+  power: [
+    // Hạ áp: cột gỗ.
+    (c) => (
+      <>
+        <rect x={10.8} y={6} width={2.4} height={19} fill={BROWN} {...thin} />
+        <rect x={4.5} y={9} width={15} height={2.2} fill={BROWN} {...thin} />
+        {[6, 12, 18].map((x) => (
+          <rect key={x} x={x - 1.1} y={5.8} width={2.2} height={3.2} fill={c} {...thin} strokeWidth={0.9} />
+        ))}
+      </>
+    ),
+    // Trung áp: trạm biến áp giữa hai cột.
+    (c) => (
+      <>
+        <path d="M4 25 V5 M20 25 V5" {...thin} stroke={INK} strokeWidth={2.4} />
+        <path d="M2 7 H22" {...thin} strokeWidth={2.4} />
+        <rect x={6.5} y={11} width={11} height={11} rx={1} fill={c} {...thin} />
+        <path d="M9 11 V8 M15 11 V8" {...thin} strokeWidth={1.6} />
+        {bolt(12, 16.5, 0.9)}
+      </>
+    ),
+    // Cao áp: một tháp thép.
+    (c) => pylon(12, 2, 6.5, c, 2),
+    // Siêu cao áp: hai tháp, nhà điều khiển và tia điện.
+    (c) => (
+      <>
+        {pylon(5.4, 2, 4.2, c, 3)}
+        {pylon(18.6, 2, 4.2, c, 3)}
+        <rect x={7.4} y={16.5} width={9.2} height={8.5} fill={c} {...thin} />
+        <rect x={6.6} y={14.8} width={10.8} height={2} fill={GOLD} {...thin} strokeWidth={0.9} />
+        {bolt(12, 8.4, 1.35)}
+      </>
+    ),
+  ],
+  water: [
+    // Giếng khoan.
+    (c) => (
+      <>
+        <path d="M6.5 19 V10 M17.5 19 V10" {...thin} strokeWidth={1.8} />
+        <path d="M3.5 11 L12 4.5 L20.5 11 Z" fill={c} {...thin} />
+        <path d="M5 18 H19 V24 Q12 26 5 24 Z" fill={PAPER} {...thin} />
+        <ellipse cx={12} cy={18} rx={7} ry={2} fill={SKY} {...thin} />
+      </>
+    ),
+    // Trạm bơm: nhà bơm và bồn nước.
+    (c) => (
+      <>
+        <rect x={2.5} y={14} width={10.5} height={11} fill={PAPER} {...thin} />
+        <path d="M1 14.5 L7.8 8 L14.5 14.5 Z" fill={c} {...thin} />
+        <rect x={5.8} y={18.5} width={4} height={6.5} fill={BROWN} {...thin} strokeWidth={0.8} />
+        <rect x={15} y={8} width={7.5} height={17} rx={1.2} fill={SKY} {...thin} />
+        <rect x={14.6} y={6.6} width={8.3} height={3} rx={1} fill={c} {...thin} strokeWidth={0.9} />
+      </>
+    ),
+    // Nhà máy nước: tháp nước và hai bể.
+    (c) => (
+      <>
+        <path d="M9 25 L10 13 M15 25 L14 13 M9.6 19 H14.4" fill="none" {...thin} strokeWidth={1.7} />
+        <path d="M4.5 6.5 H19.5 V11 Q12 16.5 4.5 11 Z" fill={SKY} {...thin} />
+        <path d="M3.8 6.8 L12 1.5 L20.2 6.8 Z" fill={c} {...thin} />
+        <rect x={1.4} y={18.5} width={6.4} height={6.5} rx={1} fill={PAPER} {...thin} />
+        <rect x={16.2} y={18.5} width={6.4} height={6.5} rx={1} fill={PAPER} {...thin} />
+      </>
+    ),
+    // Thủy cung: mái vòm nước giữa hai tháp vàng.
+    (c) => (
+      <>
+        <path d="M5 17 Q5 7 12 7 Q19 7 19 17 Z" fill={SKY} {...thin} />
+        <path d="M12 7 V1.5" {...thin} stroke={GOLD} strokeWidth={1.6} />
+        <path d="M9.5 13.5 q2.5 -2.6 5 0 q-2.5 2.6 -5 0 Z M14.5 13.5 l1.8 -1.3 v2.6 Z" fill={GOLD} {...thin} strokeWidth={0.8} />
+        <rect x={4.5} y={17} width={15} height={8} fill={c} {...thin} />
+        <path d="M4.5 17.6 H19.5" stroke={GOLD} strokeWidth={1.6} />
+        <path d="M9.8 25 V21.4 Q12 18.8 14.2 21.4 V25 Z" fill={INK} />
+        {[2.9, 21.1].map((x) => (
+          <g key={x}>
+            <rect x={x - 2} y={9.5} width={4} height={15.5} fill={PAPER} {...thin} />
+            <path d={`M${x - 2.5} 9.8 L${x} 3.5 L${x + 2.5} 9.8 Z`} fill={GOLD} {...thin} strokeWidth={0.9} />
+          </g>
+        ))}
+      </>
+    ),
+  ],
+  station: [
+    // Bến đậu: cầu tàu, cọc neo, cờ hiệu.
+    (c) => (
+      <>
+        <path d="M5 21 V25 M18 21 V25" {...thin} strokeWidth={2.2} />
+        <rect x={2} y={18.5} width={20} height={3.2} fill={BROWN} {...thin} />
+        <path d="M5 18.5 V13.8 H4 V11.5 H10 V13.8 H9 V18.5 Z" fill={INK} />
+        <path d="M15.5 18.5 V5" {...thin} strokeWidth={1.6} />
+        <path d="M15.5 5 L22.5 7.6 L15.5 10.4 Z" fill={c} {...thin} />
+      </>
+    ),
+    // Kho hàng: nhà kho và thùng hàng.
+    (c) => (
+      <>
+        <rect x={2.5} y={12} width={19} height={13} fill={PAPER} {...thin} />
+        <path d="M1 12.6 L12 4.5 L23 12.6 Z" fill={c} {...thin} />
+        <rect x={11.5} y={15.5} width={7} height={9.5} fill={BROWN} {...thin} />
+        <rect x={3.2} y={18.4} width={6.6} height={6.6} fill={GOLD} {...thin} />
+        <path d="M3.2 18.4 L9.8 25 M9.8 18.4 L3.2 25" {...thin} strokeWidth={0.8} />
+      </>
+    ),
+    // Sào huyệt: lũy đá, hải đăng và lá cờ của thuyền trưởng.
+    (c) => (
+      <>
+        <path d="M15.8 25 L16.8 7.5 H21.2 L22.4 25 Z" fill={PAPER} {...thin} />
+        <path d="M16.4 14.5 H21.7 L22 19 H16.1 Z" fill={c} {...thin} strokeWidth={0.8} />
+        <rect x={16.6} y={4.4} width={4.8} height={3.4} fill={GOLD} {...thin} />
+        <path d="M15.8 4.6 L19 1.2 L22.2 4.6 Z" fill={c} {...thin} />
+        <path d="M1 25 V15.5 H3.6 V17.5 H6 V15.5 H8.6 V17.5 H11 V15.5 H13.6 V17.5 H16 V25 Z" fill={BROWN} {...thin} />
+        <path d="M5.8 25 V21.8 Q8 19.4 10.2 21.8 V25 Z" fill={INK} />
+        <path d="M4.2 15.5 V1.8" {...thin} strokeWidth={1.5} />
+        <path d="M4.2 2 H13.6 L11.8 5.6 L13.6 9.2 H4.2 Z" fill={INK} {...thin} />
+        <circle cx={8.2} cy={5} r={1.7} fill={PAPER} />
+        <path d="M6.4 7.6 H10" stroke={PAPER} strokeWidth={1.1} strokeLinecap="round" />
+      </>
+    ),
+  ],
+};
+
+/** Công trình trên bến xe, sân bay, Điện lực, Nước sạch: mỗi cấp một hình, cấp cuối là công trình lớn. */
 export function Works({ kind, level, color = RED, size }: { kind: string; level: number; color?: string; size?: number }) {
-  const line = { stroke: INK, strokeWidth: 1.2, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  const steps = WORKS[kind === 'power' || kind === 'water' ? kind : 'station'];
+  const step = Math.min(Math.max(1, level), steps.length);
   return (
-    <svg viewBox="0 0 20 22" width={size} height={size && size * 1.1} className="works" aria-hidden>
-      {kind === 'power' ? (
-        <>
-          <path d="M6 17 L9.2 2 H10.8 L14 17 M7 12 L13.6 15.5 M13 12 L6.4 15.5 M8 7.5 L12.8 11 M12 7.5 L7.2 11" fill="none" {...line} />
-          <path d="M3.5 5.5 H16.5 M5 8.8 H15" fill="none" {...line} strokeWidth={1.6} />
-          <path d="M3.5 5.5 v2 M16.5 5.5 v2" fill="none" stroke={color} strokeWidth={2} />
-        </>
-      ) : kind === 'water' ? (
-        <>
-          <path d="M6.5 17 L8 10 M13.5 17 L12 10 M7 14 H13" fill="none" {...line} />
-          <path d="M4.5 4 H15.5 V9 Q10 12.5 4.5 9 Z" fill={SKY} {...line} />
-          <path d="M4 4 L10 1 L16 4 Z" fill={color} {...line} />
-        </>
-      ) : (
-        <>
-          <circle cx={10} cy={3.2} r={1.9} fill={color} {...line} />
-          <path d="M10 5.2 V16 M6.2 7.6 H13.8" fill="none" {...line} strokeWidth={1.8} />
-          <path d="M3 10.5 Q4 16.4 10 16.6 Q16 16.4 17 10.5 M3 10.5 l-.9 2.3 M3 10.5 l2.3 1.2 M17 10.5 l.9 2.3 M17 10.5 l-2.3 1.2" fill="none" {...line} strokeWidth={1.6} />
-        </>
-      )}
-      {Array.from({ length: level }, (_, i) => (
-        <circle key={i} cx={10 + (i - (level - 1) / 2) * 4.4} cy={19.8} r={1.7} fill={GOLD} stroke={INK} strokeWidth={0.8} />
-      ))}
+    <svg viewBox="0 0 24 26" width={size} height={size && (size * 26) / 24} className={`works${step === steps.length ? ' works-top' : ''}`} aria-hidden>
+      {steps[step - 1](color)}
     </svg>
   );
 }
@@ -853,6 +976,9 @@ export function Flag({ color, mortgaged = false }: { color: string; mortgaged?: 
   return (
     <svg viewBox="0 0 16 20" className="flag" aria-hidden>
       <ellipse cx={3.2} cy={18.6} rx={2.6} ry={1} fill={INK} opacity={0.35} />
+      {/* A white edge keeps it apart from the picture behind. Drawn, not a CSS shadow: one of those
+          per owned tile made every repaint of a late board half as dear again. */}
+      <path d={mortgaged ? 'M3.2 1 V18.6 M3.8 2 L8.5 2.4 L8 11 L3.8 10.2 Z' : 'M3.2 1 V18.6 M3.8 1.6 C7 0.4 9.5 3.4 15 1.8 L13 5.6 L15 9.4 C9.5 11 7 8 3.8 9.2 Z'} fill="none" stroke="#fff" strokeWidth={3.4} strokeLinejoin="round" strokeLinecap="round" />
       <line x1={3.2} y1={1} x2={3.2} y2={18.6} stroke={BROWN} strokeWidth={1.6} strokeLinecap="round" />
       {mortgaged ? (
         <>

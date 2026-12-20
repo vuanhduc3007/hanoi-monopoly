@@ -234,6 +234,20 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
         </>
       );
       break;
+    case 'jailChoice':
+      body = (
+        <>
+          <p className="rent-due">{t.act.jailChoice}</p>
+          <div className="buttons">
+            <button className="primary" onClick={() => act({ type: 'jailChoice', go: false })}>
+              {t.act.jailSkip}
+            </button>
+            <button onClick={() => act({ type: 'jailChoice', go: true })}>{t.act.jailGo}</button>
+          </div>
+          <p className="muted">{t.act.jailChoiceHint}</p>
+        </>
+      );
+      break;
     case 'revealCard':
       body = <p>{t.act.flipHint}</p>;
       break;
@@ -859,6 +873,7 @@ function betHint(rule: Record<string, unknown>, amount: number): string {
 function reasonOf(reason: string): string {
   if (reason === 'TAX1' || reason === 'TAX2') return ` (${tileName(reason)})`;
   if (reason === 'jailFine') return ' (phạt Bãi giữ xe)';
+  if (reason === 'speculation') return ` (${t.reasons.speculation})`;
   if (D.cards[reason]) return ` (${cardName(reason)})`;
   return '';
 }

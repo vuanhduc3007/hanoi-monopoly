@@ -16,6 +16,8 @@ export {
   netWorth,
   raisableCash,
   landRush,
+  landRushLone,
+  landRushOn,
   listedRentOf,
   ownerRentFactorOf,
   salaryOf,
@@ -30,6 +32,7 @@ export {
   concertTicketOf,
   tourGuestsOf,
   sideOfTile,
+  speculationOf,
 } from './engine';
 export type { ProposeBlock } from './assets';
 export type { RewindBlock } from './timeRewind';

@@ -138,6 +138,60 @@ describe('3D pieces stand on their own tile', () => {
     expect(drawn(group(3)).tall).toBeGreaterThan(anchors[3].w * 0.6);
   });
 
+  it('works are the same size on every side of the board: Ga Hà Nội had big ones, Sân bay Nội Bài small ones', () => {
+    const anchors = board(8);
+    anchors[25] = { x: 480, y: 65, w: 87.8, h: 130, nameTop: 75 };
+    anchors[35] = { x: 985, y: 500, w: 130, h: 87.8, nameTop: 496 };
+    scene.resize(W, H, anchors, { x: 525, y: 630 });
+    const works = (position: number, level: number) => ({ id: `T${position}`, position, houses: 0, hotel: false, works: { kind: 'station' as const, level }, color: '#b8312f' });
+    const tiles = [5, 15, 25, 35];
+    const inner = scene as unknown as { camera: THREE.Camera; buildings: Map<string, { obj: THREE.Group }> };
+    const tall: number[][] = [];
+    for (const level of [1, 2, 3]) {
+      scene.sync([piece(0)], tiles.map((p) => works(p, level)));
+      vi.advanceTimersByTime(3000);
+      tall.push(
+        tiles.map((p) => {
+          const o = inner.buildings.get(`T${p}`)!.obj;
+          o.updateMatrixWorld(true);
+          const v = new THREE.Vector3();
+          const a = anchors[p];
+          let [top, bottom, right] = [Infinity, -Infinity, -Infinity];
+          o.traverse((c) => {
+            const pos = (c as THREE.Mesh).isMesh ? (c as THREE.Mesh).geometry.getAttribute('position') : undefined;
+            for (let i = 0; pos && i < pos.count; i++) {
+              v.fromBufferAttribute(pos, i).applyMatrix4(c.matrixWorld).project(inner.camera);
+              top = Math.min(top, ((1 - v.y) / 2) * H);
+              bottom = Math.max(bottom, ((1 - v.y) / 2) * H);
+              right = Math.max(right, ((v.x + 1) / 2) * W);
+            }
+          });
+          // On its own tile, and left of the owner's flag.
+          expect(top).toBeGreaterThanOrEqual(a.y - a.h / 2 - 1);
+          expect(right).toBeLessThan(a.x + a.w * 0.25);
+          return bottom - top;
+        }),
+      );
+    }
+    for (const row of tall) expect(Math.max(...row) / Math.min(...row)).toBeLessThan(1.1);
+  });
+
+  it('a device that cannot keep up draws fewer pixels, down to a limit; a fast one keeps them all', () => {
+    const inner = scene as unknown as { keepUp: (now: number) => void; sharpness: number };
+    let now = 0;
+    const frames = (n: number, ms: number) => {
+      for (let i = 0; i < n; i++) inner.keepUp((now += ms));
+    };
+    frames(400, 17);
+    expect(inner.sharpness).toBe(1);
+    frames(50, 400); // the page was in the background: a pause, not slowness
+    expect(inner.sharpness).toBe(1);
+    frames(90, 45);
+    expect(inner.sharpness).toBeLessThan(1);
+    frames(1000, 45);
+    expect(inner.sharpness).toBe(0.6);
+  });
+
   it('your BẠN tag stays on your tile: beside your head on a short side tile, where the next tile\'s name is', () => {
     // The tag is drawn on a canvas: any 2D context will do here.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(new Proxy({}, { get: () => () => undefined, set: () => true }) as never);

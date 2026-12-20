@@ -324,3 +324,51 @@ describe('invite links', () => {
     expect(net.invitedRoom('not an address', 'neither is this')).toBe('');
   });
 });
+
+describe('waking the server from the itch.io page', () => {
+  const answer = (ok: boolean, body: unknown = { ok: true }) => ({ ok, json: async () => body }) as Response;
+  const calls = vi.fn();
+  beforeEach(() => {
+    calls.mockReset();
+    vi.stubGlobal('fetch', calls);
+    vi.stubEnv('VITE_SERVER_URL', 'wss://far.example');
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('calls again and again until the server really answers, then says so and stops', async () => {
+    calls
+      .mockRejectedValueOnce(new TypeError('network'))
+      .mockResolvedValueOnce(answer(false)) // the host's own "starting up" page
+      .mockResolvedValue(answer(true));
+    const stop = net.wakeServer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(String(calls.mock.calls[0][0])).toBe('https://far.example/health');
+    expect(store.get().server).toBe('waking');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(store.get().server).toBe('ready');
+    expect(calls).toHaveBeenCalledTimes(3);
+    stop();
+  });
+
+  it('a held request: "waking" after a moment; back on the page it asks again; gone from home it stops', async () => {
+    let up: (r: Response) => void = () => undefined;
+    calls.mockImplementationOnce(() => new Promise((ok) => (up = ok))).mockResolvedValue(answer(true));
+    const stop = net.wakeServer();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.get().server).toBeNull();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(store.get().server).toBe('waking');
+    up(answer(true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.get().server).toBe('ready');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(calls).toHaveBeenCalledTimes(2);
+    stop();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toHaveBeenCalledTimes(2);
+  });
+});

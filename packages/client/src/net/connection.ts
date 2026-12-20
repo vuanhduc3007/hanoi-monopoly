@@ -406,10 +406,49 @@ export function joinRoom(code: string, name: string, spectator = false): Promise
   });
 }
 
-/** The server goes to sleep when nobody plays: wake it while the player is still on the home screen. */
-export function wakeServer(): void {
+/** No answer for this long: say that the server is waking up. */
+const ASLEEP_MS = 2500;
+/** A sleeping server's host holds the request until it is up, about a minute. */
+const HEALTH_MS = 70_000;
+const HEALTH_PAUSE_MS = 3000;
+
+/**
+ * The server goes to sleep when nobody plays: wake it while the player is still on the home
+ * screen. One call used to do, and a failed one was never noticed; now it calls until the
+ * server really answers, and again when the player comes back to the page. What it finds is in
+ * `store.server`. Returns what stops it.
+ */
+export function wakeServer(): () => void {
   const url = new URL(serverUrl().replace(/^ws/, 'http'));
-  if (url.host !== location.host) void fetch(`${url.origin}/health`, { mode: 'no-cors' }).catch(() => undefined);
+  if (url.host === location.host) return () => undefined; // the page itself came from there
+  let stopped = false;
+  let calling = false;
+  let next: ReturnType<typeof setTimeout> | undefined;
+  const call = async () => {
+    if (stopped || calling) return;
+    calling = true;
+    clearTimeout(next);
+    const silent = setTimeout(() => !stopped && store.set({ server: 'waking' }), ASLEEP_MS);
+    const abort = new AbortController();
+    const late = setTimeout(() => abort.abort(), HEALTH_MS);
+    const up = await fetch(`${url.origin}/health`, { cache: 'no-store', signal: abort.signal })
+      .then(async (r) => r.ok && (await r.json()).ok === true)
+      .catch(() => false);
+    clearTimeout(silent);
+    clearTimeout(late);
+    calling = false;
+    if (stopped) return;
+    store.set({ server: up ? 'ready' : 'waking' });
+    if (!up) next = setTimeout(call, HEALTH_PAUSE_MS);
+  };
+  const back = () => document.visibilityState === 'visible' && void call();
+  document.addEventListener('visibilitychange', back);
+  void call();
+  return () => {
+    stopped = true;
+    clearTimeout(next);
+    document.removeEventListener('visibilitychange', back);
+  };
 }
 
 // ---------------------------------------------------------------- coming back

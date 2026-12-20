@@ -10,6 +10,8 @@ import { expireEffectsOf, isImmune } from './effects';
 import { owesTo, repayTasks } from './loans';
 import { gain, payTask } from './money';
 import { charactersOf, combined, rolesOf, skillAvailable, skillOf, trait, traitsOf } from './roles';
+import { landRushSteps } from './rent';
+import { speculation } from './speculation';
 import { blockRewind, recordFlow, rewindBlock, snapshotTurn, splitFlow } from './timeRewind';
 import type { DeckName, Effect, PayTask, PlayerState, Task } from './types';
 
@@ -339,7 +341,8 @@ export function onPassGo(c: Ctx, p: PlayerState): Task[] {
     if (toFund) c.s.fund += amount;
     emit(c, 'payment', { from: p.id, to: { kind: toFund ? 'fund' : 'bank' }, amount, kind: 'fee', reason: 'goDonation' });
   }
-  return repayTasks(c, p);
+  const hoard = landRushSteps(c) > 0 ? speculation(c, p).amount : 0;
+  return [...repayTasks(c, p), ...(hoard ? [payTask(p.id, { kind: 'fund' }, hoard, 'tax', 'speculation')] : [])];
 }
 
 /** Extra tasks / overrides when a player stops on a tile. */

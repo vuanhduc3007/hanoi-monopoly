@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { tradeSuggestions, whyCantPropose, type PlayerState, type PublicState, type Trade as TradeT, type TradeBundle } from '@hanoi-monopoly/engine';
+import { speculationOf, tradeSuggestions, whyCantPropose, type PlayerState, type PublicState, type Trade as TradeT, type TradeBundle } from '@hanoi-monopoly/engine';
 import { groupName, money, t, teamName, tileName } from '../i18n/vi';
 import { D } from '../lib/gameData';
 import { tradePreview } from '../lib/tradePreview';
@@ -135,6 +135,7 @@ export function Trade({
     setUnmortgage([]);
     setReplaces(undefined);
   };
+  const hoard = speculationOf(state, self.id, D);
   const suggestions = tips ? tradeSuggestions(state, self.id, D) : [];
   // Against offer spam: one waiting offer per partner, a few per turn.
   const block = partner ? whyCantPropose(state, self.id, partner.to, D, !!countering) : null;
@@ -143,6 +144,9 @@ export function Trade({
     <Modal title={t.trade.title} onClose={onClose} wide>
       <Coach state={state} room={room} scope="trade" />
       {team && <p className="muted">{t.trade.teamHint}</p>}
+      {hoard.now && hoard.amount > 0 && (
+        <p className="table-note">{t.trade.speculation(hoard.tiles.map(tileName).join(', '), money(hoard.amount))}</p>
+      )}
       {incoming.map((x) => (
         <Incoming
           key={x.id}

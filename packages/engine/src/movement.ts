@@ -6,6 +6,7 @@ import { concertTickets, shuttle } from './detours';
 import { effectsFor } from './effects';
 import { cardPay, gain, payTask } from './money';
 import { gambleAmount, gambleRule, gambleWorst, isPick } from './sicbo';
+import { trait } from './roles';
 import { rewindBlock } from './timeRewind';
 import type { LandContext, PlayerState, SicboPick, Task } from './types';
 
@@ -29,7 +30,16 @@ export function execMoveTo(c: Ctx, p: PlayerState, position: number, ctx?: LandC
   pushFront(c, ...due, ...concertTickets(c, p, from, steps), { t: 'land', player: p.id, ctx });
 }
 
-export function execGoToJail(c: Ctx, p: PlayerState): void {
+/**
+ * On the way to Bãi giữ xe. Cảnh sát (`jail_choice`) is asked first whether he goes at all;
+ * `asked`: he said yes, or he is going of his own accord (Tự thú).
+ */
+export function execGoToJail(c: Ctx, p: PlayerState, asked = false): void {
+  if (!asked && !p.inJail && trait(c, p, 'jail_choice')) {
+    c.s.pending = { type: 'jailChoice', player: p.id };
+    emit(c, 'decisionRequired', { decision: 'jailChoice', player: p.id });
+    return;
+  }
   p.position = c.d.board.findIndex((t) => t.ref === 'JAIL');
   p.inJail = true;
   p.jailTurns = 0;
@@ -37,6 +47,15 @@ export function execGoToJail(c: Ctx, p: PlayerState): void {
   if (c.s.players[c.s.turn.current].id === p.id) c.s.turn.extraRoll = false;
   emit(c, 'jailed', { player: p.id });
   pushFront(c, ...onJailed(c, p));
+}
+
+/** Cảnh sát's answer: in, or on with the turn from where he stands. */
+export function chooseJail(c: Ctx, p: PlayerState, go: boolean): void {
+  const pend = c.s.pending;
+  if (pend?.type !== 'jailChoice' || pend.player !== p.id) fail('Nobody asked');
+  c.s.pending = null;
+  if (go) pushFront(c, { t: 'goToJail', player: p.id, asked: true });
+  else emit(c, 'goToJailIgnored', { player: p.id, choice: true });
 }
 
 export function leaveJail(c: Ctx, p: PlayerState, how: string): void {

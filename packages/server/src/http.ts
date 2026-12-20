@@ -33,7 +33,12 @@ export function createHttpHandler(o: HttpOptions = {}) {
   return (req: IncomingMessage, res: ServerResponse): void => {
     const url = new URL(req.url ?? '/', 'http://local');
     if (url.pathname === '/health') {
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        // The itch.io page lives elsewhere and asks whether the server is awake.
+        'access-control-allow-origin': '*',
+      });
       res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - startedAt) / 1000) }));
       return;
     }

@@ -92,6 +92,7 @@ import {
   declineBuy,
   execAuction,
   execGain,
+  chooseJail,
   execGoToJail,
   execLand,
   execMove,
@@ -100,7 +101,8 @@ import {
   execTax,
   leaveJail,
 } from './movement';
-import { execRent, landRushFactor, landRushSteps, listedRent } from './rent';
+import { execRent, landRushFactor, landRushSteps, landRushStepsOn, listedRent, loneSteps } from './rent';
+import { speculation } from './speculation';
 import { rolesOf, skillOf } from './roles';
 import { openSicbo, placeBet, resolveGamble, timeoutBet } from './sicbo';
 import { rollDice, rollDie, shuffle } from './rng';
@@ -333,7 +335,7 @@ function execTask(c: Ctx, t: Task): void {
     case 'returnCard':
       return execReturnCard(c, t.cardId);
     case 'goToJail':
-      return execGoToJail(c, getPlayer(c, t.player));
+      return execGoToJail(c, getPlayer(c, t.player), t.asked);
     case 'leaveJail':
       return leaveJail(c, getPlayer(c, t.player), t.how ?? 'fine');
     case 'offerBuy':
@@ -607,7 +609,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       useUpSkill(c, p, sk.type);
       skipRoll(c);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
-      pushFront(c, { t: 'goToJail', player: p.id }, { t: 'afterRoll', player: p.id });
+      pushFront(c, { t: 'goToJail', player: p.id, asked: true }, { t: 'afterRoll', player: p.id });
       return;
     case 'solar_panel': {
       // Lắp điện mặt trời: from now on every rent paid on that tile brings him a share.
@@ -1047,6 +1049,8 @@ function dispatch(c: Ctx, a: Action): void {
       pushFront(c, pend.task);
       return;
     }
+    case 'jailChoice':
+      return chooseJail(c, getPlayer(c, a.player), a.go === true);
     case 'payDebt': {
       const pend = c.s.pending;
       if (pend?.type !== 'liquidation' || pend.player !== a.player) fail('No debt to pay');
@@ -1103,6 +1107,8 @@ function timeout(c: Ctx): void {
     case 'payTax':
     case 'eventCancel':
       return declineSkill(c, getPlayer(c, pend.player));
+    case 'jailChoice':
+      return chooseJail(c, getPlayer(c, pend.player), false);
     case 'liquidation':
       return declareBankruptcy(c);
     case 'inheritMortgage':
@@ -1192,6 +1198,28 @@ export function landRush(
     factor: landRushFactor(c),
     next: { round: rule.fromRound + steps * rule.everyRounds, factor: landRushFactor(c, steps + 1) },
   };
+}
+
+/** Sốt đất: the factor on lone land now (1 until it follows the full sets). */
+export function landRushLone(state: Pick<GameState, 'turn' | 'config'>, data?: GameData): number {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return landRushFactor(c, loneSteps(c));
+}
+
+/** Sốt đất on one tile: the factor its rent carries now (lone land lags behind full sets). */
+export function landRushOn(state: StateLike, propertyId: string, data?: GameData): number {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const owner = state.ownables[propertyId].owner;
+  return owner ? landRushFactor(c, landRushStepsOn(c, owner, propertyId)) : 1;
+}
+
+/**
+ * Thuế đầu cơ: the lone tiles `playerId` would pay for and what it comes to at the next pass
+ * through the start. Before the Sốt đất starts too (`now` false), so that the page can warn.
+ */
+export function speculationOf(state: StateLike, playerId: PlayerId, data?: GameData): { tiles: string[]; amount: number; now: boolean } {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return { ...speculation(c, getPlayer(c, playerId)), now: landRushSteps(c) > 0 };
 }
 
 /**

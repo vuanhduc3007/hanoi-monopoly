@@ -95,29 +95,35 @@ export function Celebration({ state, room }: { state: PublicState; room: RoomVie
   return (
     <div className="celebration" key={current.key} role="status" onClick={() => setCurrent(null)}>
       {group && <div className="celebration-band" style={{ background: D.groups[group].color }} />}
-      {current.kind === 'works' ? (
-        <span className="celebration-works">
-          <Works kind={artFor(current.propertyId) ?? ''} level={current.level!} color={color} size={110} />
-        </span>
-      ) : (
-        <Model3D
-          id={`${current.key}`}
-          make={(m) => (current.kind === 'buy' ? m.makeDeed(color) : current.kind === 'hotel' ? m.makeHotel(color) : m.makeHouse(color))}
-          height={current.kind === 'hotel' ? 1.3 : current.kind === 'house' ? 0.75 : 1.05}
-          size={170}
-          fallback={
-            current.kind === 'buy' ? (
-              <span className="celebration-flag">
-                <Flag color={color} />
-              </span>
-            ) : current.kind === 'hotel' ? (
-              <Hotel size={64} />
-            ) : (
-              <House size={56} />
-            )
-          }
-        />
-      )}
+      <Model3D
+        id={`${current.key}`}
+        make={(m) =>
+          current.kind === 'works'
+            ? m.makeWorks(m.worksKind(artFor(current.propertyId) ?? ''), current.level!, color)
+            : current.kind === 'buy'
+              ? m.makeDeed(color)
+              : current.kind === 'hotel'
+                ? m.makeHotel(color)
+                : m.makeHouse(color)
+        }
+        height={current.kind === 'works' || current.kind === 'hotel' ? 1.3 : current.kind === 'house' ? 0.75 : 1.05}
+        size={170}
+        fallback={
+          current.kind === 'works' ? (
+            <span className="celebration-works">
+              <Works kind={artFor(current.propertyId) ?? ''} level={current.level!} color={color} size={110} />
+            </span>
+          ) : current.kind === 'buy' ? (
+            <span className="celebration-flag">
+              <Flag color={color} />
+            </span>
+          ) : current.kind === 'hotel' ? (
+            <Hotel size={64} />
+          ) : (
+            <House size={56} />
+          )
+        }
+      />
       <div className="celebration-text" style={{ borderColor: color }}>
         {text}
         {current.price !== undefined && <span className="muted"> · {money(current.price)}</span>}

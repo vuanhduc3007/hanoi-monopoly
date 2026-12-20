@@ -480,6 +480,154 @@ export function makeHotel(ownerColor: number | string = COLORS.indigo): THREE.Gr
   return g;
 }
 
+// ---------------------------------------------------------------- works on stations and utilities
+
+/** Whose works: Phú thợ điện's, Thủy Tinh's, Thuyền trưởng's. */
+export type WorksKind = 'power' | 'water' | 'station';
+
+const box = (w: number, h: number, d: number, color: number | string, x: number, y: number, z = 0, ink = 0.06) =>
+  at(inked(new THREE.BoxGeometry(w, h, d), color, ink), x, y, z);
+const tube = (top: number, bottom: number, h: number, color: number | string, x: number, y: number, z = 0, sides = 12) =>
+  at(inked(new THREE.CylinderGeometry(top, bottom, h, sides), color, 0.08), x, y, z);
+/** A square roof with its sides to the front. */
+const roof = (r: number, h: number, color: number | string, x: number, y: number, z = 0) => {
+  const m = at(inked(new THREE.ConeGeometry(r, h, 4), color, 0.06), x, y, z);
+  m.rotation.y = Math.PI / 4;
+  return m;
+};
+
+/** A steel pylon: four legs to a point, arms with the owner's insulators. */
+function pylon(h: number, x: number, color: number | string, arms: number): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [tube(0.04, 0.2, h, COLORS.sky, x, h / 2, 0, 4), tube(0.05, 0.05, 0.06, COLORS.gold, x, h + 0.02)];
+  for (let i = 0; i < arms; i++) {
+    const y = h * (0.9 - i * 0.2);
+    const w = 0.4 + i * 0.1;
+    out.push(box(w, 0.05, 0.06, COLORS.ink, x, y));
+    for (const side of [-1, 1]) out.push(tube(0.045, 0.045, 0.12, color, x + (side * w) / 2, y - 0.08, 0, 6));
+  }
+  return out;
+}
+
+/** A lightning bolt, seen from the front. */
+function bolt(size: number, x: number, y: number, z: number): THREE.Object3D {
+  const s = new THREE.Shape();
+  for (const [i, [px, py]] of [[0.1, 0.5], [-0.28, -0.06], [-0.02, -0.06], [-0.12, -0.5], [0.28, 0.1], [0.04, 0.1]].entries()) {
+    if (i) s.lineTo(px * size, py * size);
+    else s.moveTo(px * size, py * size);
+  }
+  return at(inked(new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), COLORS.gold, 0.1), x, y, z);
+}
+
+const WORKS: Record<WorksKind, ((color: number | string) => THREE.Object3D[])[]> = {
+  power: [
+    // Hạ áp: a wooden pole with one arm.
+    (c) => [
+      tube(0.05, 0.07, 0.85, COLORS.brown, 0, 0.43, 0, 8),
+      box(0.56, 0.07, 0.07, COLORS.brown, 0, 0.72),
+      ...[-0.22, 0, 0.22].map((x) => tube(0.05, 0.05, 0.11, c, x, 0.81, 0, 6)),
+    ],
+    // Trung áp: a transformer between two poles.
+    (c) => [
+      ...[-0.3, 0.3].map((x) => tube(0.045, 0.055, 0.95, COLORS.brown, x, 0.48, 0, 8)),
+      box(0.78, 0.07, 0.08, COLORS.brown, 0, 0.88),
+      box(0.42, 0.4, 0.34, c, 0, 0.42),
+      ...[-0.12, 0.12].map((x) => tube(0.04, 0.04, 0.16, COLORS.paper, x, 0.7, 0, 6)),
+      bolt(0.3, 0, 0.42, 0.19),
+    ],
+    // Cao áp: one tall steel pylon.
+    (c) => [box(0.5, 0.06, 0.5, COLORS.paper, 0, 0.03), ...pylon(1.12, 0, c, 2)],
+    // Siêu cao áp: twin pylons over a control house, and the bolt that says it all.
+    (c) => [
+      box(1.15, 0.07, 0.6, COLORS.paper, 0, 0.035),
+      ...pylon(1.3, -0.38, c, 3),
+      ...pylon(1.3, 0.38, c, 3),
+      box(0.4, 0.42, 0.4, c, 0, 0.28, 0.12),
+      box(0.46, 0.07, 0.46, COLORS.gold, 0, 0.52, 0.12),
+      bolt(0.62, 0, 0.95, 0.1),
+    ],
+  ],
+  water: [
+    // Giếng khoan: a round well under a little roof.
+    (c) => [
+      tube(0.27, 0.27, 0.26, COLORS.paper, 0, 0.13),
+      tube(0.2, 0.2, 0.03, COLORS.sky, 0, 0.27),
+      ...[-0.22, 0.22].map((x) => tube(0.03, 0.03, 0.5, COLORS.brown, x, 0.45, 0, 6)),
+      roof(0.42, 0.24, c, 0, 0.8),
+    ],
+    // Trạm bơm: a pump house and its tank.
+    (c) => [
+      box(0.44, 0.42, 0.4, COLORS.paper, -0.18, 0.21),
+      roof(0.4, 0.24, c, -0.18, 0.54),
+      tube(0.2, 0.2, 0.62, COLORS.sky, 0.28, 0.31),
+      tube(0.21, 0.21, 0.07, c, 0.28, 0.64),
+    ],
+    // Nhà máy nước: a tower with a big bowl, and two tanks.
+    (c) => [
+      ...[-0.16, 0.16].map((x) => tube(0.035, 0.035, 0.75, COLORS.ink, x, 0.38, 0, 6)),
+      tube(0.34, 0.22, 0.36, COLORS.sky, 0, 0.88),
+      at(inked(new THREE.ConeGeometry(0.4, 0.2, 14), c, 0.06), 0, 1.15, 0),
+      ...[-0.3, 0.3].map((x) => tube(0.17, 0.17, 0.28, COLORS.paper, x, 0.14, 0.12)),
+    ],
+    // Thủy cung: a dome of water between two towers with golden tops.
+    (c) => [
+      box(1.2, 0.12, 0.7, COLORS.paper, 0, 0.06),
+      tube(0.42, 0.42, 0.26, c, 0, 0.25),
+      at(inked(new THREE.SphereGeometry(0.42, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), COLORS.sky, 0.04), 0, 0.38, 0),
+      tube(0.43, 0.43, 0.05, COLORS.gold, 0, 0.39),
+      at(inked(new THREE.SphereGeometry(0.08, 10, 8), COLORS.gold), 0, 0.85, 0),
+      at(inked(new THREE.ConeGeometry(0.05, 0.3, 8), COLORS.gold), 0, 1.02, 0),
+      ...[-0.5, 0.5].flatMap((x) => [
+        tube(0.11, 0.12, 0.72, COLORS.paper, x, 0.48),
+        tube(0.125, 0.125, 0.07, c, x, 0.7),
+        at(inked(new THREE.ConeGeometry(0.16, 0.32, 10), COLORS.gold), x, 1.0, 0),
+      ]),
+    ],
+  ],
+  station: [
+    // Bến đậu: a jetty with a bollard and a pennant.
+    (c) => [
+      box(0.8, 0.09, 0.42, COLORS.brown, 0, 0.14),
+      ...[-0.3, 0.3].map((x) => tube(0.05, 0.05, 0.2, COLORS.ink, x, 0.08, 0.16, 6)),
+      tube(0.1, 0.12, 0.2, COLORS.ink, -0.2, 0.28),
+      tube(0.025, 0.025, 0.65, COLORS.paper, 0.2, 0.5, 0, 6),
+      box(0.26, 0.17, 0.03, c, 0.34, 0.72),
+    ],
+    // Kho hàng: a warehouse with crates at the door.
+    (c) => [
+      box(0.72, 0.42, 0.5, COLORS.paper, 0, 0.21),
+      at(gableRoof(0.72, 0.5, 0.3, new THREE.Color(c).getHex()), 0, 0.42, 0),
+      box(0.26, 0.28, 0.02, COLORS.brown, 0.08, 0.14, 0.26),
+      box(0.2, 0.2, 0.2, COLORS.gold, -0.32, 0.1, 0.38),
+      box(0.16, 0.16, 0.16, COLORS.brown, -0.1, 0.08, 0.42),
+    ],
+    // Sào huyệt: a walled den, a lighthouse and the captain's black flag.
+    (c) => [
+      box(1.15, 0.34, 0.6, COLORS.ink, 0, 0.17),
+      ...[-0.46, -0.2, 0.06].map((x) => box(0.14, 0.12, 0.6, COLORS.ink, x, 0.4)),
+      box(0.26, 0.24, 0.02, COLORS.gold, -0.2, 0.14, 0.31),
+      tube(0.15, 0.2, 0.85, COLORS.paper, 0.38, 0.72),
+      tube(0.175, 0.185, 0.16, c, 0.38, 0.62),
+      tube(0.12, 0.12, 0.14, COLORS.gold, 0.38, 1.2),
+      at(inked(new THREE.ConeGeometry(0.19, 0.2, 10), c), 0.38, 1.36, 0),
+      tube(0.03, 0.03, 0.95, COLORS.brown, -0.34, 0.85, 0, 6),
+      box(0.46, 0.3, 0.03, c, -0.1, 1.14),
+      at(inked(new THREE.SphereGeometry(0.07, 8, 6), COLORS.paper), -0.1, 1.15, 0.04),
+    ],
+  ],
+};
+
+export const worksKind = (art: string): WorksKind => (art === 'power' || art === 'water' ? art : 'station');
+
+/** What stands on a station or a utility after `level` works: every step another building, the last one the landmark. */
+export function makeWorks(kind: WorksKind, level: number, ownerColor: number | string = COLORS.red): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'works';
+  const steps = WORKS[kind];
+  g.add(...steps[Math.min(Math.max(1, level), steps.length) - 1](ownerColor));
+  return g;
+}
+export const WORKS_STEPS = Object.fromEntries(Object.entries(WORKS).map(([k, v]) => [k, v.length])) as Record<WorksKind, number>;
+
 /**
  * A purchase: an empty plot (buying land gives land, not a house) with a low
  * fence, boundary stakes at the corners and a flag in the buyer's colour —

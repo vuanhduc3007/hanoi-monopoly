@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { charactersOf, netWorth, type PublicState } from '@hanoi-monopoly/engine';
-import { charNames, formatEvent, money, t } from '../i18n/vi';
-import { colorOf, currentPlayer, nameOf, who } from '../lib/selectors';
+import { charactersOf, landRush, netWorth, speculationOf, type PublicState } from '@hanoi-monopoly/engine';
+import { charNames, formatEvent, money, t, tileName } from '../i18n/vi';
+import { colorOf, currentPlayer, nameOf, salaryRise, who } from '../lib/selectors';
 import { D } from '../lib/gameData';
 import { teamName } from '../i18n/vi';
 import { TEAM_COLORS } from '../lib/board';
@@ -88,6 +88,7 @@ export function PlayerList({ state: latest, room }: { state: PublicState; room: 
                 {p.bankrupt && ` · ${t.board.bankrupt}`}
                 {p.jailCards.length > 0 && ' · 🪪'}
               </div>
+              <Extras state={state} player={p} />
               {(p.debts ?? []).map((d) => (
                 <div key={d.to} className="muted player-debt" title={t.board.owesTitle}>
                   💸 {t.board.owes(nameOf(room, d.to), money(d.amount))}
@@ -107,6 +108,30 @@ export function PlayerList({ state: latest, room }: { state: PublicState; room: 
         );
       })}
     </section>
+  );
+}
+
+/** Told this many rounds before the Sốt đất starts, while there is time to trade. */
+const SPECULATION_NOTICE = 3;
+
+/** What his character or his land changes at the next pass through the start: a raised salary, thuế đầu cơ. */
+function Extras({ state, player }: { state: PublicState; player: PublicState['players'][number] }) {
+  if (player.bankrupt) return null;
+  const rise = salaryRise(state, player);
+  const tax = speculationOf(state, player.id, D);
+  const start = landRush(state, D)?.next.round ?? Infinity;
+  const told = tax.amount > 0 && (tax.now || start - state.turn.round <= SPECULATION_NOTICE);
+  return (
+    <>
+      {rise && <div className="muted player-extra">{t.board.salaryUp(money(rise.salary), money(rise.up))}</div>}
+      {told && (
+        <div className="muted player-extra" title={tax.tiles.map(tileName).join(', ')}>
+          {tax.now
+            ? t.board.speculation(money(tax.amount), tax.tiles.length)
+            : t.board.speculationSoon(money(tax.amount), tax.tiles.length, start)}
+        </div>
+      )}
+    </>
   );
 }
 

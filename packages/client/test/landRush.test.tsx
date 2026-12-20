@@ -88,10 +88,53 @@ describe('tile details', () => {
     cleanup();
     open(at(rule.fromRound));
     expect(screen.getByText(money(hotel * 2))).toBeTruthy();
+    expect(screen.getByText(money(base))).toBeTruthy(); // alone it earns what it always did
     expect(screen.getByText(money(base * 2 * D.economy.monopolyBaseRentMultiplier))).toBeTruthy();
     expect(document.querySelector('.tile-rush')!.textContent).toContain(t.tile.landRush(2));
     // What does not change: the price.
     expect(screen.getByText(money(D.ownables.P01.price))).toBeTruthy();
+  });
+});
+
+/** A full group and two lone tiles for u1. */
+const hoard = (round: number) => {
+  const s = at(round);
+  for (const id of D.groups[D.ownables.P01.group!].properties) s.ownables[id] = { owner: 'u1', mortgaged: false, level: 0 };
+  for (const id of ['P03', 'P22']) s.ownables[id] = { owner: 'u1', mortgaged: false, level: 0 };
+  return s;
+};
+
+describe('which tiles rise, and thuế đầu cơ', () => {
+  const detail = (s: GameState, ref: string) =>
+    render(<TileDetail pos={D.board.findIndex((x) => x.ref === ref)} state={publicView(s)} room={room()} onClose={() => undefined} />);
+
+  it('🔥 stands on the full set only; a lone tile says why not, and what its owner pays for keeping it', () => {
+    show(hoard(rule.fromRound));
+    const fire = [...document.querySelectorAll('.tile')].filter((x) => x.querySelector('.tile-signs')?.textContent?.includes('🔥'));
+    expect(fire.length).toBe(D.groups[D.ownables.P01.group!].properties.length);
+    cleanup();
+    detail(hoard(rule.fromRound), 'P01');
+    expect(document.querySelector('.modal')!.textContent).toContain(t.tile.landRushOn(1 + rule.step));
+    cleanup();
+    detail(hoard(rule.fromRound), 'P22');
+    expect(document.querySelector('.modal')!.textContent).toContain(t.tile.landRushLone);
+    expect(document.querySelector('.modal')!.textContent).toContain(t.tile.speculation(money(Math.ceil(D.ownables.P22.price * D.economy.speculationTax!))));
+  });
+
+  it('the player list tells the whole table, shortly before it starts and while it lasts', () => {
+    const sum = money(['P03', 'P22'].reduce((a, id) => a + Math.ceil(D.ownables[id].price * D.economy.speculationTax!), 0));
+    show(hoard(rule.fromRound));
+    expect(screen.getAllByText(t.board.speculation(sum, 2))).toHaveLength(1);
+    act(() => receiveGame({ state: publicView(hoard(rule.fromRound - 2)), events: [], clock: null }));
+    expect(screen.getByText(t.board.speculationSoon(sum, 2, rule.fromRound))).toBeTruthy();
+    act(() => receiveGame({ state: publicView(hoard(2)), events: [], clock: null }));
+    expect(document.querySelector('.player-extra')).toBeNull();
+  });
+
+  it('the hint names when lone land follows, and the tax', () => {
+    const hint = t.lobby.landRushHint(rule);
+    expect(hint).toContain(String(rule.fromRound + D.economy.landRushLoneLag! * rule.everyRounds));
+    expect(hint).toContain(`${D.economy.speculationTax! * 100}%`);
   });
 });
 

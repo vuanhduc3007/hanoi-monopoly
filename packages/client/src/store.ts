@@ -30,6 +30,8 @@ export interface AppState {
   conn: 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
   /** Why the last try to get in (or back) ended: a code for t.errors, shown on the home screen. */
   error: string | null;
+  /** What the home screen knows of a server that may be asleep; null: not asked, or no answer needed. */
+  server: 'waking' | 'ready' | null;
   role: 'player' | 'spectator' | null;
   room: RoomView | null;
   game: GameMsg | null;
@@ -62,6 +64,7 @@ export interface AppState {
 export const initialState: AppState = {
   conn: 'idle',
   error: null,
+  server: null,
   role: null,
   room: null,
   game: null,

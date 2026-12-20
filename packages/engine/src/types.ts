@@ -143,7 +143,7 @@ export type Task =
   | { t: 'resolveCard'; player: PlayerId; cardId: string; exempt: PlayerId[] }
   | { t: 'effect'; player: PlayerId; cardId: string; effect: Effect; exempt: PlayerId[] }
   | { t: 'returnCard'; cardId: string }
-  | { t: 'goToJail'; player: PlayerId }
+  | { t: 'goToJail'; player: PlayerId; asked?: true }
   | { t: 'leaveJail'; player: PlayerId; how?: string }
   | { t: 'offerBuy'; player: PlayerId; propertyId: string }
   | { t: 'auction'; propertyId: string }
@@ -170,6 +170,8 @@ export type Pending =
   | { type: 'payRent'; player: PlayerId; task: PayTask; raw: number; propertyId: string; discount: boolean; rewind?: true }
   /** Đại Ái Tiên Tôn on a tax tile: pay, or turn the turn back with Nghịch chuyển quang âm. */
   | { type: 'payTax'; player: PlayerId; task: PayTask; rewind: true }
+  /** Cảnh sát on his way to Bãi giữ xe: in, or not at all? */
+  | { type: 'jailChoice'; player: PlayerId }
   /** A card is drawn face down; the drawer flips it (its effect applies after). */
   | { type: 'revealCard'; player: PlayerId; deck: DeckName; cardId: string }
   | { type: 'eventCancel'; player: PlayerId; drawer: PlayerId; cardId: string }
@@ -318,6 +320,8 @@ export type Action =
   | { type: 'revealCard'; player: PlayerId }
   /** Pay what the pending decision asks: a rent (`payRent`) or a tax (`payTax`). */
   | { type: 'payRent'; player: PlayerId }
+  /** Cảnh sát: `go` into Bãi giữ xe, or stay out of it. */
+  | { type: 'jailChoice'; player: PlayerId; go: boolean }
   | { type: 'payDebt'; player: PlayerId }
   | { type: 'declareBankruptcy'; player: PlayerId }
   /** Leave the game for good (any time, unless a decision of his is waiting). */

@@ -8,6 +8,8 @@ import { store } from '../store';
 import { BoardScene, type Anchor, type BuildingView, type PieceView } from './boardScene';
 import { planFromEvents } from './path';
 import { hasWebGL } from './webgl';
+import { worksKind } from './models';
+import { artFor } from '../art/tileArt';
 
 /** Extra canvas space above the board so tall pieces on the top row are not clipped. */
 export const TOP_BLEED = 0.1;
@@ -129,12 +131,13 @@ export function Board3D({
         isCurrent: p.id === current && state.status === 'playing',
       }));
     const buildings: BuildingView[] = Object.entries(state.ownables)
-      .filter(([, o]) => o.level > 0)
+      .filter(([, o]) => o.level > 0 || o.works)
       .map(([id, o]) => ({
         id,
         position: positionOf(id),
         houses: o.level === H ? 0 : o.level,
         hotel: o.level === H,
+        works: o.works ? { kind: worksKind(artFor(id) ?? ''), level: o.works } : undefined,
         color: o.owner ? ownerColorOf(room, state, o.owner) : '#B8312F',
       }));
     // Choreograph this update's events (dice first, then walking / arrests).

@@ -126,6 +126,14 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Màn hình hẹp: nhãn tiền ở cột phải làm khung bàn hiện thanh cuộn và cả bàn co lại, nhãn ở hàng trên bị khung che mất | `regressions` — *a money label stays on the board* |
 | Trang mới nối vào máy chủ bản cũ: hiện đủ 30 nhân vật nhưng không chọn được ai từ Cảnh sát trở đi, không nói vì sao | `connection` — *a new page on a server that is not updated yet says so*; `integration` (server) — *the version comes with the welcome* |
 | Nâng đỡ kéo quân cờ sang ô khác mà không ai hiểu chuyện gì xảy ra | `newskills` — *Nâng đỡ: the piece waits on the first tile while the board says who pulls it where and for how much* |
+| Vào từ trang itch mà máy chủ Render không dậy: trang chỉ gọi một lần rồi im lặng | `connection` — *calls again and again until the server really answers*, *a held request*; `lobby` — *a sleeping server is announced at once*; `http` (server) — *answers /health* |
+| Công trình ở ô trên, dưới to mà ở hai cạnh bên thì nhỏ (Ga Hà Nội so với Sân bay Nội Bài) | `boardScene` — *works are the same size on every side of the board* |
+| Các cấp điện, nước, bến trông giống nhau, cấp cuối không nổi bật | `three` — *every level looks different, and the last one is the landmark* |
+| Không thấy lương Hướng dẫn viên đã tăng bao nhiêu | `newskills` — *the next salary and how much it has grown* |
+| Có Sốt đất thì không ai giao dịch; người đủ bộ cứ ôm đất lẻ là thắng | `landrush` (engine) — *Sốt đất and lone land*, *Thuế đầu cơ* |
+| Chỉ nhân đất đủ bộ thì 22% ván bàn 6 người không bao giờ kết thúc (đo bằng bot) | `landrush` (engine) — *it follows some rises later, so that a table where nobody trades ends too* |
+| Càng về cuối ván càng giật ở bàn 3D: mỗi khung hình, trình duyệt vẽ lại cả trang | `regressions` — *the board has a shadow but no outline* |
+| Máy yếu: bàn 3D cứ vẽ đủ nét dù khung hình chậm | `boardScene` — *a device that cannot keep up draws fewer pixels* |
 
 ## Chưa có test tự động
 

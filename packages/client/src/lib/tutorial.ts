@@ -5,7 +5,7 @@
  * applies and has not been seen yet; the texts live in i18n/vi.ts.
  */
 import type { GameEvent, PlayerState, PublicState } from '@hanoi-monopoly/engine';
-import { charactersOf, landRush, mortgageOffer, salaryOf, whyCantBuild } from '@hanoi-monopoly/engine';
+import { charactersOf, landRush, mortgageOffer, salaryOf, speculationOf, whyCantBuild } from '@hanoi-monopoly/engine';
 import { D } from './gameData';
 import { forSale, hotelLevel, offersFor, ownedBySide, sideTiles, unmortgageCost } from './selectors';
 
@@ -212,6 +212,15 @@ export const TIPS: Tip[] = [
         round: rush.next.round,
         every: D.economy.landRush!.everyRounds,
       };
+    },
+  },
+  {
+    id: 'speculation',
+    scope: 'game',
+    target: 'trade',
+    when: (c) => {
+      const tax = speculationOf(c.state, c.self.id, D);
+      return tax.now && tax.amount > 0 ? { count: tax.tiles.length, amount: tax.amount } : null;
     },
   },
   {

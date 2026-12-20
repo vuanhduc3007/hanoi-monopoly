@@ -759,6 +759,12 @@ describe('texts and art', () => {
     }
   });
 
+  it('the board has a shadow but no outline: with both, every 3D frame painted the whole page again', () => {
+    const board = style('.board');
+    expect(board['box-shadow']).toBeTruthy();
+    expect(Object.keys(board).filter((k) => k.startsWith('outline'))).toEqual([]);
+  });
+
   it('Đại Ái Tiên Tôn is a green butterfly — "xanh lá cây, ko phải xanh dương"', () => {
     const { container } = render(<Avatar character="C20" />);
     const wings = [...container.querySelectorAll('path')].map((p) => p.getAttribute('fill')).filter((f): f is string => /^#[0-9A-F]{6}$/i.test(f ?? ''));

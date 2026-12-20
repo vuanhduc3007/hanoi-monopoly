@@ -13,6 +13,12 @@ export const number = (n: number) => nf.format(n);
 export const money = (n: number) => `${nf.format(n)} ${D.economy.currency}`;
 export const pct = (rate: number) => `${Math.round(rate * 100)}%`;
 
+/** Sốt đất: from when lone land follows the full sets. */
+const loneLand = (r: { fromRound: number; everyRounds: number }): string => {
+  const lag = D.economy.landRushLoneLag;
+  return lag === undefined ? 'Đất lẻ giữ giá thường.' : `Đất lẻ giữ giá thường, đến vòng ${r.fromRound + lag * r.everyRounds} mới tăng theo.`;
+};
+
 export const tileName = (ref: string) => D.ownables[ref]?.name ?? D.board.find((t) => t.ref === ref)?.name ?? ref;
 export const groupName = (g: string) => D.groups[g]?.name ?? g;
 /** Tip parameters (lib/tutorial.ts). */
@@ -73,10 +79,12 @@ export const t = {
       'Dừng ở ô chưa có chủ: mua theo giá in hoặc từ chối để đấu giá.',
       `Nhóm ${EARLY.minGroupSize} ô: có ${EARLY.minGroupSize - EARLY.missing}/${EARLY.minGroupSize} ô cùng màu là xây được nhà đầu tiên trên các ô đó. Có đủ nhóm thì xây tiếp, lên khách sạn, và thuê đất trống cũng gấp ${D.economy.monopolyBaseRentMultiplier}.`,
       'Thẻ Cơ hội, Cộng đồng và Hanoi Event có thể làm thay đổi cả bàn.',
-      'Người cuối cùng không phá sản thắng. Càng về sau tiền thuê càng tăng (Sốt đất), nên ván không kéo dài mãi.',
+      'Người cuối cùng không phá sản thắng. Càng về sau tiền thuê càng tăng (Sốt đất, nhất là đất đủ bộ), nên ván không kéo dài mãi.',
     ],
     connecting: 'Đang kết nối…',
     waking: 'Máy chủ đang thức dậy (nó ngủ khi không có ai chơi). Lần đầu mất khoảng 1 phút, bạn cứ để nguyên trang này.',
+    serverWaking: '😴 Máy chủ đang thức dậy, khoảng 1 phút. Bạn cứ bấm tạo phòng, máy chủ dậy là vào ngay.',
+    serverReady: '🟢 Máy chủ đã sẵn sàng',
     giveUp: 'Thôi, không đợi nữa',
     reconnecting: 'Mất kết nối, đang nối lại…',
     retryNow: 'Thử lại ngay',
@@ -161,7 +169,7 @@ export const t = {
     buildingLimit: 'Giới hạn số nhà / khách sạn của ngân hàng',
     landRush: 'Sốt đất',
     landRushHint: (r: { fromRound: number; everyRounds: number; step: number }) =>
-      `Từ vòng ${r.fromRound} mọi tiền thuê ×${1 + r.step}, rồi cứ ${r.everyRounds} vòng lại tăng thêm (×${1 + 2 * r.step}, ×${1 + 3 * r.step}…), để ván không kéo dài mãi.`,
+      `Từ vòng ${r.fromRound}, tiền thuê đất đủ bộ ×${1 + r.step}, rồi cứ ${r.everyRounds} vòng lại tăng thêm (×${1 + 2 * r.step}, ×${1 + 3 * r.step}…). ${loneLand(r)} Ai đã đủ bộ mà còn giữ đất lẻ thì nộp thuế đầu cơ ${pct(D.economy.speculationTax ?? 0)} giá đất mỗi lần qua ${D.board[0].name}.`,
     board: 'Bàn cờ',
     boards: {
       auto: 'Tự động theo số người',
@@ -270,6 +278,9 @@ export const t = {
     showWhere: 'Bấm để xem người này đang đứng ở đâu',
     here: (name: string) => `📍 ${name}`,
     owes: (lender: string, amount: string) => `nợ ${lender} ${amount}`,
+    salaryUp: (salary: string, up: string) => `💼 Lương lần tới ${salary} (đã tăng ${up})`,
+    speculation: (amount: string, tiles: number) => `🏷️ Thuế đầu cơ ${amount} mỗi lần qua ${D.board[0].name} (${tiles} ô lẻ)`,
+    speculationSoon: (amount: string, tiles: number, round: number) => `🏷️ Từ vòng ${round} nộp thuế đầu cơ ${amount} mỗi vòng (${tiles} ô lẻ)`,
     owesTitle: 'Tín dụng đen: tự trừ khi qua Hoàng thành lần tới',
     worthTitle: 'Tổng tài sản: tiền mặt + giá đất (đất thế chấp tính nửa giá) + tiền xây nhà',
     fund: 'Quỹ khuyến học',
@@ -280,8 +291,8 @@ export const t = {
     dice: 'Xúc xắc',
     round: (n: number) => `Vòng ${n}`,
     landRush: (factor: number, next: { round: number; factor: number }) =>
-      `Sốt đất: tiền thuê ×${factor} (×${next.factor} từ vòng ${next.round})`,
-    landRushSoon: (next: { round: number; factor: number }) => `Sốt đất từ vòng ${next.round}: tiền thuê ×${next.factor}`,
+      `Sốt đất: thuê đất đủ bộ ×${factor} (×${next.factor} từ vòng ${next.round})`,
+    landRushSoon: (next: { round: number; factor: number }) => `Sốt đất từ vòng ${next.round}: thuê đất đủ bộ ×${next.factor}`,
     turnOf: (name: string) => `Lượt của ${name}`,
     log: 'Nhật ký',
     chat: 'Trò chuyện',
@@ -344,7 +355,10 @@ export const t = {
     buildings: 'Công trình',
     transportRent: (n: number) => `Sở hữu ${n} ô`,
     utilityRent: (n: number, mult: number) => `Sở hữu ${n} ô: ${number(mult)} × tổng xúc xắc`,
-    landRush: (factor: number) => `Đang Sốt đất: tiền thuê dưới đây đã nhân ${factor}`,
+    landRush: (factor: number) => `Đang Sốt đất: tiền thuê đất đủ bộ dưới đây đã nhân ${factor}`,
+    landRushOn: (factor: number) => `Ô này đang được nhân ${factor}`,
+    landRushLone: 'Ô này là đất lẻ, chưa được nhân. Gom đủ bộ là được nhân ngay',
+    speculation: (amount: string) => `Đất lẻ của người đã đủ bộ: chủ ô nộp thuế đầu cơ ${amount} mỗi lần qua ${D.board[0].name}. Hỏi mua lúc này dễ hơn`,
     ownerBoost: (rate: string) => `Nhân vật của chủ đất: tiền thuê dưới đây đã tăng ${rate}`,
     ownerBoostRooms: (rate: string) => `Nhân vật của chủ đất: tiền thuê dưới đây đã tăng ${rate} (trừ khách sạn)`,
     /** Works on a station or a utility (Phú thợ điện, Thủy Tinh, Thuyền trưởng). */
@@ -372,6 +386,7 @@ export const t = {
     jail: (fine: string, turns: number) =>
       `Đi ngang hoặc dừng ở đây thì không sao. Bị bắt vào thì phải nộp phạt ${fine}, dùng thẻ Giấy tờ xe hoặc tung đôi mới ra được; sau ${turns} lượt thì buộc phải nộp phạt.`,
     goToJail: (jail: string) => `Dừng ở đây thì bị bắt, vào thẳng ${jail} và không được nhận lương.`,
+    goToJailChoice: 'Cảnh sát dừng ở đây được chọn: vào Bãi giữ xe, hoặc miễn và đứng yên tại chỗ.',
     goToJailImmune: 'Nhân vật của bạn không bị bắt ở đây.',
     park: (fund: string) => `Dừng đúng ô này nhận hết Quỹ khuyến học (đang có ${fund}). Đi ngang thì không được.`,
     parkOff: 'Chỗ nghỉ chân: không mất tiền, không được tiền.',
@@ -435,6 +450,10 @@ export const t = {
     inherit: (tile: string) => `Bạn nhận ${tile} đang thế chấp`,
     inheritUnmortgage: (cost: string) => `Chuộc ngay (${cost})`,
     inheritKeep: (cost: string) => `Giữ thế chấp, trả lãi ${cost}`,
+    jailChoice: '🚓 Bạn sắp vào Bãi giữ xe. Là Cảnh sát nên bạn được chọn:',
+    jailSkip: 'Miễn, đứng yên tại chỗ',
+    jailGo: 'Vào Bãi giữ xe',
+    jailChoiceHint: 'Không mất tiền, lần nào cũng được chọn. Vào thì mất lượt nhưng không phải trả tiền thuê.',
     waitingFor: (name: string) => `Đang chờ ${name}…`,
     skills: 'Kỹ năng',
     chooseTarget: 'Chọn đối thủ',
@@ -529,6 +548,7 @@ export const t = {
     youBreak: (group: string) => `Bạn mất đủ nhóm ${group}`,
     theyComplete: (group: string) => `Bên kia đủ nhóm ${group}`,
     suggest: '💡 Gợi ý',
+    speculation: (tiles: string, amount: string) => `🏷️ Bạn đã đủ bộ nên đất lẻ bị đánh thuế: ${tiles}. Mỗi lần qua ${D.board[0].name} nộp ${amount}. Bán hoặc đổi đi là hết.`,
     noSuggestions: 'Chưa có vụ đổi nào giúp bạn đủ nhóm màu.',
     suggestSwap: (give: string, get: string, who: string, group: string) =>
       `Đổi ${give} lấy ${get} với ${who} — bạn đủ nhóm ${group}, bên kia cũng đủ một nhóm`,
@@ -829,12 +849,19 @@ export const t = {
         ],
       }),
       landRush: (p: P) => ({
-        title: p.started ? `Đang Sốt đất: tiền thuê ×${p.factor}` : 'Sắp Sốt đất',
+        title: p.started ? `Đang Sốt đất: đất đủ bộ ×${p.factor}` : 'Sắp Sốt đất',
         body: [
           p.started
-            ? `Mọi tiền thuê trên bàn đang nhân ${p.factor}, và cứ ${p.every} vòng lại tăng thêm cho đến hết ván.`
-            : `Từ vòng ${p.round}, mọi tiền thuê trên bàn nhân ${p.factor}, rồi cứ ${p.every} vòng lại tăng thêm.`,
-          'Giữ sẵn tiền mặt để trả thuê. Đất nhiều nhà thu về rất mạnh, nên chuộc đất và xây nhà sớm.',
+            ? `Tiền thuê đất đủ bộ đang nhân ${p.factor}, và cứ ${p.every} vòng lại tăng thêm cho đến hết ván.`
+            : `Từ vòng ${p.round}, tiền thuê đất đủ bộ nhân ${p.factor}, rồi cứ ${p.every} vòng lại tăng thêm.`,
+          'Đất lẻ chưa được nhân, nên đây là lúc mở Giao dịch để gom đủ bộ. Đủ bộ rồi mà còn ôm đất lẻ thì mỗi vòng phải nộp thuế đầu cơ.',
+        ],
+      }),
+      speculation: (p: P) => ({
+        title: 'Bạn đang nộp thuế đầu cơ',
+        body: [
+          `Bạn đã đủ một bộ mà còn giữ ${p.count} ô đất lẻ, nên mỗi lần qua ${D.board[0].name} nộp ${money(n(p.amount))}.`,
+          'Bấm Giao dịch để bán hoặc đổi các ô lẻ đó lấy thứ bạn cần.',
         ],
       }),
       built: (p: P) => ({
@@ -947,8 +974,8 @@ export const t = {
     waiting: (name: string) => `${name} đang rút thẻ…`,
   },
   landRush: {
-    title: (factor: number) => `🔥 Sốt đất! Tiền thuê ×${factor}`,
-    body: 'Mọi ô đất, bến xe, điện nước đều tăng',
+    title: (factor: number) => `🔥 Sốt đất! Đất đủ bộ ×${factor}`,
+    body: 'Đất lẻ chưa tăng: mở Giao dịch để gom đủ bộ',
   },
   /** Phú thợ điện and Thủy Tinh on one side: a secret until both are there. */
   pair: {
@@ -987,6 +1014,7 @@ export const t = {
     donate: 'donate',
     taxAudit: 'truy thu thuế',
     taxShare: 'trích thuế',
+    speculation: 'thuế đầu cơ',
     jailBounty: 'tiền nộp phạt cho cảnh sát',
     jailWage: 'lương trong tù',
     royalty: 'tiền bản quyền',
@@ -1276,6 +1304,8 @@ export function describeTrait(e: Effect, awake = false): string {
     // ---- C21–C30
     case 'jail_bounty':
       return `Mỗi khi đối thủ vào Bãi giữ xe, họ nộp cho bạn ${money(e.amount)}`;
+    case 'jail_choice':
+      return 'Người nhà: mỗi lần sắp vào Bãi giữ xe, được chọn Miễn (đứng yên tại chỗ, không mất tiền) hoặc Vào';
     case 'arrest':
       return 'Bắt một đối thủ vào Bãi giữ xe';
     case 'salary_growth':
@@ -1479,7 +1509,7 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
           }`
         : `Không ai mua ${tileName(e.propertyId as string)}`;
     case 'landRush':
-      return `🔥 Sốt đất: từ vòng ${e.round} mọi tiền thuê ×${e.factor}`;
+      return `🔥 Sốt đất: từ vòng ${e.round} tiền thuê đất đủ bộ ×${e.factor}`;
     case 'rentDue':
       return null;
     case 'rentWaived':
@@ -1527,7 +1557,7 @@ export function formatEvent(e: GameEvent, who: Who): string | null {
     case 'stayedInJail':
       return `${p} chưa ra được Bãi giữ xe`;
     case 'goToJailIgnored':
-      return `${p} được CSGT cho đi tiếp`;
+      return e.choice ? `${p} là Cảnh sát, được miễn vào Bãi giữ xe` : `${p} được CSGT cho đi tiếp`;
     case 'built':
       if (e.works) return `${p} xây ${worksName(e.propertyId as string, e.level as number)} ở ${tileName(e.propertyId as string)}`;
       return `${p} ${e.free ? 'tự tay xây' : 'xây'} ${e.hotel ? 'khách sạn' : 'nhà'} ở ${tileName(e.propertyId as string)}${e.free ? ' (miễn phí)' : ''}`;

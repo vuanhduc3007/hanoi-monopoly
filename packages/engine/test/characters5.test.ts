@@ -180,6 +180,7 @@ describe('C21 Cảnh sát', () => {
     expect(g.p('p2')).toMatchObject({ inJail: true, cash: 1500 - bounty });
     expect(g.cash('p1')).toBe(c1 + bounty);
     g.setCurrent('p1').at('p1', 27).roll('p1', 1, 2);
+    g.do({ type: 'jailChoice', player: 'p1', go: true });
     expect(g.p('p1')).toMatchObject({ inJail: true, cash: c1 + bounty });
     const t = teamGame(['C21', null, null, null]);
     t.setCurrent('p3').at('p3', 27).roll('p3', 1, 2);
@@ -194,6 +195,85 @@ describe('C21 Cảnh sát', () => {
     g.do({ type: 'payDebt', player: 'p2' });
     expect(g.cash('p2')).toBe(10 + own('P22').mortgage - bounty);
     expect(g.s.turn.phase).toBe('roll');
+  });
+});
+
+describe('C21 Cảnh sát: in, or not at all (jail_choice)', () => {
+  const asked = { type: 'jailChoice', player: 'p1' };
+  const answer = (g: G, go: boolean) => g.do({ type: 'jailChoice', player: 'p1', go });
+
+  it('the CSGT tile: he stays on it, free, as often as he likes', () => {
+    const g = G.create(['C21', null]);
+    for (let k = 0; k < 3; k++) {
+      g.setCurrent('p1').at('p1', 27);
+      const cash = g.cash('p1');
+      g.roll('p1', 1, 2);
+      expect(g.s.pending).toMatchObject(asked);
+      expect(() => g.do({ type: 'jailChoice', player: 'p2', go: true })).toThrow();
+      const ev = answer(g, false);
+      expect(has(ev, 'goToJailIgnored', { player: 'p1' })).toBe(true);
+      expect(g.p('p1')).toMatchObject({ inJail: false, position: 30, cash });
+      expect(g.s.pending).toBeNull();
+      expect(g.s.turn.phase).toBe('end');
+    }
+  });
+
+  it('a double onto the CSGT tile: spared, he still has his extra roll; in, he has not', () => {
+    for (const go of [false, true]) {
+      const g = G.create(['C21', null]);
+      g.setCurrent('p1').at('p1', 26).roll('p1', 2, 2);
+      answer(g, go);
+      expect(g.p('p1').inJail).toBe(go);
+      expect(g.s.turn.phase).toBe(go ? 'end' : 'roll');
+    }
+  });
+
+  it('three doubles: spared, he stays where he is and does not roll again', () => {
+    const g = G.create(['C21', null]);
+    g.setCurrent('p1').at('p1', 20);
+    g.p('p1').doublesCount = 2;
+    g.roll('p1', 3, 3);
+    for (let k = 0; k < 20 && g.s.pending && g.s.pending.type !== 'jailChoice'; k++) g.do({ type: 'timeout' });
+    expect(g.s.pending).toMatchObject(asked);
+    const { position } = g.p('p1');
+    answer(g, false);
+    expect(g.p('p1')).toMatchObject({ inJail: false, position });
+    expect(g.s.turn.phase).toBe('end');
+  });
+
+  it('a card, and being arrested by a rival: asked too; anybody else just goes', () => {
+    const g = G.create(['C21', null]);
+    g.setCurrent('p1');
+    g.s.turn.phase = 'end';
+    g.s.queue = [{ t: 'goToJail', player: 'p1' }, { t: 'goToJail', player: 'p2' }];
+    g.do({ type: 'proposeTrade', player: 'p2', to: 'p1', offer: { cash: 1 }, request: { cash: 2 } });
+    expect(g.s.pending).toMatchObject(asked);
+    answer(g, true);
+    expect([g.p('p1').inJail, g.p('p2').inJail]).toEqual([true, true]);
+  });
+
+  it('no answer in time: he stays out', () => {
+    const g = G.create(['C21', null]);
+    g.setCurrent('p1').at('p1', 27).roll('p1', 1, 2);
+    g.do({ type: 'timeout' });
+    expect(g.p('p1').inJail).toBe(false);
+    expect(g.s.pending).toBeNull();
+  });
+
+  it('Song nhân vật with Tù nhân: Tự thú is his own wish, so nobody asks', () => {
+    const g = dualGame([['C21', 'C24'], ['C01', 'C02']]);
+    g.setCurrent('p1');
+    g.do({ type: 'useSkill', player: 'p1', skill: 'self_jail' });
+    expect(g.s.pending).toBeNull();
+    expect(g.p('p1').inJail).toBe(true);
+  });
+
+  it('a computer stays out while there is land to buy and goes in once it is gone', () => {
+    const g = G.create(['C21', null]);
+    g.setCurrent('p1').at('p1', 27).roll('p1', 1, 2);
+    expect(botAction(g.s, g.d)).toEqual({ type: 'jailChoice', player: 'p1', go: false });
+    for (const id in g.s.ownables) g.s.ownables[id].owner = 'p2';
+    expect(botAction(g.s, g.d)).toEqual({ type: 'jailChoice', player: 'p1', go: true });
   });
 });
 

@@ -79,6 +79,16 @@ describe('home', () => {
     expect(calls).toContainEqual(['wakeServer']);
   });
 
+  it('a sleeping server is announced at once, without pressing anything; then that it is ready', () => {
+    render(<App />);
+    expect(document.querySelector('.home-server')).toBeNull();
+    act(() => store.set({ server: 'waking' }));
+    expect(screen.getByText(t.home.serverWaking)).toBeTruthy();
+    expect((screen.getByText(t.home.create) as HTMLButtonElement).disabled).toBe(false);
+    act(() => store.set({ server: 'ready' }));
+    expect(screen.getByText(t.home.serverReady)).toBeTruthy();
+  });
+
   it('an invitation: joining comes first, the code is already there', () => {
     invite = 'ABC234';
     render(<App />);

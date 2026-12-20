@@ -1,8 +1,8 @@
 import { charactersOf, powerPairOf, type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
 import { Avatar } from '../art/icons';
-import { boardNote, charName, describeCharacter, t } from '../i18n/vi';
+import { boardNote, charName, describeCharacter, money, t } from '../i18n/vi';
 import { D } from '../lib/gameData';
-import { colorOf, nameOf, skillsOf, type OwnSkill } from '../lib/selectors';
+import { colorOf, nameOf, salaryRise, skillsOf, type OwnSkill } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { Modal } from './Modal';
 
@@ -19,7 +19,7 @@ export function Characters({ state, room, onClose }: { state: PublicState; room:
       <div className="char-list">
         {state.players.flatMap((p) =>
           skillsOf(p).map((own) => (
-            <CharacterCard key={own.character} id={own.character} players={players} player={p} own={own} room={room} awake={!p.bankrupt && !!powerPairOf(state, p.id, D)} />
+            <CharacterCard key={own.character} id={own.character} players={players} player={p} own={own} room={room} rise={growsSalary(own.character) ? salaryRise(state, p) : null} awake={!p.bankrupt && !!powerPairOf(state, p.id, D)} />
           )),
         )}
       </div>
@@ -36,6 +36,9 @@ export function Characters({ state, room, onClose }: { state: PublicState; room:
     </Modal>
   );
 }
+
+/** Whose salary goes up as the game goes on. */
+const growsSalary = (id: string) => D.characters[id].passives.some((x) => x.type === 'salary_growth' || x.type === 'auto_salary_upgrade');
 
 /** Passives, drawbacks and skill, with the numbers of this table; `awake`: with the hidden passive in words. */
 export function CharacterFacts({ id, players, awake }: { id: string; players: number; awake?: boolean }) {
@@ -61,7 +64,7 @@ export function CharacterFacts({ id, players, awake }: { id: string; players: nu
   );
 }
 
-function CharacterCard({ id, players, player, own, room, awake }: { id: string; players: number; player?: PlayerState; own?: OwnSkill; room: RoomView; awake?: boolean }) {
+function CharacterCard({ id, players, player, own, room, awake, rise }: { rise?: { salary: number; up: number } | null; id: string; players: number; player?: PlayerState; own?: OwnSkill; room: RoomView; awake?: boolean }) {
   const name = charName(id);
   const status = own
     ? own.used
@@ -80,6 +83,7 @@ function CharacterCard({ id, players, player, own, room, awake }: { id: string; 
         </h3>
       </header>
       <CharacterFacts id={id} players={players} awake={awake} />
+      {rise && <p className="ok">{t.board.salaryUp(money(rise.salary), money(rise.up))}</p>}
       {status && <p className={own?.used ? 'muted' : 'ok'}>{status}</p>}
     </article>
   );

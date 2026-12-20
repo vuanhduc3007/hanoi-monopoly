@@ -24,7 +24,8 @@ export function Home() {
   // A friend's invitation comes first, until that room was left or turns out to be gone.
   const invited = !!invite && invite !== leftRoom() && error !== 'ROOM_NOT_FOUND';
 
-  useEffect(wakeServer, []);
+  const server = useStore((s) => s.server);
+  useEffect(() => wakeServer(), []);
   useEffect(() => {
     setSlow(false);
     if (conn !== 'connecting') return;
@@ -123,9 +124,14 @@ export function Home() {
         )}
         {conn === 'connecting' && (
           <div className="home-wait" role="status">
-            <span>{slow ? t.home.waking : t.home.connecting}</span>
+            <span>{slow || server === 'waking' ? t.home.waking : t.home.connecting}</span>
             <button onClick={() => void leaveRoom()}>{t.home.giveUp}</button>
           </div>
+        )}
+        {conn !== 'connecting' && server && (
+          <p className={`home-server ${server}`} role="status">
+            {server === 'ready' ? t.home.serverReady : t.home.serverWaking}
+          </p>
         )}
         <TutorialSetting label={t.tutorial.homeToggle} />
       </div>

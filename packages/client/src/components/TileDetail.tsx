@@ -1,4 +1,4 @@
-import { landRush, ownerRentFactorOf, powerPairOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, landRushOn, speculationOf, landRushLone, ownerRentFactorOf, powerPairOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { money, pct, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
@@ -23,6 +23,8 @@ function whatHappens(pos: number, state: PublicState, self: ReturnType<typeof me
     case 'GOTOJAIL':
       return self && traitOf(self, 'ignore_go_to_jail_tile')
         ? t.tile.goToJailImmune
+        : self && traitOf(self, 'jail_choice')
+        ? t.tile.goToJailChoice
         : t.tile.goToJail(D.board.find((x) => x.ref === 'JAIL')!.name);
     case 'PARK':
       return fund ? t.tile.park(money(state.fund)) : t.tile.parkOff;
@@ -53,8 +55,17 @@ export function TileDetail({
   const def = D.ownables[tile.ref];
   const own = state.ownables[tile.ref];
   const H = hotelLevel() - 1;
-  // The table shows what is really charged: during a Sốt đất, the raised rents.
-  const rush = landRush(state, D)?.factor ?? 1;
+  // The table shows what is really charged: during a Sốt đất, the raised rents of full sets, and
+  // of lone land once it follows.
+  const factor = landRush(state, D)?.factor ?? 1;
+  const lone = landRushLone(state, D);
+  const here = def && own.owner ? landRushOn(state, tile.ref, D) : lone;
+  const rush = def ? factor : 1;
+  /** A house put up before the group is full earns as lone land does. */
+  const houses = own?.level ? here : rush;
+  const held2 = D.economy.landRushHeld ?? 1;
+  const hoarder = own?.owner ? speculationOf(state, own.owner, D) : null;
+  const hoarded = !!def?.group && !!hoarder?.now && hoarder.tiles.includes(tile.ref);
   // …and what the owner's characters add (Chủ trọ's groups, Tăng giá phòng but not on a hotel,
   // Tiếp viên's airport, Tù nhân while he is in jail…).
   const roomF = own?.owner ? ownerRentFactorOf(state, tile.ref, false, D) : 1;
@@ -62,7 +73,7 @@ export function TileDetail({
   // The hidden passive has a line of its own; the rest of what the owner adds is told as a percentage.
   const pair = own?.owner ? powerPairOf(state, own.owner, D) : null;
   const otherF = roomF / (pair?.properties.includes(tile.ref) ? pair.multiplier : 1);
-  const rent = (amount: number, f = roomF) => money(Math.ceil(amount * f * rush - 1e-9));
+  const rent = (amount: number, f = roomF, r = rush) => money(Math.ceil(amount * f * r - 1e-9));
   const self = me(room, state);
   const playing = !!self && !self.bankrupt && state.status === 'playing';
   // Works: what its owner can build there, else what I could if it were mine.
@@ -101,6 +112,14 @@ export function TileDetail({
               <tr>
                 <td colSpan={2} className="tile-rush">
                   🔥 {t.tile.landRush(rush)}
+                  {own.owner && <> · {here > 1 ? t.tile.landRushOn(here) : t.tile.landRushLone}</>}
+                </td>
+              </tr>
+            )}
+            {hoarded && (
+              <tr>
+                <td colSpan={2} className="tile-rush">
+                  🏷️ {t.tile.speculation(money(Math.ceil(def.price * (D.economy.speculationTax ?? 0) - 1e-9)))}
                 </td>
               </tr>
             )}
@@ -125,7 +144,7 @@ export function TileDetail({
                 </tr>
                 <tr className={own.level === 0 ? 'current' : ''}>
                   <th>{t.tile.base}</th>
-                  <td>{rent(def.rent.base)}</td>
+                  <td>{rent(def.rent.base, roomF, lone)}</td>
                 </tr>
                 <tr>
                   <th>{state.players.some((p) => p.team !== undefined && p.team !== null) ? t.tile.baseGroupTeam : t.tile.baseGroup}</th>
@@ -134,12 +153,12 @@ export function TileDetail({
                 {Array.from({ length: H }, (_, i) => i + 1).map((n) => (
                   <tr key={n} className={own.level === n ? 'current' : ''}>
                     <th>{t.tile.house(n)}</th>
-                    <td>{rent(def.rent![`h${n}` as 'h1'])}</td>
+                    <td>{rent(def.rent![`h${n}` as 'h1'], roomF, houses)}</td>
                   </tr>
                 ))}
                 <tr className={own.level === H + 1 ? 'current' : ''}>
                   <th>{t.tile.hotel}</th>
-                  <td>{rent(def.rent.hotel, hotelF)}</td>
+                  <td>{rent(def.rent.hotel, hotelF, houses)}</td>
                 </tr>
                 <tr>
                   <th>{t.tile.buildCost}</th>
@@ -151,13 +170,13 @@ export function TileDetail({
               D.economy.transportRent.map((r, i) => (
                 <tr key={i} className={held === i + 1 ? 'current' : ''}>
                   <th>{t.tile.transportRent(i + 1)}</th>
-                  <td>{rent(r + built('bonus'))}</td>
+                  <td>{rent(r + built('bonus'), roomF, i + 1 >= held2 ? rush : lone)}</td>
                 </tr>
               ))}
             {def.kind === 'utility' &&
               Object.entries(D.economy.utilityMultiplier).map(([n, m]) => (
                 <tr key={n} className={held === Number(n) ? 'current' : ''}>
-                  <th colSpan={2}>{t.tile.utilityRent(Number(n), Math.max(m, built('multipliers')) * roomF * rush)}</th>
+                  <th colSpan={2}>{t.tile.utilityRent(Number(n), Math.max(m, built('multipliers')) * roomF * (Number(n) >= held2 ? rush : lone))}</th>
                 </tr>
               ))}
             {works && (
@@ -172,8 +191,8 @@ export function TileDetail({
                     </th>
                     <td>
                       {works.rule.bonus
-                        ? t.tile.worksBonus(rent((works.rule.bonus as number[])[i]))
-                        : t.tile.worksMultiplier((works.rule.multipliers as number[])[i] * roomF * rush)}
+                        ? t.tile.worksBonus(rent((works.rule.bonus as number[])[i], roomF, here))
+                        : t.tile.worksMultiplier((works.rule.multipliers as number[])[i] * roomF * here)}
                     </td>
                   </tr>
                 ))}

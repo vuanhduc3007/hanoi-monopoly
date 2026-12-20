@@ -24,7 +24,7 @@ afterAll(async () => {
   await server.gracefullyShutdown(false);
 });
 
-function get(path: string): Promise<{ status: number; type: string; cache: string; body: string }> {
+function get(path: string): Promise<{ status: number; type: string; cache: string; cors: string; body: string }> {
   return new Promise((resolve, reject) => {
     // Raw path (no URL normalisation) so traversal attempts reach the server as-is.
     const req = request({ host: 'localhost', port: PORT, path, method: 'GET' }, (res) => {
@@ -36,6 +36,7 @@ function get(path: string): Promise<{ status: number; type: string; cache: strin
           status: res.statusCode ?? 0,
           type: String(res.headers['content-type'] ?? ''),
           cache: String(res.headers['cache-control'] ?? ''),
+          cors: String(res.headers['access-control-allow-origin'] ?? ''),
           body,
         }),
       );
@@ -50,6 +51,7 @@ describe('HTTP on the game server', () => {
     const r = await get('/health');
     expect(r.status).toBe(200);
     expect(JSON.parse(r.body)).toMatchObject({ ok: true });
+    expect(r.cors).toBe('*'); // the page on itch.io reads the answer
   });
 
   it('serves the client, with SPA fallback for invite links', async () => {

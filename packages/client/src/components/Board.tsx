@@ -1,5 +1,5 @@
 import { Component, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { landRush, sideOfTile, type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, landRushOn, sideOfTile, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { cardName, describeCard, money, t, worksName } from '../i18n/vi';
 import { groupColor, sideLength, tileCell } from '../lib/board';
@@ -74,6 +74,8 @@ interface TileProps {
   /** A concert's ticket. */
   ticket?: number;
   flooded?: boolean;
+  /** Sốt đất: what its rent is multiplied by. */
+  rush?: number;
   /** A player row was clicked: whose piece stands here, and its colour. */
   spot?: string;
   spotColor?: string;
@@ -139,8 +141,9 @@ const Tile = memo(function Tile(x: TileProps) {
           <Works kind={art ?? ''} level={x.works} color={x.color} />
         </span>
       )}
-      {(x.solar || x.ticket !== undefined) && (
+      {(x.solar || x.ticket !== undefined || (x.rush ?? 1) > 1) && (
         <span className="tile-signs">
+          {(x.rush ?? 1) > 1 && <span title={t.tile.landRushOn(x.rush!)}>🔥</span>}
           {x.solar && <span title={t.tile.solarSign(x.solar)}>☀️</span>}
           {x.ticket !== undefined && <span title={t.tile.concertSign(money(x.ticket))}>🎤</span>}
         </span>
@@ -193,6 +196,7 @@ export function Board({ state, room, onTile }: Props) {
             works={own?.works}
             solar={own?.solar && nameOf(room, own.solar)}
             ticket={concerts.find((e) => e.effect.propertyId === tile.ref)?.effect.ticket as number | undefined}
+            rush={own?.owner && !own.mortgaged ? landRushOn(state, tile.ref, D) : undefined}
             flooded={floods.length > 0 && floods.includes(sideOfTile(D, tile.position))}
             spot={here && nameOf(room, here.id)}
             spotColor={here && colorOf(room, here.id)}

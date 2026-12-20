@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { defaultData as D } from '@hanoi-monopoly/engine';
 import { momentsFrom } from '../src/components/Celebration';
-import { CHARACTER_MODEL_IDS, flatten, makeCharacter, makeDeed, makeHotel, makeHouse, makeYouMarker } from '../src/three/models';
+import { CHARACTER_MODEL_IDS, flatten, makeCharacter, makeDeed, makeHotel, makeHouse, makeWorks, makeYouMarker, WORKS_STEPS, type WorksKind } from '../src/three/models';
 import { easeOutBack, slotOffset, stepMs, walkPath } from '../src/three/path';
 
 describe('token paths', () => {
@@ -47,6 +47,38 @@ describe('3D models', () => {
     // Buying gives bare land: a flag, no house (players mistook it for a free house).
     expect(makeDeed('#5F7F3A').getObjectByName('flag')).toBeTruthy();
     expect(makeDeed('#5F7F3A').getObjectByName('house')).toBeUndefined();
+  });
+});
+
+describe('works on stations and utilities', () => {
+  const kinds = Object.keys(WORKS_STEPS) as WorksKind[];
+  const size = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+
+  it('one building for every level in characters.json, in the owner\'s colour', () => {
+    const kindOf: Record<string, WorksKind> = { C25: 'power', C26: 'water', C28: 'station' };
+    for (const [id, kind] of Object.entries(kindOf)) {
+      const rule = D.characters[id].passives.find((x) => x.type === 'tile_works')!;
+      expect(WORKS_STEPS[kind]).toBe((rule.levels as string[]).length);
+      for (let n = 1; n <= WORKS_STEPS[kind]; n++) {
+        const colours = new Set<string>();
+        makeWorks(kind, n, '#123456').traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.MeshToonMaterial | undefined;
+          if (m?.color) colours.add(m.color.getHexString());
+        });
+        expect(colours.has('123456'), `${kind} ${n}`).toBe(true);
+      }
+    }
+  });
+
+  it('every level looks different, and the last one is the landmark: the biggest by far', () => {
+    for (const kind of kinds) {
+      const front = Array.from({ length: WORKS_STEPS[kind] }, (_, i) => {
+        const s = size(makeWorks(kind, i + 1));
+        return s.x * s.y;
+      });
+      expect(new Set(front.map((x) => x.toFixed(3))).size).toBe(front.length);
+      expect(front.at(-1)!, kind).toBeGreaterThan(Math.max(...front.slice(0, -1)) * 1.2);
+    }
   });
 });
 

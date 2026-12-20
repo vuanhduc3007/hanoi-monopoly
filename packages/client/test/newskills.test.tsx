@@ -10,6 +10,7 @@ import {
   createGame,
   forceBuyOffer,
   publicView,
+  salaryOf,
   sideOfTile,
   type Action,
   type GameEvent,
@@ -297,6 +298,36 @@ describe('Đại Ái Tiên Tôn on a tax tile', () => {
     fireEvent.click(within(panel()).getByText(t.act.rewindUse(skillOf('C20').name)));
     expect(sent).toEqual([{ type: 'payRent' }, { type: 'useSkill', skill: 'rewind' }]);
     expect(me(accepted(taxed.state).state).position).toBe(0);
+  });
+});
+
+describe('Cảnh sát on the way to Bãi giữ xe', () => {
+  it('is asked: stay out, or go in', () => {
+    const s = game('C21', (x) => {
+      x.turn.phase = 'end';
+      x.pending = { type: 'jailChoice', player: 'u1' };
+    });
+    show(s);
+    fireEvent.click(skillButton(t.act.jailSkip));
+    expect(sent.at(-1)).toEqual({ type: 'jailChoice', go: false });
+    expect(me(accepted(s).state).inJail).toBe(false);
+    fireEvent.click(skillButton(t.act.jailGo));
+    expect(me(accepted(s).state).inJail).toBe(true);
+  });
+});
+
+describe('a salary that grows', () => {
+  it('Hướng dẫn viên: the next salary and how much it has grown, for the whole table', () => {
+    const s = game('C01', (x) => {
+      const guide = x.players.find((p) => p.id === 'u2')!;
+      guide.character = 'C22';
+      guide.goPasses = 3;
+    });
+    const step = characterFor(D, 'C22', 3).passives.find((x) => x.type === 'salary_growth')!.step as number;
+    const text = t.board.salaryUp(money(salaryOf(publicView(s), 'u2', D)), money(3 * step));
+    show(s);
+    expect(document.querySelector('.player-extra')!.textContent).toBe(text);
+    expect(document.querySelectorAll('.player-extra')).toHaveLength(1);
   });
 });
 

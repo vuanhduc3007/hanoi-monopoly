@@ -85,7 +85,8 @@ describe('what a tile means for a player', () => {
   it('in a Sốt đất the rents are the ones really charged', () => {
     const rule = D.economy.landRush!;
     const info = landInfo(table({}, (s) => void (s.turn.round = rule.fromRound)), A, 'u1');
-    expect(info.rent).toBe(rent(A).base * (1 + rule.step));
+    expect(info.rent).toBe(rent(A).base); // alone: its usual rent
+    expect(info.rentAll).toBe(rent(A).base * D.economy.monopolyBaseRentMultiplier * (1 + rule.step));
   });
 });
 

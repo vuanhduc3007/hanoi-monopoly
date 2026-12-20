@@ -197,6 +197,9 @@ export function botActionFor(
         const bet = rule && me.cash - gambleWorst(rule, pend.price) >= o.buyReserve;
         return bet ? { type: 'buy', player: playerId, gamble: botPick(s, playerId) } : { type: 'buy', player: playerId };
       }
+      case 'jailChoice':
+        // Late in the game a turn in Bãi giữ xe is a turn without rent; before that, land is out there.
+        return { type: 'jailChoice', player: playerId, go: unownedTiles(c) < 10 };
       case 'gamble': {
         const rule = gambleRule(c, me, pend.task.kind, pend.task.amount);
         const bet = rule && me.cash - gambleWorst(rule, pend.task.amount) >= o.buildReserve;
@@ -756,7 +759,7 @@ export function landingValue(c: Ctx, p: PlayerState, pos: number, diceSum: numbe
       v -= taxAmount(c, p, tile.ref);
       break;
     case 'corner':
-      if (tile.ref === 'GOTOJAIL' && !trait(c, p, 'ignore_go_to_jail_tile')) v -= 100;
+      if (tile.ref === 'GOTOJAIL' && !trait(c, p, 'ignore_go_to_jail_tile') && !trait(c, p, 'jail_choice')) v -= 100;
       if (tile.ref === 'PARK' && c.s.config.scholarshipFund) v += c.s.fund;
       break;
     default:

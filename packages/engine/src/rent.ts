@@ -22,9 +22,37 @@ export function landRushSteps(c: Ctx): number {
   return 1 + Math.floor((c.s.turn.round - rule.fromRound) / rule.everyRounds);
 }
 
-/** Sốt đất: what every rent is multiplied by after so many rises (default: now). */
+/** Sốt đất: what the rents of full sets are multiplied by after so many rises (default: now). */
 export function landRushFactor(c: Ctx, steps: number = landRushSteps(c)): number {
   return 1 + steps * (c.d.economy.landRush?.step ?? 0);
+}
+
+/**
+ * Does the Sốt đất raise this tile's rent? Land of a full colour group; stations and utilities
+ * from `landRushHeld` of a kind on. A lone tile keeps its usual rent: the way up is a trade.
+ */
+export function rushedSet(c: Ctx, owner: string, id: string): boolean {
+  const held = c.d.economy.landRushHeld;
+  if (held === undefined) return true;
+  const def = c.d.ownables[id];
+  if (def.kind === 'property') return ownsFullGroup(c, owner, def.group!);
+  return ownedBy(c, owner).filter((x) => c.d.ownables[x].kind === def.kind).length >= held;
+}
+
+/**
+ * Sốt đất on one tile: a full set rises at once. Lone land follows `landRushLoneLag` rises later, so
+ * that a table where nobody trades still comes to an end (left out: it never rises).
+ */
+export function landRushStepsOn(c: Ctx, owner: string, id: string): number {
+  const steps = landRushSteps(c);
+  if (rushedSet(c, owner, id)) return steps;
+  return loneSteps(c);
+}
+
+/** The rises lone land has followed so far. */
+export function loneSteps(c: Ctx): number {
+  if (c.d.economy.landRushHeld === undefined) return landRushSteps(c);
+  return Math.max(0, landRushSteps(c) - (c.d.economy.landRushLoneLag ?? Infinity));
 }
 
 /**
@@ -56,7 +84,7 @@ export function listedRent(c: Ctx, owner: string, id: string, ctx: LandContext =
       raw = Math.max(ctx.utilityRollMultiplier ?? c.d.economy.utilityMultiplier[String(count)], built(works?.multipliers)) * diceSum;
     }
   }
-  return raw * ownerRentFactor(c, getPlayer(c, owner), id) * landRushFactor(c);
+  return raw * ownerRentFactor(c, getPlayer(c, owner), id) * landRushFactor(c, landRushStepsOn(c, owner, id));
 }
 
 /**

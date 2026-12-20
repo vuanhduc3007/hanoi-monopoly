@@ -1,4 +1,4 @@
-import { charactersOf, type CharacterDef, type Effect, type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
+import { charactersOf, salaryOf, type CharacterDef, type Effect, type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
 import { charOf, D } from './gameData';
 import { t, type Who } from '../i18n/vi';
 import type { RoomView } from '../net/protocol';
@@ -91,6 +91,15 @@ export function traitOf(p: PlayerState, type: string): Effect | undefined {
     .filter((id) => D.characters[id])
     .flatMap((id) => [...charOf(id).passives, ...charOf(id).drawbacks])
     .find((x) => x.type === type);
+}
+
+/** What the next pass through the start pays him, and how much of it his character has added since the start (Hướng dẫn viên, SVBK); null when it does not grow. */
+export function salaryRise(state: PublicState, p: PlayerState): { salary: number; up: number } | null {
+  if (!traitOf(p, 'salary_growth') && !traitOf(p, 'auto_salary_upgrade')) return null;
+  const salary = salaryOf(state, p.id, D);
+  const fresh = { ...state, players: state.players.map((q) => (q.id === p.id ? { ...q, goPasses: 0 } : q)) };
+  const up = salary - salaryOf(fresh, p.id, D);
+  return up > 0 || traitOf(p, 'salary_growth') ? { salary, up } : null;
 }
 
 /** Display-only: interest rate currently applied to unmortgaging (EV14 / EV29). */

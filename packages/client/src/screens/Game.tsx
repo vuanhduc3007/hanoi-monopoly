@@ -4,7 +4,7 @@ import { Assets } from '../components/Assets';
 import { Characters } from '../components/Characters';
 import { Coach, TutorialButton } from '../components/Coach';
 import { Board } from '../components/Board';
-import { Decision, type PickMode } from '../components/Decision';
+import { Decision } from '../components/Decision';
 import { Bubbles, EmotePicker } from '../components/Emotes';
 import { MoneyStrip } from '../components/MoneyStrip';
 import { Chat, Clock, Log, PlayerList, Ticker } from '../components/Side';
@@ -15,9 +15,9 @@ import { useCopyInvitation } from '../components/Invite';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n/vi';
 import { D } from '../lib/gameData';
-import { whyCantFlashSale, whyCantSolar, type PublicState } from '@hanoi-monopoly/engine';
+import { type PublicState } from '@hanoi-monopoly/engine';
 import { keepInSight } from '../lib/inSight';
-import { isMyTurn, me, nameOf, offersFor, teammates } from '../lib/selectors';
+import { me, nameOf, offersFor, teammates } from '../lib/selectors';
 import { act, leaveRoom, send } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { useStore } from '../store';
@@ -26,6 +26,7 @@ import { MuteButton } from '../sound/MuteButton';
 import { useGameSounds } from '../sound/useSounds';
 import { setViewMode, useViewMode } from '../lib/viewPref';
 import { sideLength } from '../lib/board';
+import { canPick, tileChoices, type PickMode } from '../lib/tilePick';
 import type { CSSProperties } from 'react';
 
 /** 2D / 3D switch: the player's choice, kept for the next games. */
@@ -195,15 +196,34 @@ export function Game({ room }: { room: RoomView }) {
     // A Hỏi mua draft is for that one opening of Giao dịch only.
     if (panel !== 'trade') setTradeDraft(null);
   }, [panel]);
+  // Choosing a tile for a skill ends with the moment it was for: the turn is over, a decision
+  // came up, a bot took the seat. (Left on, it came back next turn and the first press bought.)
+  const picking = pick !== null && !!game && canPick(room, game.state, pick.skill);
+  const boardBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pick && !picking) setPick(null);
+  }, [pick, picking]);
+  const choices = picking ? tileChoices(game.state, room, me(room, game.state)!, pick) : undefined;
+  // No tile will do any more (Dời nhà: the houses of the chosen source are gone): choose the
+  // source again, or back to the skill's button, which says why it is off.
+  const stuck = choices?.size === 0;
+  useEffect(() => {
+    if (stuck) setPick(pick?.from ? { skill: pick.skill } : null);
+  }, [stuck, pick]);
+  useEffect(() => {
+    if (!picking) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    boardBox.current?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    // A dialog on top takes Escape first. (Capture: asked before the dialog closes itself.)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.modal-backdrop') && setPick(null);
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  }, [picking]);
   if (!game) return null;
   const state = game.state;
   const self = me(room, state);
   const incoming = self ? offersFor(state, self.id).length : 0;
   const playing = !!self && !self.bankrupt;
-  // Choosing a tile on the board: Du lịch (only while it is still this player's roll),
-  // Flash sale (an unowned tile) or a solar panel (an owned one), any time in the turn.
-  const picking =
-    pick !== null && !!self && isMyTurn(room, state) && !state.pending && (pick !== 'travel' || state.turn.phase === 'roll');
   // An opponent's tile (not a teammate's): Hỏi mua opens Giao dịch asking for it.
   const askBuyFor = (pos: number) => {
     const ref = D.board[pos].ref;
@@ -216,25 +236,24 @@ export function Game({ room }: { room: RoomView }) {
     };
   };
   const onTile = (pos: number) => {
-    if (!picking) return setTile(pos);
-    if (pick === 'travel') {
-      if (pos === self!.position) return;
-      setPick(null);
-      return act({ type: 'useSkill', skill: 'travel', position: pos });
-    }
-    const ref = D.board[pos].ref;
-    const solar = pick === 'solar';
-    // Not a tile for it: say what it is instead.
-    if ((solar ? whyCantSolar(state, ref, D) : whyCantFlashSale(state, self!.id, ref, D)) !== null) return setTile(pos);
+    if (!picking || !choices) return setTile(pos);
+    const choice = choices.get(pos);
+    if (!choice) return setPick({ ...pick, at: undefined, no: pos });
+    if (choice.then) return setPick(choice.then);
+    // The first press chooses and says what it means, the second one does it.
+    const now = pick.at === undefined ? undefined : choices.get(pick.at);
+    if (pick.at !== pos && !(now?.area && now.area === choice.area)) return setPick({ ...pick, at: pos, no: undefined });
+    // Nothing can be sent while the connection is being restored: the choice waits.
+    if (offline) return;
     setPick(null);
-    act({ type: 'useSkill', skill: solar ? 'solar_panel' : 'flash_sale', propertyId: ref });
+    act({ type: 'useSkill', skill: pick.skill, ...choice.how });
   };
   return (
     <main className="game">
-      <div className={`board-wrap${picking ? ' picking' : ''}`} data-coach="board" style={{ '--side': sideLength() } as CSSProperties}>
+      <div ref={boardBox} className={`board-wrap${picking ? ' picking' : ''}`} data-coach="board" style={{ '--side': sideLength() } as CSSProperties}>
         <div className="board-scroll">
           <div className="board-scale" style={{ width: `${zoom * 100}%` }}>
-            <Board state={state} room={room} onTile={onTile} />
+            <Board state={state} room={room} onTile={onTile} choices={choices} chosen={pick?.at} />
           </div>
         </div>
         {/* Inside the centre square's corner, so it never covers a tile at normal size. */}

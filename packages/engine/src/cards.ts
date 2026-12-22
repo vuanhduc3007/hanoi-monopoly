@@ -8,6 +8,7 @@ import {
   activePlayers,
   countBuildings,
   type Ctx,
+  currentPlayer,
   emit,
   fail,
   getPlayer,
@@ -321,6 +322,7 @@ const handlers: Record<string, Handler> = {
     const tasks: Task[] = [];
     for (const p of affected(a)) {
       if (isImmune(a.c, p, a.cardId, a.effect)) continue;
+      if (a.effect.then === 'go_to_jail' && p.inJail) continue; // already there
       const face = rollDie(a.c.s);
       emit(a.c, 'diceRolled', { player: p.id, dice: [face], purpose: a.cardId });
       if (face !== a.effect.onFace) continue;
@@ -380,12 +382,18 @@ const handlers: Record<string, Handler> = {
   landing_fee: (a) => durationEffect(a),
 };
 
+/**
+ * ⏳ until the drawer's next turn. He left the game meanwhile: the next player's turn ends it
+ * instead — his second one when it is up right away, so that it still lasts a round.
+ */
 function durationEffect(a: EffectArgs): void {
+  const gone = a.drawer.bankrupt;
   addActiveEffect(a.c, {
     source: { kind: 'card', cardId: a.cardId },
-    activator: a.drawer.id,
+    activator: gone ? playersFrom(a.c, a.drawer.id)[0].id : a.drawer.id,
     effect: a.effect,
     exempt: a.exempt,
+    ...(gone && currentPlayer(a.c).id === a.drawer.id ? { turns: 2 } : {}),
   });
 }
 

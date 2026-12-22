@@ -445,6 +445,8 @@ Tám nhân vật đầu tiên, theo bản thiết kế gốc (con số hiện h�
 - "Vòng" của Tài xế Grab = giữa hai lần qua ô 0. Điều chỉnh bước không làm mất hay tạo đôi.
 - Ninja Lead ở lại ô 30 vẫn bị vào Bãi giữ xe do thẻ CH10, CD16 hoặc đôi 3 lần.
 - Nghện Tarot rút phải thẻ đi đến ô bị cấm: vẫn di chuyển, nếu chưa có chủ thì đấu giá ngay (không được tham gia).
+- Tổ trưởng dân phố, Streamer Tộc trưởng và Hướng dẫn viên du lịch có thêm **kỹ năng phụ**. Mỗi kỹ năng có nút riêng, hồi riêng; thẻ làm hồi kỹ năng thì hồi cả hai. Số theo cỡ bàn: `extraSkill` trong `data/characters.json`.
+- Kỹ năng dùng lên ô thì chọn ngay trên bàn cờ: ô dùng được sáng lên và ghi con số, ô khác tối đi. Bấm lần đầu để xem, bấm lần hai hoặc bấm nút để dùng.
 - Bóc phốt và Tung tin quy hoạch hết hạn khi người dùng bắt đầu lượt kế tiếp, như thẻ ⏳.
 - Các con số là bản nháp; chỉnh theo tỉ lệ thắng từ công cụ mô phỏng (mục 7.4). Mục tiêu: mọi nhân vật có tỉ lệ thắng trong khoảng ±3 điểm phần trăm quanh mức trung bình.
 - Lương và tiền khởi đầu của nhân vật ghi theo mức gốc (lương 200, khởi đầu 1.500). Trong ván, chúng nhân theo bàn như mục 3.1: lương 280 thành 350 trên bàn 40 ô, 420 trên bàn 48 và 56 ô.
@@ -471,9 +473,9 @@ Con số trong hai bảng là của bàn 4 người. Bàn khác có số riêng,
 | ID | Nhân vật | Nội tại (+) | Điểm yếu (−) | Kỹ năng |
 | --- | --- | --- | --- | --- |
 | C07 | SVBK | Từ lần thứ 3 qua Hoàng thành (chơi đội: thứ 2), lương ít nhất 350; bàn 48 và 56 ô 400. Dừng Văn Miếu nhận thêm 100. Mua nhóm Hồng giảm 20% | — | **Săn học bổng**: rút tối đa 80 từ Quỹ khuyến học, Quỹ trống hoặc tắt thì ngân hàng cấp 40 |
-| C12 | Tổ trưởng dân phố | Miễn phí ô 38. Phí xây dựng: mỗi lần đối thủ xây nhà, khách sạn hay công trình thì nộp 10 | — | **Họp tổ dân phố**: các đối thủ góp tổng 90 cho mình và 30 vào Quỹ |
+| C12 | Tổ trưởng dân phố | Miễn phí ô 38. Phí xây dựng: mỗi lần đối thủ xây nhà, khách sạn hay công trình thì nộp 10 | — | **Họp tổ dân phố**: các đối thủ góp tổng 60 cho mình và 30 vào Quỹ. **Lập biên bản** (kỹ năng phụ): chọn ô chưa thế chấp của một đối thủ, chủ ô nộp phạt 20, thêm 10 cho mỗi cấp nhà hay công trình; ô đó không thu được tiền thuê tới lượt kế của mình |
 | C16 | Tín dụng đen | Đối thủ thiếu tiền trả nợ được vay nóng (tối đa 300), trả lại 130%. Ai đang nợ mình thì trả tiền thuê cho mình cao hơn 30% | — | **Giải ngân**: ép một đối thủ mình chọn vay 150, trả lại 160% khi qua Hoàng thành |
-| C18 | Streamer Tộc trưởng | Mỗi lần đối thủ qua Hoàng thành thì donate 10 | Lương 180 (gốc) | **Lên sóng gây quỹ**: nhận ngay 60. Đến lượt kế, thuế, phí, tiền phạt của đối thủ vào túi mình, và mỗi khoản tiền thuê đối thủ trả được người xem (ngân hàng) tặng thêm 20% |
+| C18 | Streamer Tộc trưởng | Mỗi lần đối thủ qua Hoàng thành thì donate 10 | Lương 180 (gốc) | **Lên sóng gây quỹ**: nhận ngay 60. Đến lượt kế, thuế, phí, tiền phạt của đối thủ vào túi mình, và mỗi khoản tiền thuê đối thủ trả được người xem (ngân hàng) tặng thêm 20%. **PK trực tiếp** (kỹ năng phụ): mình và một đối thủ cùng tung hai xúc xắc; người xem tặng 5 cho mỗi điểm của mình, đối thủ thua hoặc hòa thì trả 60 |
 | C20 | Đại Ái Tiên Tôn | Xuân Thu Thiền: một lần mỗi ván, không trả nổi nợ thì quay lại đầu lượt gần nhất, món nợ biến mất | Khoản trả từ thẻ ×1,2 | **Nghịch chuyển quang âm**: cuối lượt, hoặc khi dừng ở ô phải trả tiền thuê **hay nộp thuế** (trước khi trả), quay ngược cả lượt rồi tung lại |
 
 **Nhân vật mới**
@@ -481,7 +483,7 @@ Con số trong hai bảng là của bàn 4 người. Bàn khác có số riêng,
 | ID | Nhân vật | Nội tại (+) | Kỹ năng |
 | --- | --- | --- | --- |
 | C21 | Cảnh sát | Đối thủ vào Bãi giữ xe, vì bất cứ lý do gì, thì nộp cho mình 100. **Người nhà**: mỗi lần chính mình sắp vào Bãi giữ xe thì được chọn Miễn (đứng yên, không mất tiền) hoặc Vào | **Bắt giữ**: đưa một đối thủ vào Bãi giữ xe |
-| C22 | Hướng dẫn viên du lịch | Sau mỗi lần qua Hoàng thành, lương tăng thêm 10 (bàn 48 và 56 ô: 20) | **Dẫn tour**: thay cho tung xúc xắc, đi thẳng về Hoàng thành lĩnh lương; mỗi đối thủ đứng trên đường về mua vé 50 |
+| C22 | Hướng dẫn viên du lịch | Sau mỗi lần qua Hoàng thành, lương tăng thêm 10 (bàn 56 ô: 20) | **Dẫn tour**: thay cho tung xúc xắc, đi thẳng về Hoàng thành lĩnh lương; mỗi đối thủ đứng trên đường về mua vé 40. **Đi xích lô** (kỹ năng phụ): thay cho tung xúc xắc, tới một ô tự chọn trong 6 ô phía trước, tiền xe 60 mỗi ô |
 | C23 | Kỹ thuật viên | Trả nửa tiền thuê ở Điện lực và Nước sạch | **Tăng ca**: tung và đi thêm một lần trước lượt chính |
 | C24 | Tù nhân | Ngồi trong Bãi giữ xe: tiền thuê mọi ô của mình cao hơn 30%, và cuối mỗi lượt ở đó nhận lương 30 | **Tự thú**: thay cho tung xúc xắc, tự vào Bãi giữ xe |
 | C25 | Phú thợ điện | Xây được ở Điện lực (bảng dưới). Mua ô này giảm 30%. Ép mua lại từ đối thủ với 150% giá gốc. Nội tại ẩn | **Lắp điện mặt trời**: chọn một ô đã có chủ, đến hết ván hưởng 30% mỗi lần ô đó thu tiền thuê |

@@ -18,6 +18,12 @@ export interface GameConfig {
   landRush?: boolean;
 }
 
+/** Whether a skill was used, and the player's own turns until it is back. */
+export interface SkillSlot {
+  skillUsed: boolean;
+  skillCooldown?: number;
+}
+
 export interface PlayerState {
   id: PlayerId;
   name: string;
@@ -35,7 +41,9 @@ export interface PlayerState {
   /** Own turns left until a used skill is ready again (rechargeable skills only). */
   skillCooldown?: number;
   /** Song nhân vật: the player's second character, whose skill recharges on its own. */
-  second?: { character: string; skillUsed: boolean; skillCooldown?: number };
+  second?: { character: string; skillUsed: boolean; skillCooldown?: number; extra?: SkillSlot };
+  /** State of the character's second skill (`extraSkill`), once it is looked at. */
+  extra?: SkillSlot;
   /** How many times this player has collected GO salary. */
   goPasses: number;
   /** Tài xế Grab: ±1 step already used this lap. */
@@ -50,7 +58,17 @@ export interface PlayerState {
   /** Thiếu gia Vin's Bố ơi cứu con already saved this player (once a game). */
   bailoutUsed?: boolean;
   /** Đại Ái Tiên Tôn: where his last turn began (Nghịch chuyển quang âm, Xuân Thu Thiền). */
-  turnStart?: { position: number; cash: number };
+  turnStart?: {
+    position: number;
+    cash: number;
+    inJail?: boolean;
+    jailTurns?: number;
+    /** Loans owed, passes of the start and ±1 uses as they were, for a rewind to put back. */
+    debts?: Debt[];
+    goPasses?: number;
+    lapAdjustUsed?: boolean;
+    adjustUses?: number;
+  };
   /** Đại Ái Tiên Tôn's Xuân Thu Thiền already used (once a game). */
   reviveUsed?: boolean;
   /** Chủ trọ's Tăng giá phòng: raises per property (they count while this player owns it). */
@@ -232,9 +250,17 @@ export interface GameState {
     /**
      * Đại Ái Tiên Tôn's turn, while his rewind is ready: what to undo. `flows` is the net
      * money he paid each player this turn (negative: received), `holdings` the tiles'
-     * owners / levels / mortgages at the start.
+     * owners / levels / mortgages at the start, `fundPaid` what he put into the Quỹ (negative:
+     * took), `promoted` the Nâng đỡ his moves used up.
      */
-    rewind?: { player: PlayerId; holdings: string; flows: Record<PlayerId, number>; fundPaid: number; blocked: boolean };
+    rewind?: {
+      player: PlayerId;
+      holdings: string;
+      flows: Record<PlayerId, number>;
+      fundPaid: number;
+      blocked: boolean;
+      promoted?: ActiveEffect[];
+    };
   };
   ownables: Record<string, OwnableState>;
   decks: Record<DeckName, string[]>;

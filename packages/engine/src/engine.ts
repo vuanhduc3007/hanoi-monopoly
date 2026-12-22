@@ -5,8 +5,8 @@ import {
   mortgageBuyBlock,
   mortgageSplit,
   type MortgageBuyBlock,
+  freeBuildBlock,
   moveHouseBlock,
-  partialFreeBuild,
   proposeBlock,
   type BuildBlock,
   type ProposeBlock,
@@ -42,6 +42,7 @@ import {
   ownerRentFactor,
   useUpSkill,
   postRollOptions,
+  staysInJail,
   requireSkill,
   salaryFor,
   startingCash,
@@ -58,6 +59,7 @@ import {
   groupHasBuildings,
   sideHasBuildings,
   groupProperties,
+  hotelLevel,
   isMyTurn,
   ownedBySide,
   jailMaxTurns,
@@ -69,8 +71,8 @@ import {
   teammates,
 } from './ctx';
 import { dataFor, defaultData, type GameData } from './data';
-import { concertTicket, tourGuests } from './detours';
-import { addActiveEffect, boardSide, singleDieActive } from './effects';
+import { concertSells, concertTicket, shuttleTo, tourGuests } from './detours';
+import { addActiveEffect, boardSide, singleDieActive, tileClosed } from './effects';
 import { borrow, forcedLoan, loanOffer, type LoanOffer } from './loans';
 import {
   checkTeamSurrender,
@@ -101,9 +103,9 @@ import {
   execTax,
   leaveJail,
 } from './movement';
-import { execRent, landRushFactor, landRushSteps, landRushStepsOn, listedRent, loneSteps } from './rent';
+import { execRent, landRushFactor, landRushSteps, landRushStepsOn, listedRent, loneSteps, quoteRent, type RentQuote } from './rent';
 import { speculation } from './speculation';
-import { rolesOf, skillOf } from './roles';
+import { skillOf, skillsOf } from './roles';
 import { openSicbo, placeBet, resolveGamble, timeoutBet } from './sicbo';
 import { rollDice, rollDie, shuffle } from './rng';
 import { forceBuy, forceBuyBlock, forceBuyPrice, forceBuyRule, nextWorksCost, worksLevel, worksRule, type ForceBuyBlock } from './works';
@@ -423,7 +425,7 @@ type PostRoll = Extract<Pending, { type: 'postRoll' }>;
 
 /** What the player may still do to the roll (±1, again, a third die); nothing: he moves. */
 function settleRoll(c: Ctx, p: PlayerState, roll: PostRoll): void {
-  const opts = postRollOptions(c, p, roll.context);
+  const opts = postRollOptions(c, p, roll);
   if (opts.adjust || opts.reroll || opts.thirdDie) {
     c.s.pending = roll;
     emit(c, 'decisionRequired', { decision: 'postRoll', player: p.id, ...opts });
@@ -481,10 +483,10 @@ function requirePostRoll(c: Ctx, p: PlayerState) {
 // ---------------------------------------------------------------- skills
 
 function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' }>): void {
-  const roles = rolesOf(c, p);
-  const role = a.skill === undefined ? roles[0] : roles.find((r) => r.def.skill.type === a.skill);
+  const skills = skillsOf(c, p);
+  const role = a.skill === undefined ? skills[0] : skills.find((x) => x.skill.type === a.skill);
   if (!role) fail('No such skill');
-  const sk = role.def.skill;
+  const sk = role.skill;
   requireSkill(c, p, sk.type);
   const pend = c.s.pending;
   switch (sk.type) {
@@ -494,13 +496,13 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       const dice = rollDice(c.s, pr.dice.length);
       c.s.turn.dice = pr.extra === undefined ? dice : [...dice, pr.extra];
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
-      emit(c, 'diceRolled', { player: p.id, dice, purpose: 'reroll' });
+      emit(c, 'diceRolled', { player: p.id, dice, purpose: 'reroll', ...(pr.extra === undefined ? {} : { extra: pr.extra }) });
       return settleRoll(c, p, { ...pr, dice });
     }
     case 'third_die': {
       // Bay nhanh: having seen the roll, one more die on top.
       const pr = requirePostRoll(c, p);
-      if (!postRollOptions(c, p, pr.context).thirdDie) fail('No third die on this roll');
+      if (!postRollOptions(c, p, pr).thirdDie) fail('No third die on this roll');
       useUpSkill(c, p, sk.type);
       const extra = rollDie(c.s);
       c.s.turn.dice = [...pr.dice, extra];
@@ -535,6 +537,39 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
       gain(c, p, (sk.opening as number | undefined) ?? 0, 'streamGift');
       goOnAir(c, role.id, p, { type: 'stream_fundraiser', rentShare: sk.rentShare });
+      return;
+    }
+    case 'pk_live': {
+      // PK trực tiếp: both throw two dice. The viewers pay the streamer for every point of his;
+      // the loser of the two pays only when it is the opponent (the crowd sides with its host on a tie).
+      requireTurn(c, p.id);
+      requireFree(c);
+      const target = requireOpponent(c, p, a.target);
+      useUpSkill(c, p, sk.type);
+      const sum = (dice: number[]) => dice.reduce((x, y) => x + y, 0);
+      const mine = rollDice(c.s, 2);
+      const theirs = rollDice(c.s, 2);
+      const won = sum(mine) >= sum(theirs);
+      const gift = sum(mine) * (sk.giftPerPoint as number);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: target.id });
+      emit(c, 'pkRolled', { player: p.id, target: target.id, mine, theirs, won, gift, stake: sk.stake });
+      gain(c, p, gift, 'streamGift');
+      if (won) pushFront(c, payTask(target.id, { kind: 'player', id: p.id }, sk.stake as number, 'other', 'pk'));
+      return;
+    }
+    case 'close_tile': {
+      // Lập biên bản: the owner is fined and the tile earns nothing until the Tổ trưởng's next turn.
+      requireTurn(c, p.id);
+      requireFree(c);
+      const id = a.propertyId;
+      const why = id ? closeBlock(c, p, id) : 'notOpponent';
+      if (why) fail(`Cannot close that tile: ${why}`);
+      const owner = c.s.ownables[id!].owner!;
+      const fine = closeFine(c, sk, id!);
+      useUpSkill(c, p, sk.type);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, target: owner, amount: fine });
+      goOnAir(c, role.id, p, { type: 'close_tile', propertyId: id });
+      pushFront(c, payTask(owner, { kind: 'player', id: p.id }, fine, 'other', 'closeTile'));
       return;
     }
     case 'tax_audit': {
@@ -674,7 +709,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
     }
     case 'free_build': {
       if (!a.propertyId || !c.s.ownables[a.propertyId]) fail('Choose a property to build on');
-      const why = buildBlock(c, p, a.propertyId, 0, partialFreeBuild(c, p));
+      const why = freeBuildBlock(c, p, a.propertyId);
       if (why) fail(`Cannot build: ${why}`);
       useUpSkill(c, p, sk.type);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: a.propertyId });
@@ -712,6 +747,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       return;
     }
     case 'travel':
+    case 'stroll':
     case 'sail': {
       // Du lịch: instead of rolling, go to any tile. Walks there (salary when passing
       // the start), then the tile is handled as after a roll. Ra khơi: only to a station.
@@ -720,10 +756,20 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       const to = a.position;
       if (to === undefined || !Number.isInteger(to) || to < 0 || to >= n || to === p.position) fail('Choose another tile');
       if (sk.type === 'sail' && c.d.board[to].type !== 'transport') fail('Choose a station');
+      // Đi xích lô: only a few tiles ahead, and every one of them is paid for.
+      const steps = (to - p.position + n) % n;
+      const fare = sk.type === 'stroll' ? steps * (sk.farePerStep as number) : 0;
+      if (sk.type === 'stroll' && steps > (sk.maxSteps as number)) fail('Too far to ride');
+      if (p.cash < fare) fail('Not enough cash for the fare');
       useUpSkill(c, p, sk.type);
       skipRoll(c);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, position: to });
-      pushFront(c, { t: 'move', player: p.id, steps: (to - p.position + n) % n }, { t: 'afterRoll', player: p.id });
+      pushFront(
+        c,
+        ...(fare > 0 ? [payTask(p.id, { kind: 'bank' }, fare, 'other', 'fare')] : []),
+        { t: 'move', player: p.id, steps },
+        { t: 'afterRoll', player: p.id },
+      );
       return;
     }
     case 'flash_sale': {
@@ -740,7 +786,7 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       p.cash -= price;
       c.s.ownables[id].owner = p.id;
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, amount: price });
-      emit(c, 'purchased', { player: p.id, propertyId: id, price });
+      emit(c, 'purchased', { player: p.id, propertyId: id, price, flash: true });
       onPurchase(c, p.id);
       return;
     }
@@ -749,11 +795,11 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       requireTurn(c, p.id);
       requireFree(c);
       const id = a.propertyId;
-      if (!id || c.s.ownables[id]?.owner !== p.id || c.d.ownables[id].kind !== 'property') fail('Choose one of your properties');
-      const raises = p.rentBoosts?.[id] ?? 0;
-      if (raises >= (sk.maxPerTile as number)) fail('This tile cannot be raised further');
+      const why = id ? raiseBlock(c, p, id) : 'notOwn';
+      if (why) fail(RAISE_TEXT[why]);
+      const raises = p.rentBoosts?.[id!] ?? 0;
       useUpSkill(c, p, sk.type);
-      (p.rentBoosts ??= {})[id] = raises + 1;
+      (p.rentBoosts ??= {})[id!] = raises + 1;
       emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, raises: raises + 1 });
       return;
     }
@@ -875,11 +921,40 @@ function goOnAir(c: Ctx, character: string, p: PlayerState, effect: Effect, life
   addActiveEffect(c, { source: { kind: 'skill', character }, activator: p.id, effect, exempt: [], ...life });
 }
 
+/** Why the Tổ trưởng may not close `id`, or null: an opponent's tile that is earning. */
+export function closeBlock(c: Ctx, p: PlayerState, id: string): 'notOpponent' | 'mortgaged' | 'closed' | null {
+  const own = c.s.ownables[id];
+  if (!own?.owner || ownedBySide(c, id, p.id)) return 'notOpponent';
+  if (own.mortgaged) return 'mortgaged';
+  return tileClosed(c, id) ? 'closed' : null;
+}
+
+/** Lập biên bản's fine: more for every house, hotel or level of works on the tile. */
+export function closeFine(c: Ctx, sk: Effect, id: string): number {
+  return (sk.fine as number) + (sk.perLevel as number) * Math.max(c.s.ownables[id].level, worksLevel(c, id));
+}
+
 /** Why Phú thợ điện may not put a solar panel on `id`, or null. Anybody's tile will do, his own too. */
 export function solarBlock(c: Ctx, id: string): 'unowned' | 'taken' | null {
   const own = c.s.ownables[id];
   if (!own?.owner) return 'unowned';
   return own.solar ? 'taken' : null;
+}
+
+export type RaiseBlock = 'notOwn' | 'max' | 'hotel';
+
+const RAISE_TEXT: Record<RaiseBlock, string> = {
+  notOwn: 'Choose one of your properties',
+  max: 'This tile cannot be raised further',
+  hotel: 'A hotel cannot be raised',
+};
+
+/** Why Chủ trọ may not raise the rent of `id`, or null. A hotel's rent ignores raises (ownerRentFactor). */
+export function raiseBlock(c: Ctx, p: PlayerState, id: string): RaiseBlock | null {
+  const own = c.s.ownables[id];
+  if (own?.owner !== p.id || c.d.ownables[id].kind !== 'property') return 'notOwn';
+  if ((p.rentBoosts?.[id] ?? 0) >= ((skillOf(c, p, 'raise_rent')?.maxPerTile as number | undefined) ?? 0)) return 'max';
+  return own.level >= hotelLevel(c) ? 'hotel' : null;
 }
 
 function declineSkill(c: Ctx, p: PlayerState): void {
@@ -965,7 +1040,7 @@ function dispatch(c: Ctx, a: Action): void {
     case 'adjustStep': {
       const p = getPlayer(c, a.player);
       const pr = requirePostRoll(c, p);
-      if (!postRollOptions(c, p, pr.context).adjust) fail('Step adjustment not available');
+      if (!postRollOptions(c, p, pr).adjust) fail('Step adjustment not available');
       const rule = adjustRule(c, p)!;
       if (!rule.directions.includes(a.delta)) fail(`delta must be one of ${rule.directions.join(', ')}`);
       p.lapAdjustUsed = true;
@@ -1232,6 +1307,12 @@ export function listedRentOf(state: StateLike, propertyId: string, data?: GameDa
   return owner ? Math.ceil(listedRent(c, owner, propertyId, {}, 1) - 1e-9) : 0;
 }
 
+/** What `playerId` would pay for stopping on this tile now, whatever is in force counted; utilities as if the dice showed `dice`. */
+export function rentQuoteOf(state: StateLike, playerId: PlayerId, propertyId: string, dice: number, data?: GameData): RentQuote {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return quoteRent(c, getPlayer(c, playerId), propertyId, {}, dice);
+}
+
 /**
  * How much the owner's characters raise this tile's rent (Chủ trọ's groups and Tăng giá phòng),
  * for a room (`hotel` false) or a hotel; 1 when nobody owns it.
@@ -1269,8 +1350,7 @@ export function whyCantFreeBuild(
   data?: GameData,
 ): BuildBlock | null {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
-  const p = getPlayer(c, playerId);
-  return buildBlock(c, p, propertyId, 0, partialFreeBuild(c, p));
+  return freeBuildBlock(c, getPlayer(c, playerId), propertyId);
 }
 
 type StateLike = Pick<GameState, 'players' | 'turn' | 'pending' | 'ownables' | 'config' | 'activeEffects'>;
@@ -1343,6 +1423,35 @@ export function whyCantSolar(state: StateLike, propertyId: string, data?: GameDa
   return solarBlock({ s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) }, propertyId);
 }
 
+/** Tăng giá phòng on `propertyId`: why not, or null. */
+export function whyCantRaise(state: StateLike, playerId: PlayerId, propertyId: string, data?: GameData): RaiseBlock | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return raiseBlock(c, getPlayer(c, playerId), propertyId);
+}
+
+/**
+ * What the player deciding on a roll may do with it; `stays`: as it is, it leaves him in jail.
+ * Null when no roll is waiting.
+ */
+export function rollOptionsOf(
+  state: StateLike,
+  data?: GameData,
+): { adjust: boolean; reroll: boolean; thirdDie: boolean; stays: boolean } | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const roll = state.pending;
+  if (roll?.type !== 'postRoll') return null;
+  const p = getPlayer(c, roll.player);
+  return { ...postRollOptions(c, p, roll), stays: staysInJail(c, p, roll) };
+}
+
+/** Lập biên bản: why this player may not close `propertyId`, or null; and the fine its owner would pay. */
+export function closeOffer(state: StateLike, playerId: PlayerId, propertyId: string, data?: GameData): { block: 'notOpponent' | 'mortgaged' | 'closed' | null; fine: number } {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const p = getPlayer(c, playerId);
+  const sk = skillOf(c, p, 'close_tile');
+  return { block: closeBlock(c, p, propertyId), fine: sk ? closeFine(c, sk, propertyId) : 0 };
+}
+
 /** Phú thợ điện and Thủy Tinh on this player's side (or one player with both): the tiles that pay more and how much, or null. */
 export function powerPairOf(state: StateLike, playerId: PlayerId, data?: GameData): { properties: string[]; multiplier: number } | null {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
@@ -1356,6 +1465,17 @@ export function concertTicketOf(state: StateLike, playerId: PlayerId, propertyId
   const sk = skillOf(c, getPlayer(c, playerId), 'concert');
   const owner = c.s.ownables[propertyId]?.owner;
   return sk && owner ? concertTicket(c, sk, getPlayer(c, owner), propertyId) : 0;
+}
+
+/** Does this Mở concert (an active effect) still sell tickets? Not once its tile is mortgaged or lost. */
+export function concertSellsOn(state: StateLike, effect: Pick<ActiveEffect, 'activator' | 'effect'>, data?: GameData): boolean {
+  return concertSells({ s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) }, effect);
+}
+
+/** Đưa đón sân bay: the tile (board index) this player is flown to when he stops on `position`, or null. */
+export function shuttleStopOf(state: StateLike, playerId: PlayerId, position: number, data?: GameData): number | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return shuttleTo(c, getPlayer(c, playerId), position)?.to ?? null;
 }
 
 /** Dẫn tour: ids of the opponents who would buy a ticket if it left now. */

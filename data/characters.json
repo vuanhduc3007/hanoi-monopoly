@@ -552,7 +552,7 @@
             7,
             8
           ],
-          "startingCash": 1230,
+          "startingCash": 1310,
           "skill": {
             "cooldownRounds": 7
           }
@@ -1160,7 +1160,7 @@
           "players": [
             3
           ],
-          "startingCash": 1510
+          "startingCash": 1390
         }
       ]
     },
@@ -1423,7 +1423,7 @@
             7,
             8
           ],
-          "startingCash": 1570,
+          "startingCash": 1510,
           "passives": [
             {
               "type": "build_discount",
@@ -1583,7 +1583,7 @@
     {
       "id": "C12",
       "name": "Tổ trưởng dân phố",
-      "startingCash": 1200,
+      "startingCash": 950,
       "passives": [
         {
           "type": "tax_override",
@@ -1599,8 +1599,15 @@
       "skill": {
         "name": "Họp tổ dân phố",
         "type": "collect_contribution",
-        "totalToSelf": 90,
+        "totalToSelf": 60,
         "totalToFund": 30,
+        "cooldownRounds": 5
+      },
+      "extraSkill": {
+        "name": "Lập biên bản",
+        "type": "close_tile",
+        "fine": 20,
+        "perLevel": 10,
         "cooldownRounds": 5
       },
       "byTableSize": [
@@ -1608,7 +1615,7 @@
           "players": [
             2
           ],
-          "startingCash": 1280,
+          "startingCash": 1300,
           "passives": [
             {
               "type": "tax_override",
@@ -1621,18 +1628,28 @@
             }
           ],
           "skill": {
-            "totalToSelf": 40,
+            "totalToSelf": 20,
             "totalToFund": 10
+          },
+          "extraSkill": {
+            "fine": 10,
+            "perLevel": 5,
+            "cooldownRounds": 7
           }
         },
         {
           "players": [
             3
           ],
-          "startingCash": 1220,
+          "startingCash": 930,
           "skill": {
-            "totalToSelf": 60,
+            "totalToSelf": 40,
             "totalToFund": 15
+          },
+          "extraSkill": {
+            "fine": 20,
+            "perLevel": 5,
+            "cooldownRounds": 6
           }
         },
         {
@@ -1640,10 +1657,15 @@
             5,
             6
           ],
-          "startingCash": 1110,
+          "startingCash": 1020,
           "skill": {
-            "totalToSelf": 120,
-            "totalToFund": 40
+            "totalToSelf": 60,
+            "totalToFund": 30
+          },
+          "extraSkill": {
+            "fine": 30,
+            "perLevel": 10,
+            "cooldownRounds": 6
           }
         },
         {
@@ -1651,10 +1673,15 @@
             7,
             8
           ],
-          "startingCash": 1450,
+          "startingCash": 1200,
           "skill": {
-            "totalToSelf": 120,
-            "totalToFund": 40
+            "totalToSelf": 60,
+            "totalToFund": 30
+          },
+          "extraSkill": {
+            "fine": 30,
+            "perLevel": 10,
+            "cooldownRounds": 5
           }
         }
       ],
@@ -1664,24 +1691,29 @@
           "players": [
             5
           ],
-          "startingCash": 1040
+          "startingCash": 1050
         },
         {
           "teams": false,
           "players": [
             7
           ],
-          "startingCash": 1280
+          "startingCash": 950
         },
         {
           "teams": true,
           "players": [
             4
           ],
-          "startingCash": 1100,
+          "startingCash": 940,
           "skill": {
-            "totalToSelf": 60,
+            "totalToSelf": 40,
             "totalToFund": 20
+          },
+          "extraSkill": {
+            "fine": 10,
+            "perLevel": 5,
+            "cooldownRounds": 7
           }
         },
         {
@@ -1690,10 +1722,15 @@
             5,
             6
           ],
-          "startingCash": 1090,
+          "startingCash": 890,
           "skill": {
-            "totalToSelf": 60,
-            "totalToFund": 20
+            "totalToSelf": 30,
+            "totalToFund": 15
+          },
+          "extraSkill": {
+            "fine": 10,
+            "perLevel": 5,
+            "cooldownRounds": 8
           }
         },
         {
@@ -1702,10 +1739,15 @@
             7,
             8
           ],
-          "startingCash": 1000,
+          "startingCash": 890,
           "skill": {
-            "totalToSelf": 90,
-            "totalToFund": 30
+            "totalToSelf": 40,
+            "totalToFund": 20
+          },
+          "extraSkill": {
+            "fine": 10,
+            "perLevel": 5,
+            "cooldownRounds": 7
           }
         },
         {
@@ -1713,14 +1755,14 @@
           "players": [
             2
           ],
-          "startingCash": 1360
+          "startingCash": 1320
         },
         {
           "dual": true,
           "players": [
             3
           ],
-          "startingCash": 1210
+          "startingCash": 890
         }
       ]
     },
@@ -2317,7 +2359,7 @@
     {
       "id": "C18",
       "name": "Streamer Tộc trưởng",
-      "startingCash": 1390,
+      "startingCash": 900,
       "passives": [
         {
           "type": "opponent_go_donation",
@@ -2337,56 +2379,82 @@
         "rentShare": 0.2,
         "cooldownRounds": 5
       },
+      "extraSkill": {
+        "name": "PK trực tiếp",
+        "type": "pk_live",
+        "stake": 60,
+        "giftPerPoint": 5,
+        "cooldownRounds": 3
+      },
       "byTableSize": [
         {
           "players": [
             2
           ],
-          "startingCash": 1360,
+          "startingCash": 1320,
           "passives": [
             {
               "type": "opponent_go_donation",
-              "amount": 40
+              "amount": 15
             }
-          ]
+          ],
+          "extraSkill": {
+            "stake": 20,
+            "giftPerPoint": 3
+          },
+          "skill": {
+            "opening": 30
+          }
         },
         {
           "players": [
             3
           ],
-          "startingCash": 1400,
+          "startingCash": 840,
           "passives": [
             {
               "type": "opponent_go_donation",
               "amount": 20
             }
-          ]
+          ],
+          "extraSkill": {
+            "stake": 40,
+            "giftPerPoint": 4
+          }
         },
         {
           "players": [
             5,
             6
           ],
-          "startingCash": 1670,
+          "startingCash": 1130,
           "passives": [
             {
               "type": "opponent_go_donation",
               "amount": 6
             }
-          ]
+          ],
+          "extraSkill": {
+            "stake": 100,
+            "giftPerPoint": 8
+          }
         },
         {
           "players": [
             7,
             8
           ],
-          "startingCash": 1480,
+          "startingCash": 1190,
           "passives": [
             {
               "type": "opponent_go_donation",
               "amount": 4
             }
-          ]
+          ],
+          "extraSkill": {
+            "stake": 100,
+            "giftPerPoint": 8
+          }
         }
       ],
       "byMode": [
@@ -2395,21 +2463,25 @@
           "players": [
             5
           ],
-          "startingCash": 1600
+          "startingCash": 950,
+          "extraSkill": {
+            "stake": 60,
+            "giftPerPoint": 5
+          }
         },
         {
           "teams": false,
           "players": [
             7
           ],
-          "startingCash": 1500
+          "startingCash": 830
         },
         {
           "teams": true,
           "players": [
             4
           ],
-          "startingCash": 1590
+          "startingCash": 1210
         },
         {
           "teams": true,
@@ -2417,7 +2489,7 @@
             5,
             6
           ],
-          "startingCash": 1480
+          "startingCash": 1030
         },
         {
           "teams": true,
@@ -2425,21 +2497,21 @@
             7,
             8
           ],
-          "startingCash": 1570
+          "startingCash": 1150
         },
         {
           "dual": true,
           "players": [
             2
           ],
-          "startingCash": 1290
+          "startingCash": 1400
         },
         {
           "dual": true,
           "players": [
             3
           ],
-          "startingCash": 1380
+          "startingCash": 930
         }
       ]
     },
@@ -2804,7 +2876,7 @@
           "players": [
             5
           ],
-          "startingCash": 1450
+          "startingCash": 1340
         },
         {
           "teams": false,
@@ -2873,7 +2945,7 @@
     {
       "id": "C22",
       "name": "Hướng dẫn viên du lịch",
-      "startingCash": 1450,
+      "startingCash": 760,
       "passives": [
         {
           "type": "salary_growth",
@@ -2884,26 +2956,41 @@
       "skill": {
         "name": "Dẫn tour",
         "type": "tour",
-        "ticket": 50,
-        "cooldownRounds": 8
+        "ticket": 40,
+        "cooldownRounds": 6
+      },
+      "extraSkill": {
+        "name": "Đi xích lô",
+        "type": "stroll",
+        "maxSteps": 6,
+        "farePerStep": 60,
+        "cooldownRounds": 5
       },
       "byTableSize": [
         {
           "players": [
             2
           ],
-          "startingCash": 1280,
+          "startingCash": 850,
           "skill": {
-            "cooldownRounds": 16
+            "cooldownRounds": 10
+          },
+          "extraSkill": {
+            "farePerStep": 60,
+            "cooldownRounds": 6
           }
         },
         {
           "players": [
             3
           ],
-          "startingCash": 1240,
+          "startingCash": 880,
           "skill": {
-            "cooldownRounds": 12
+            "cooldownRounds": 8
+          },
+          "extraSkill": {
+            "farePerStep": 60,
+            "cooldownRounds": 6
           }
         },
         {
@@ -2911,15 +2998,19 @@
             5,
             6
           ],
-          "startingCash": 1900,
+          "startingCash": 1420,
           "passives": [
             {
               "type": "salary_growth",
-              "step": 20
+              "step": 10
             }
           ],
           "skill": {
-            "ticket": 80,
+            "ticket": 50,
+            "cooldownRounds": 6
+          },
+          "extraSkill": {
+            "farePerStep": 80,
             "cooldownRounds": 6
           }
         },
@@ -2928,7 +3019,7 @@
             7,
             8
           ],
-          "startingCash": 2100,
+          "startingCash": 1030,
           "passives": [
             {
               "type": "salary_growth",
@@ -2936,8 +3027,12 @@
             }
           ],
           "skill": {
-            "ticket": 100,
+            "ticket": 60,
             "cooldownRounds": 5
+          },
+          "extraSkill": {
+            "farePerStep": 80,
+            "cooldownRounds": 6
           }
         }
       ],
@@ -2947,21 +3042,21 @@
           "players": [
             5
           ],
-          "startingCash": 1000
+          "startingCash": 740
         },
         {
           "teams": false,
           "players": [
             7
           ],
-          "startingCash": 1060
+          "startingCash": 790
         },
         {
           "teams": true,
           "players": [
             4
           ],
-          "startingCash": 1290
+          "startingCash": 850
         },
         {
           "teams": true,
@@ -2969,7 +3064,7 @@
             5,
             6
           ],
-          "startingCash": 1200,
+          "startingCash": 1040,
           "passives": [
             {
               "type": "salary_growth",
@@ -2978,7 +3073,7 @@
           ],
           "skill": {
             "ticket": 50,
-            "cooldownRounds": 8
+            "cooldownRounds": 6
           }
         },
         {
@@ -2987,7 +3082,7 @@
             7,
             8
           ],
-          "startingCash": 1410,
+          "startingCash": 1010,
           "passives": [
             {
               "type": "salary_growth",
@@ -2996,7 +3091,7 @@
           ],
           "skill": {
             "ticket": 50,
-            "cooldownRounds": 8
+            "cooldownRounds": 6
           }
         },
         {
@@ -3004,16 +3099,16 @@
           "players": [
             2
           ],
-          "startingCash": 1240
+          "startingCash": 870
         },
         {
           "dual": true,
           "players": [
             3
           ],
-          "startingCash": 1320,
+          "startingCash": 880,
           "skill": {
-            "cooldownRounds": 15
+            "cooldownRounds": 10
           }
         }
       ]
@@ -3586,7 +3681,7 @@
           "players": [
             3
           ],
-          "startingCash": 1530,
+          "startingCash": 1680,
           "skill": {
             "cooldownRounds": 4
           }
@@ -3855,7 +3950,7 @@
             5,
             6
           ],
-          "startingCash": 1250
+          "startingCash": 1330
         },
         {
           "teams": true,
@@ -3884,7 +3979,7 @@
     {
       "id": "C28",
       "name": "Thuyền trưởng",
-      "startingCash": 1640,
+      "startingCash": 1490,
       "passives": [
         {
           "type": "tile_works",

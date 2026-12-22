@@ -724,6 +724,7 @@ describe('texts and art', () => {
       flood: { side: 1, rate: 0.5, ownBonus: 0.5 },
       promote: {},
       concert: { propertyId: 'P01', ticket: 30 },
+      close_tile: { propertyId: 'P01' },
     };
     // Everything a skill puts on the board is covered here.
     const inEngine = [...engineSource.matchAll(/goOnAir\(c, role\.id, p, \{ type: '(\w+)'/g)].map((m) => m[1]);
@@ -746,7 +747,7 @@ describe('texts and art', () => {
     // In the middle of the board, and under the decision where the board is too small for it.
     for (const where of ['.board-center .effects', '.effects-strip']) {
       const lines = [...container.querySelectorAll(`${where} .effect`)].map((x) => x.textContent);
-      expect(lines, where).toHaveLength(6);
+      expect(lines, where).toHaveLength(7);
       for (const line of lines) expect(line).not.toMatch(/_|undefined|NaN/);
       expect(lines[0]).toContain(t.board.fundraiser('Một', 0.2));
       expect(lines[0]).toContain(t.board.until('Một'));
@@ -756,6 +757,7 @@ describe('texts and art', () => {
       expect(lines[3]).toContain(t.board.untilTurns('Một', 2));
       expect(lines[4]).toContain(t.board.untilUsed);
       expect(lines[5]).toContain(t.board.concert(D.ownables.P01.name, money(30), 'Một'));
+      expect(lines[6]).toContain(t.board.closedTile(D.ownables.P01.name));
     }
   });
 

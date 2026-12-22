@@ -5,6 +5,7 @@ import { Flag, Hotel, House, Works } from '../art/icons';
 import { artFor } from '../art/tileArt';
 import { money, t, tileName, worksName } from '../i18n/vi';
 import { nameOf, ownerColorOf } from '../lib/selectors';
+import { useOnStage } from '../lib/stage';
 import type { RoomView } from '../net/protocol';
 import { store, useAnimSettled } from '../store';
 import { Model3D } from '../three/Model3D';
@@ -15,6 +16,8 @@ export interface Moment {
   player: string;
   propertyId: string;
   price?: number;
+  /** Bought from this player, not from the bank. */
+  from?: string;
   /** Works: how far up they are now. */
   level?: number;
 }
@@ -24,8 +27,12 @@ export function momentsFrom(events: GameEvent[], startKey = 0): Moment[] {
   const out: Moment[] = [];
   let key = startKey;
   for (const e of events) {
-    if (e.type === 'purchased' || e.type === 'forceBought') {
-      out.push({ key: key++, kind: 'buy', player: e.player as string, propertyId: e.propertyId as string, price: e.price as number });
+    // Mua đứt has no event of its own: the skill is the purchase.
+    const buyout = e.type === 'skillUsed' && e.skill === 'buyout';
+    if (e.type === 'purchased' || e.type === 'forceBought' || e.type === 'mortgageBought' || buyout) {
+      const price = (buyout ? e.amount : e.price) as number;
+      const from = e.from ? { from: e.from as string } : {};
+      out.push({ key: key++, kind: 'buy', player: e.player as string, propertyId: e.propertyId as string, price, ...from });
     } else if (e.type === 'auctionEnded' && e.winner) {
       out.push({ key: key++, kind: 'buy', player: e.winner as string, propertyId: e.propertyId as string, price: e.price as number });
     } else if (e.type === 'built' && e.works) {
@@ -81,13 +88,17 @@ export function Celebration({ state, room }: { state: PublicState; room: RoomVie
     return () => clearTimeout(id);
   }, [current, hurry]);
 
+  useOnStage(!!current);
+
   if (!current) return null;
   const who = nameOf(room, current.player);
   const tile = tileName(current.propertyId);
   const color = ownerColorOf(room, state, current.player);
   const text =
     current.kind === 'buy'
-      ? t.celebrate.bought(who, tile, D.ownables[current.propertyId]?.kind === 'property')
+      ? current.from
+        ? t.celebrate.takenOver(who, tile, current.from === room.you ? t.you.toLowerCase() : nameOf(room, current.from))
+        : t.celebrate.bought(who, tile, D.ownables[current.propertyId]?.kind === 'property')
       : current.kind === 'works'
         ? t.celebrate.works(who, worksName(current.propertyId, current.level!), tile)
         : current.kind === 'hotel' ? t.celebrate.hotel(who, tile) : t.celebrate.house(who, tile);

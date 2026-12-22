@@ -9,7 +9,7 @@
  *   opposing side left there is nobody else: an opponent on one of his own tiles goes up to his
  *   next dearer one instead.
  * - `concert` (J79's Mở concert, until his next turn): opponents who pass or reach the tile
- *   buy a ticket.
+ *   buy a ticket, on foot only (a swap, a shuttle or Nâng đỡ onto it costs none).
  * - `tour` (Hướng dẫn viên): opponents on his way back to the start buy a ticket.
  */
 import { aliveSides, emit, getPlayer, opponentsOf, ownedBy, ownedBySide, pushFront, teammates, type Ctx } from './ctx';
@@ -17,7 +17,8 @@ import { endEffect } from './effects';
 import { payTask } from './money';
 import { listedRent, quoteRent } from './rent';
 import { trait } from './roles';
-import type { Effect, PlayerState, Task } from './types';
+import { recordPromote } from './timeRewind';
+import type { ActiveEffect, Effect, PlayerState, Task } from './types';
 
 /** Is `pos` one of the tiles a walk of `steps` from `from` passes or stops on? */
 function onTheWay(n: number, from: number, steps: number, pos: number): boolean {
@@ -27,8 +28,8 @@ function onTheWay(n: number, from: number, steps: number, pos: number): boolean 
 
 // ---------------------------------------------------------------- đưa đón sân bay
 
-/** Board index the airport shuttle takes this player to from `pos`, or null. */
-export function shuttleTo(c: Ctx, p: PlayerState, pos: number): number | null {
+/** Where the airport shuttle takes this player from `pos` (a board index) and whose it is, or null. */
+export function shuttleTo(c: Ctx, p: PlayerState, pos: number): { to: number; host: string } | null {
   const n = c.d.board.length;
   const here = c.s.ownables[c.d.board[pos].ref];
   if (here && here.level > 0) return null;
@@ -40,18 +41,19 @@ export function shuttleTo(c: Ctx, p: PlayerState, pos: number): number | null {
     if (!own || own.mortgaged || !ownedBySide(c, id, q.id)) continue;
     const to = c.d.ownables[id].position;
     const gap = Math.min((pos - to + n) % n, (to - pos + n) % n);
-    if (gap > 0 && gap <= ((t.reach as number | undefined) ?? 1)) return to;
+    if (gap > 0 && gap <= ((t.reach as number | undefined) ?? 1)) return { to, host: q.id };
   }
   return null;
 }
 
 /** Stopped next to the airport: fly there (no salary) and play that tile. Returns true if flown. */
 export function shuttle(c: Ctx, p: PlayerState): boolean {
-  const to = shuttleTo(c, p, p.position);
-  if (to === null) return false;
+  const flight = shuttleTo(c, p, p.position);
+  if (!flight) return false;
+  const { to, host } = flight;
   const from = p.position;
   p.position = to;
-  emit(c, 'shuttled', { player: p.id, from, to });
+  emit(c, 'shuttled', { player: p.id, host, from, to });
   emit(c, 'moved', { player: p.id, from, to, steps: 0, direct: true, portal: true });
   pushFront(c, { t: 'land', player: p.id });
   return true;
@@ -86,6 +88,7 @@ export function promote(c: Ctx, payer: PlayerState, id: string, amount: number, 
     if (!pulled) continue;
     const to = pulled.id;
     endEffect(c, e.uid);
+    recordPromote(c, payer.id, e);
     const from = payer.position;
     payer.position = c.d.ownables[to].position;
     emit(c, 'promoted', { player: payer.id, host: mc.id, from: id, propertyId: to, was: amount, amount: pulled.amount });
@@ -104,12 +107,18 @@ export function concertTicket(c: Ctx, sk: Effect, owner: PlayerState, id: string
   return Math.max(sk.minTicket as number, Math.ceil(rent / 10 - 1e-9) * 10);
 }
 
+/** Does this concert still sell tickets? Only while the tile is his side's and not mortgaged. */
+export function concertSells(c: Ctx, e: Pick<ActiveEffect, 'activator' | 'effect'>): boolean {
+  const id = e.effect.propertyId as string;
+  return ownedBySide(c, id, e.activator) && !c.s.ownables[id].mortgaged;
+}
+
 /** Tickets this walk costs: one per concert tile passed or reached. */
 export function concertTickets(c: Ctx, p: PlayerState, from: number, steps: number): Task[] {
   if (steps <= 0) return [];
   const out: Task[] = [];
   for (const e of c.s.activeEffects) {
-    if (e.effect.type !== 'concert' || e.activator === p.id || teammates(c, e.activator, p.id)) continue;
+    if (e.effect.type !== 'concert' || e.activator === p.id || teammates(c, e.activator, p.id) || !concertSells(c, e)) continue;
     const pos = c.d.ownables[e.effect.propertyId as string].position;
     if (!onTheWay(c.d.board.length, from, steps, pos)) continue;
     out.push(payTask(p.id, { kind: 'player', id: e.activator }, e.effect.ticket as number, 'other', 'concert'));

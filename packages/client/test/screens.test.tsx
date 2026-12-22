@@ -275,15 +275,14 @@ describe('screens', () => {
     store.set({ room: seats(2), conn: 'connected' });
     receiveGame({ state: publicView(state), events: [], clock: null });
     render(<App />);
-    const skill = new RegExp(`${t.act.skills}: Tự tay xây`);
+    const skill = new RegExp(`${t.act.skills}: \\S* Tự tay xây`);
     fireEvent.click(screen.getByText(skill));
-    const offered = [...document.querySelectorAll('.skill .buttons button')].map((b) => b.textContent);
-    expect(offered).toEqual(['Đông Anh', 'Hoàng Mai']);
+    expect([...document.querySelectorAll('.tile-pick-on')].map((b) => b.getAttribute('title'))).toEqual(['Đông Anh', 'Hoàng Mai']);
     cleanup();
     state.ownables.P01.level = 1;
     receiveGame({ state: publicView(state), events: [], clock: null });
     render(<App />);
-    fireEvent.click(screen.getByText(skill));
+    expect((screen.getByText(skill) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(t.act.noTargetsWhy(t.act.chuiUsed('Đông Anh')))).toBeTruthy();
   });
 
@@ -332,11 +331,11 @@ describe('screens', () => {
     for (const id of ['P03', 'P04', 'P05']) g.ownables[id] = { owner: 'u1', mortgaged: false, level: 1 };
     receiveGame({ state: publicView(g), events: [], clock: null });
     render(<App />);
-    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: Dời nhà`)));
-    const pickFirst = () => [...document.querySelectorAll('.skill .buttons button')];
-    fireEvent.click(pickFirst().find((b) => b.textContent?.startsWith('Đông Anh'))!);
-    expect(screen.getByText(t.act.moveTo('Đông Anh'))).toBeTruthy();
-    fireEvent.click(pickFirst().find((b) => b.textContent?.startsWith('Hoàng Mai'))!);
+    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: \\S* Dời nhà`)));
+    fireEvent.click(screen.getByTitle('Đông Anh'));
+    expect(screen.getByText(t.act.pick.moveTo('Đông Anh'))).toBeTruthy();
+    fireEvent.click(screen.getByTitle('Hoàng Mai'));
+    fireEvent.click(screen.getByText(t.act.pick.go.move_house));
     expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'move_house', from: 'P01', propertyId: 'P03' } } });
   });
 
@@ -347,11 +346,12 @@ describe('screens', () => {
     receiveGame({ state: publicView(state), events: [], clock: null });
     render(<App />);
     fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: 🏷 Flash sale`)));
-    expect(screen.getByText(t.act.flashPick)).toBeTruthy();
-    fireEvent.click(screen.getByTitle('Phố cổ Hà Nội')); // owned: just opens the tile
+    expect(screen.getByText(t.act.pick.hint.flash_sale)).toBeTruthy();
+    fireEvent.click(screen.getByTitle('Phố cổ Hà Nội')); // owned: refused, and nothing is bought
     expect(sent.some((m) => m.type === 'action')).toBe(false);
-    fireEvent.click(screen.getByLabelText(t.tile.close));
     fireEvent.click(screen.getByTitle('Hồ Gươm'));
+    expect(sent.some((m) => m.type === 'action')).toBe(false);
+    fireEvent.click(screen.getByText(t.act.pick.go.flash_sale));
     expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'flash_sale', propertyId: 'P22' } } });
   });
 
@@ -364,8 +364,8 @@ describe('screens', () => {
     store.set({ room: seats(2), conn: 'connected' });
     receiveGame({ state: publicView(state), events: [], clock: null });
     render(<App />);
-    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: Mua đứt`)));
-    const offered = [...document.querySelectorAll('.skill .buttons button')].map((b) => b.textContent ?? '');
+    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: \\S* Mua đứt`)));
+    const offered = [...document.querySelectorAll('.tile-pick-on')].map((b) => b.getAttribute('title') ?? '');
     expect(offered.some((x) => x.startsWith('Mỹ Đình'))).toBe(true);
     expect(offered.some((x) => x.startsWith('Hoàng Mai') || x.startsWith('Hà Đông'))).toBe(false);
     cleanup();

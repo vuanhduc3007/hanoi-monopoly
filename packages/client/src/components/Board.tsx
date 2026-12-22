@@ -5,7 +5,9 @@ import { cardName, describeCard, money, t, worksName } from '../i18n/vi';
 import { groupColor, sideLength, tileCell } from '../lib/board';
 import { nameSize } from '../lib/tileFit';
 import { colorOf, currentPlayer, forSale, hotelLevel, nameOf, ownerColorOf } from '../lib/selectors';
+import type { TileChoice } from '../lib/tilePick';
 import type { RoomView } from '../net/protocol';
+import { SIGN, tileSigns } from '../lib/tileEffects';
 import { useStore } from '../store';
 import { CardBack, Flag, Hotel, House, TileIcon, Works } from '../art/icons';
 import { artFor } from '../art/tileArt';
@@ -18,12 +20,15 @@ import { hasWebGL } from '../three/webgl';
 /** three.js comes with the 3D layer only: the 2D board never downloads it. */
 const Board3D = lazy(() => import('../three/Board3D').then((m) => ({ default: m.Board3D })));
 import { Celebration } from './Celebration';
-import { ArrestBanner, CardDraw, DiceResult, LandRushBanner, MoneyFloaters, PairBanner, PullFx, SicboResult, useMoneyChanges } from './BoardFx';
+import { ArrestBanner, CardDraw, DiceResult, LandRushBanner, MoneyFloaters, PairBanner, PullFx, SicboResult, SkillBanner, useMoneyChanges } from './BoardFx';
 
 interface Props {
   state: PublicState;
   room: RoomView;
   onTile: (pos: number) => void;
+  /** A tile is being chosen for a skill: the ones that will do, and the one chosen so far. */
+  choices?: Map<number, TileChoice>;
+  chosen?: number;
 }
 
 /**
@@ -74,13 +79,45 @@ interface TileProps {
   /** A concert's ticket. */
   ticket?: number;
   flooded?: boolean;
+  /** What ⏳ cards and skills in force multiply its rent by, when they do. */
+  rent?: number;
+  /** Bóc phốt: no rent here. */
+  blocked?: boolean;
+  closed?: boolean;
+  /** Tăng giá phòng: how many times. */
+  raises?: number;
   /** Sốt đất: what its rent is multiplied by. */
   rush?: number;
   /** A player row was clicked: whose piece stands here, and its colour. */
   spot?: string;
   spotColor?: string;
+  /** While a tile is being chosen: this one will do, will not, or is the chosen one. */
+  pick?: 'on' | 'off' | 'chosen';
+  pickTag?: string;
   /** Houses stand on the 3D layer instead. */
   bare: boolean;
+}
+
+const MAX_SIGNS = 3;
+
+/** What the tile would cost or bring; the unit goes where the tile is too narrow for it. */
+function PickTag({ tag }: { tag: string }) {
+  if (tag.length > 5 && !/\d/.test(tag)) {
+    return (
+      <span className="tile-pick-tag">
+        <span className="pick-unit">{tag}</span>
+        <span className="pick-short">✓</span>
+      </span>
+    );
+  }
+  const unit = ` ${D.economy.currency}`;
+  const bare = tag.endsWith(unit) ? tag.slice(0, -unit.length) : tag;
+  return (
+    <span className="tile-pick-tag">
+      {bare}
+      {bare !== tag && <span className="pick-unit">{unit}</span>}
+    </span>
+  );
 }
 
 /**
@@ -93,13 +130,27 @@ const Tile = memo(function Tile(x: TileProps) {
   const { row, col, side } = tileCell(x.pos);
   const hotel = x.level === hotelLevel();
   const art = artFor(tile.ref);
+  // What matters most first: a tile has room for a few.
+  const signs = (
+    [
+      x.closed && [SIGN.closed, t.tile.closedSign],
+      x.blocked && [SIGN.blocked, t.tile.blockedSign],
+      x.rent !== undefined && [x.rent > 1 ? SIGN.up : SIGN.down, t.tile.rentSign(x.rent)],
+      x.ticket !== undefined && ['🎤', t.tile.concertSign(money(x.ticket))],
+      x.solar && ['☀️', t.tile.solarSign(x.solar)],
+      (x.rush ?? 1) > 1 && ['🔥', t.tile.landRushOn(x.rush!)],
+      !!x.raises && ['🔼', t.tile.raisedSign(x.raises)],
+    ] as (false | undefined | '' | [string, string])[]
+  )
+    .filter((s): s is [string, string] => !!s)
+    .slice(0, MAX_SIGNS);
   const size = nameSize({ name: tile.name, wide: side === 'left' || side === 'right', band: !!def?.group, price: !!def });
   return (
     <button
       data-pos={x.pos}
       className={`tile tile-${side} tile-${tile.type}${x.owner ? ' tile-owned' : ''}${x.spot ? ' tile-spotlight' : ''}${
         x.flooded ? ' tile-flooded' : ''
-      }${def && !x.owner ? ' tile-priced' : ''}`}
+      }${def && !x.owner ? ' tile-priced' : ''}${x.pick ? ` tile-pick-${x.pick}` : ''}`}
       style={
         {
           gridRow: row + 1,
@@ -110,7 +161,11 @@ const Tile = memo(function Tile(x: TileProps) {
       }
       onClick={() => x.onOpen(x.pos)}
       title={tile.name}
+      aria-disabled={x.pick === 'off' || undefined}
+      aria-pressed={x.pick && x.pick !== 'off' ? x.pick === 'chosen' : undefined}
+      aria-label={x.pickTag && `${tile.name}, ${x.pickTag}`}
     >
+      {x.pickTag && <PickTag tag={x.pickTag} />}
       {def?.group && <span className="tile-band" style={{ background: groupColor(def.group) }} />}
       {art && (
         <span className="tile-art">
@@ -141,11 +196,13 @@ const Tile = memo(function Tile(x: TileProps) {
           <Works kind={art ?? ''} level={x.works} color={x.color} />
         </span>
       )}
-      {(x.solar || x.ticket !== undefined || (x.rush ?? 1) > 1) && (
+      {signs.length > 0 && (
         <span className="tile-signs">
-          {(x.rush ?? 1) > 1 && <span title={t.tile.landRushOn(x.rush!)}>🔥</span>}
-          {x.solar && <span title={t.tile.solarSign(x.solar)}>☀️</span>}
-          {x.ticket !== undefined && <span title={t.tile.concertSign(money(x.ticket))}>🎤</span>}
+          {signs.map(([icon, title]) => (
+            <span key={icon} title={title}>
+              {icon}
+            </span>
+          ))}
         </span>
       )}
     </button>
@@ -153,13 +210,13 @@ const Tile = memo(function Tile(x: TileProps) {
 });
 
 /** S4 — the tiles around the centre panel (40, 48 or 56). */
-export function Board({ state, room, onTile }: Props) {
+export function Board({ state, room, onTile, choices, chosen }: Props) {
+  const area = chosen === undefined ? undefined : choices?.get(chosen)?.area;
   // The same function for the tiles whatever the screen around them does.
   const latest = useRef(onTile);
   latest.current = onTile;
   const open = useCallback((pos: number) => latest.current(pos), []);
   const floods = state.activeEffects.filter((e) => e.effect.type === 'flood').map((e) => e.effect.side as number);
-  const concerts = state.activeEffects.filter((e) => e.effect.type === 'concert');
   const spotId = useSpotlight();
   const spotted = spotId ? state.players.find((p) => p.id === spotId && !p.bankrupt) : undefined;
   const [threeD, setThreeD] = useState(false);
@@ -180,6 +237,7 @@ export function Board({ state, room, onTile }: Props) {
     >
       {D.board.map((tile) => {
         const own = state.ownables[tile.ref];
+        const choice = choices?.get(tile.position);
         const here = spotted?.position === tile.position ? spotted : undefined;
         return (
           <Tile
@@ -188,6 +246,8 @@ export function Board({ state, room, onTile }: Props) {
             board={D.id}
             onOpen={open}
             bare={threeD}
+            pick={choices && (!choice ? 'off' : chosen === tile.position || (area && area === choice.area) ? 'chosen' : 'on')}
+            pickTag={choice?.tag}
             owner={own?.owner ? nameOf(room, own.owner) : undefined}
             color={own?.owner ? ownerColorOf(room, state, own.owner) : undefined}
             mortgaged={own?.mortgaged}
@@ -195,7 +255,7 @@ export function Board({ state, room, onTile }: Props) {
             level={own?.level}
             works={own?.works}
             solar={own?.solar && nameOf(room, own.solar)}
-            ticket={concerts.find((e) => e.effect.propertyId === tile.ref)?.effect.ticket as number | undefined}
+            {...tileSigns(state, tile.ref)}
             rush={own?.owner && !own.mortgaged ? landRushOn(state, tile.ref, D) : undefined}
             flooded={floods.length > 0 && floods.includes(sideOfTile(D, tile.position))}
             spot={here && nameOf(room, here.id)}
@@ -206,7 +266,7 @@ export function Board({ state, room, onTile }: Props) {
       <Center state={state} room={room} />
       {use3d ? (
         <ThreeGuard onFail={onFail}>
-          <Suspense fallback={null}>
+          <Suspense fallback={<Pieces2D state={state} room={room} />}>
             <Board3D state={state} room={room} onActive={onActive} onFail={onFail} />
           </Suspense>
         </ThreeGuard>
@@ -221,6 +281,7 @@ export function Board({ state, room, onTile }: Props) {
       <LandRushBanner />
       <PairBanner room={room} />
       <PullFx room={room} />
+      <SkillBanner room={room} />
       <MoneyFloaters state={state} room={room} />
     </div>
   );

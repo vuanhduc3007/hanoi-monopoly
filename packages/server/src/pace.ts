@@ -3,6 +3,10 @@ import type { GameData, GameEvent } from '@hanoi-monopoly/engine';
 const MOVEMENT_ROLLS = ['normal', 'jail', 'reroll', 'overtime', 'thirdDie'];
 /** Announcements in the middle of the board that people want to read. */
 const TO_READ = ['cardDrawn', 'sicbo', 'sicboRolled', 'landRush'];
+/** Skills the board shows in another way; every other one is announced once the pieces stand (client: lib/skillSays.ts). */
+export const SHOWN_OTHERWISE = ['arrest', 'self_jail', 'host_sicbo', 'reroll', 'third_die', 'free_build', 'buyout', 'flash_sale', 'buy_mortgaged'];
+const announced = (e: GameEvent) =>
+  e.type === 'bailout' || e.type === 'revived' || (e.type === 'skillUsed' && !SHOWN_OTHERWISE.includes(String(e.skill)));
 
 /**
  * How long the boards take to play one update: the dice fall, then every piece that moved
@@ -17,8 +21,9 @@ export function playbackMs(events: GameEvent[], a: GameData['config']['animation
     if (e.type === 'diceRolled' && MOVEMENT_ROLLS.includes(String(e.purpose))) dice = a.diceMs;
     else if (e.type === 'moved') add(e, e.portal || e.rewind ? a.hopMs : Math.min(a.walkMaxMs, Math.abs(e.steps as number) * a.stepMs));
     else if (e.type === 'jailed') add(e, a.arrestMs + a.hopMs);
-    else if (e.type === 'promoted') add(e, a.pullMs); // the hop itself is the `moved` after it
+    else if (e.type === 'promoted' || e.type === 'shuttled') add(e, a.pullMs); // the hop itself is the `moved` after it
   }
   const read = events.some((e) => TO_READ.includes(e.type)) ? a.readMs : 0;
-  return Math.max(read, dice + Math.max(0, ...Object.values(pieces)));
+  const said = events.filter(announced).length * a.readMs;
+  return Math.max(read, dice + Math.max(0, ...Object.values(pieces)) + said);
 }

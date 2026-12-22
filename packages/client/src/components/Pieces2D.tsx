@@ -119,6 +119,7 @@ export function Pieces2D({ state, room }: { state: PublicState; room: RoomView }
           const move = Math.min(ms, s.mode === 'hop' ? HOP_MS : 220);
           timers.current.push(setTimeout(() => setShown((x) => ({ ...x, [p.id]: { tile, ms: move } })), at - now));
         }
+        if (s.arrest) timers.current.push(setTimeout(() => store.set({ arrest: { player: p.id, at: Date.now() } }), at - now));
         if (s.pull) {
           const event = s.pull;
           timers.current.push(setTimeout(() => store.set({ pulled: { event, at: Date.now() } }), at - now));

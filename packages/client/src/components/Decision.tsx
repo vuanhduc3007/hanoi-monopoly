@@ -1,28 +1,23 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   auctionStartBid,
-  concertTicketOf,
-  mortgageOffer,
   auditAmount,
-  buyoutPriceFor,
-  flashSalePrice,
+  contributionShares,
+  sicboStake,
   gambleWorst,
   loanOfferFor,
   portalTargetsFor,
   raisableCash,
-  sideOfTile,
+  rollOptionsOf,
   tourGuestsOf,
   whyCantBuild,
   whyCantFreeBuild,
-  whyCantMoveHouse,
-  whyCantBuyout,
   whyCantRewind,
-  whyCantSolar,
   type BuildBlock,
   type PublicState,
 } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
-import { cardName, describeCard, groupName, money, sicboName, sideName, t, tileName } from '../i18n/vi';
+import { cardName, describeCard, money, sicboName, t, tileName } from '../i18n/vi';
 import {
   isMyTurn,
   me,
@@ -42,19 +37,17 @@ import type { RoomView } from '../net/protocol';
 import { useAnimSettled } from '../store';
 import { ConfirmButton } from './Confirm';
 import { LandAdvice } from './LandAdvice';
+import { INSTEAD_OF_ROLL, picksTile, refusal, tileChoices, type PickMode, type TilePick } from '../lib/tilePick';
 
 interface Props {
   state: PublicState;
   room: RoomView;
   openAssets: () => void;
   openTrade: () => void;
-  /** Du lịch, Flash sale, Lắp điện mặt trời: the player is choosing a tile on the board. */
+  /** The player is choosing a tile on the board for a skill. */
   pick?: PickMode;
   setPick?: (mode: PickMode) => void;
 }
-
-/** Choosing a tile on the board for a skill. */
-export type PickMode = 'travel' | 'flash' | 'solar' | null;
 
 /** S6 — whatever the game is waiting for, from the viewer's side. */
 export function Decision({ state, room, openAssets, openTrade, pick = null, setPick = () => undefined }: Props) {
@@ -159,21 +152,20 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
     case 'postRoll': {
       const sum = pend.dice.reduce((a, b) => a + b, 0) + (pend.extra ?? 0);
       const adjust = traitOf(self, 'adjust_roll');
-      const canAdjust = !!adjust && !self.lapAdjustUsed && self.adjustUses < ((adjust.maxUses as number) ?? Infinity);
+      const may = rollOptionsOf(state, D)!;
       const dirs: number[] = (adjust?.directions as number[]) ?? [1, -1];
-      const canReroll = !!readySkill(self, 'reroll');
       // Bay nhanh: one more die on top (not on the roll that leaves jail).
-      const thirdDie = pend.context === 'normal' && pend.extra === undefined ? readySkill(self, 'third_die') : undefined;
+      const thirdDie = may.thirdDie ? readySkill(self, 'third_die') : undefined;
       body = (
         <>
           <p>{t.act.postRoll(sum)}</p>
           <div className="buttons">
-            {canAdjust && dirs.includes(-1) && <button onClick={() => act({ type: 'adjustStep', delta: -1 })}>{t.act.stepMinus}</button>}
-            {canAdjust && dirs.includes(1) && <button onClick={() => act({ type: 'adjustStep', delta: 1 })}>{t.act.stepPlus}</button>}
-            {canReroll && <button onClick={() => act({ type: 'useSkill', skill: 'reroll' })}>{t.act.reroll}</button>}
+            {may.adjust && dirs.includes(-1) && <button onClick={() => act({ type: 'adjustStep', delta: -1 })}>{t.act.stepMinus}</button>}
+            {may.adjust && dirs.includes(1) && <button onClick={() => act({ type: 'adjustStep', delta: 1 })}>{t.act.stepPlus}</button>}
+            {may.reroll && <button onClick={() => act({ type: 'useSkill', skill: 'reroll' })}>{t.act.reroll}</button>}
             {thirdDie && <button onClick={() => act({ type: 'useSkill', skill: 'third_die' })}>{t.act.thirdDie(thirdDie.name)}</button>}
             <button className="primary" onClick={() => act({ type: 'confirmRoll' })}>
-              {t.act.confirm}
+              {may.stays ? t.act.stayInJail : t.act.confirm}
             </button>
           </div>
         </>
@@ -342,7 +334,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
     default:
       body = <TurnActions state={state} room={room} pick={pick} setPick={setPick} />;
   }
-  return <section className="panel decision">{body}</section>;
+  return <section className={`panel decision${pick ? ' picking' : ''}`}>{body}</section>;
 }
 
 function TurnActions({
@@ -359,41 +351,8 @@ function TurnActions({
   const self = me(room, state)!;
   const roll = state.turn.phase === 'roll';
   if (!isMyTurn(room, state)) return null;
-  // Du lịch replaces the roll.
-  const travel = readySkill(self, 'travel');
-  const canTravel = roll && !self.inJail && !!travel;
-  const flash = readySkill(self, 'flash_sale');
   const jailbreak = readySkill(self, 'free_jail_exit');
-  if (pick === 'travel' && canTravel) {
-    return (
-      <>
-        <p className="travel-hint">{t.act.travelPick}</p>
-        <div className="buttons">
-          <button onClick={() => setPick(null)}>{t.act.travelCancel}</button>
-        </div>
-      </>
-    );
-  }
-  if (pick === 'flash' && flash) {
-    return (
-      <>
-        <p className="travel-hint">{flash.completesGroup === false ? t.act.flashPickNoComplete : t.act.flashPick}</p>
-        <div className="buttons">
-          <button onClick={() => setPick(null)}>{t.act.flashCancel}</button>
-        </div>
-      </>
-    );
-  }
-  if (pick === 'solar' && readySkill(self, 'solar_panel')) {
-    return (
-      <>
-        <p className="travel-hint">{t.act.solarPick}</p>
-        <div className="buttons">
-          <button onClick={() => setPick(null)}>{t.act.solarCancel}</button>
-        </div>
-      </>
-    );
-  }
+  if (pick) return <Picking state={state} room={room} pick={pick} setPick={setPick} />;
   return (
     <>
       {self.inJail && roll && <p>{t.act.jailPrompt}</p>}
@@ -412,11 +371,6 @@ function TurnActions({
             {t.act.roll}
           </button>
         ) : null}
-        {canTravel && (
-          <button data-coach="skill" onClick={() => setPick('travel')}>
-            ✈ {travel.name}
-          </button>
-        )}
         {!roll && (
           <button className="primary" data-coach="endTurn" onClick={() => act({ type: 'endTurn' })}>
             {t.act.endTurn}
@@ -424,11 +378,77 @@ function TurnActions({
         )}
       </div>
       {skillsOf(self).map((own) => (
-        <TurnSkill key={own.character} own={own} state={state} room={room} setPick={setPick} />
+        <TurnSkill key={own.skill.type} own={own} state={state} room={room} setPick={setPick} />
       ))}
     </>
   );
 }
+
+/** A tile is being chosen on the board: what to press, what the chosen one means, and the button that does it. */
+function Picking({ state, room, pick, setPick }: { state: PublicState; room: RoomView; pick: TilePick; setPick: (mode: PickMode) => void }) {
+  const self = me(room, state)!;
+  const choices = tileChoices(state, room, self, pick);
+  const chosen = pick.at === undefined ? undefined : choices.get(pick.at);
+  const areas = new Map([...choices].flatMap(([pos, c]) => (c.area ? [[c.area, { pos, say: c.say }] as const] : [])));
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus({ preventScroll: true }), []);
+  // The panel's own buttons go away once pressed: the keyboard goes on to the one that does it.
+  // (Chosen on the board, the focus stays on the tile: a second press there does it too.)
+  const go = useRef<HTMLButtonElement>(null);
+  const [byPanel, setByPanel] = useState(false);
+  useEffect(() => {
+    if (!byPanel) return;
+    setByPanel(false);
+    go.current?.focus({ preventScroll: true });
+  }, [byPanel]);
+  return (
+    <div className="picking-panel">
+      <p className="travel-hint">{pick.from ? t.act.pick.moveTo(tileName(pick.from)) : t.act.pick.hint[pick.skill]}</p>
+      <div role="status">
+        {chosen && <p className="pick-said">{chosen.say}</p>}
+        {!chosen && pick.no !== undefined && <p className="pick-refused">{refusal(state, self, pick, pick.no)}</p>}
+      </div>
+      <div className="buttons">
+        {!chosen &&
+          [...areas].map(([area, { pos, say }]) => (
+            <button
+              key={area}
+              style={{ borderColor: D.groups[area]?.color }}
+              onClick={() => {
+                setPick({ ...pick, at: pos, no: undefined });
+                setByPanel(true);
+              }}
+            >
+              {say}
+            </button>
+          ))}
+        {chosen && (
+          <button
+            ref={go}
+            className="primary"
+            onClick={() => {
+              setPick(null);
+              act({ type: 'useSkill', skill: pick.skill, ...chosen.how });
+            }}
+          >
+            {t.act.pick.go[pick.skill] ?? t.act.pick.ok}
+          </button>
+        )}
+        {pick.from && <button onClick={() => setPick({ skill: pick.skill })}>{t.act.pick.moveAgain}</button>}
+        <button ref={cancel} onClick={() => setPick(null)}>
+          {t.act.pick.cancel}
+        </button>
+      </div>
+      {chosen && <p className="muted pick-again">{t.act.pick.again}</p>}
+    </div>
+  );
+}
+
+const SKILL_ICON: Record<string, string> = {
+  travel: '✈', sail: '⛵', flash_sale: '🏷', solar_panel: '☀️', concert: '🎤', raise_rent: '🏘', move_house: '🏠',
+  buyout: '🤝', buy_mortgaged: '📉', free_build: '🔨', flood: '🌊', rent_multiplier: '📢', stroll: '🛺',
+  close_tile: '📋', pk_live: '⚔️',
+};
 
 /** One of the player's skills during their own turn: the button, and whatever it has to ask (a target, a tile…). */
 function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: PublicState; room: RoomView; setPick: (mode: PickMode) => void }) {
@@ -437,13 +457,26 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
   const use = (how: { target?: string; group?: string; propertyId?: string; from?: string; side?: number; position?: number } = {}) =>
     act({ type: 'useSkill', skill: skill.type, ...how });
   const [open, setOpen] = useState(false);
-  const [moveFrom, setMoveFrom] = useState<string | null>(null);
   if (own.used) {
     return own.cooldown ? <p className="muted skill-cooldown">{t.act.skillCooldown(skill.name, own.cooldown)}</p> : null;
   }
   if (state.pending) return null;
-  // Instead of the roll (or before it), never from jail.
-  if (['tour', 'overtime', 'self_jail', 'sail'].includes(skill.type) && (state.turn.phase !== 'roll' || self.inJail)) return null;
+  if (INSTEAD_OF_ROLL.includes(skill.type) && (state.turn.phase !== 'roll' || self.inJail)) {
+    return <p className="muted skill-cooldown">{self.inJail ? t.act.notInJail(skill.name) : t.act.beforeRoll(skill.name)}</p>;
+  }
+  if (picksTile(skill.type)) {
+    const none = tileChoices(state, room, self, { skill: skill.type }).size === 0;
+    return (
+      <div className="skill">
+        <button data-coach="skill" disabled={none} onClick={() => setPick({ skill: skill.type })}>
+          {t.act.skills}: {SKILL_ICON[skill.type] ?? ''} {skill.name}
+        </button>
+        {none && (
+          <span className="muted"> {skill.type === 'free_build' ? t.act.noTargetsWhy(freeBuildReason(state, self.id)) : t.act.pick.none[skill.type]}</span>
+        )}
+      </div>
+    );
+  }
   const isOpponent = (id: string) => id !== self.id && !teammates(state, self.id, id);
   /** A skill that asks something first: the button opens the choices. */
   const choosing = (label: string, hint: string, choices: ReactNode, disabled = false) => (
@@ -459,6 +492,19 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
       )}
     </div>
   );
+  if (skill.type === 'pk_live') {
+    return choosing(
+      `${SKILL_ICON.pk_live} ${skill.name}`,
+      t.act.pkPick,
+      state.players
+        .filter((p) => isOpponent(p.id) && !p.bankrupt)
+        .map((p) => (
+          <button key={p.id} onClick={() => (setOpen(false), use({ target: p.id }))}>
+            {nameOf(room, p.id)} · {money(p.cash)}
+          </button>
+        )),
+    );
+  }
   if (skill.type === 'arrest') {
     const targets = state.players.filter((p) => isOpponent(p.id) && !p.bankrupt && !p.inJail);
     return choosing(
@@ -491,48 +537,6 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
       </div>
     );
   }
-  if (skill.type === 'sail') {
-    const stations = D.board.filter((x) => x.type === 'transport' && x.position !== self.position);
-    return choosing(
-      skill.name,
-      t.act.sailPick,
-      stations.map((x) => {
-        const owner = state.ownables[x.ref].owner;
-        const whose = !owner ? t.act.sailFree(money(D.ownables[x.ref].price)) : owner === self.id ? t.act.sailOwn : nameOf(room, owner);
-        return (
-          <button key={x.ref} onClick={() => (setOpen(false), use({ position: x.position }))}>
-            {x.name} · {whose}
-          </button>
-        );
-      }),
-    );
-  }
-  if (skill.type === 'solar_panel') {
-    const none = !Object.keys(state.ownables).some((id) => whyCantSolar(state, id, D) === null);
-    return (
-      <div className="skill">
-        <button data-coach="skill" disabled={none} title={none ? t.act.solarNone : undefined} onClick={() => setPick('solar')}>
-          {t.act.skills}: ☀️ {skill.name}
-        </button>
-        {none && <span className="muted"> {t.act.solarNone}</span>}
-      </div>
-    );
-  }
-  if (skill.type === 'flood') {
-    const on = (side: number, mine: boolean) =>
-      Object.keys(state.ownables).filter(
-        (id) => state.ownables[id].owner && ownedBySide(state, id, self.id) === mine && sideOfTile(D, D.ownables[id].position) === side,
-      ).length;
-    return choosing(
-      skill.name,
-      t.act.floodPick,
-      [0, 1, 2, 3].map((side) => (
-        <button key={side} onClick={() => (setOpen(false), use({ side }))}>
-          {t.act.floodSide(sideName(side), on(side, false), on(side, true))}
-        </button>
-      )),
-    );
-  }
   if (skill.type === 'promote') {
     const waits = state.activeEffects.some((e) => e.effect.type === 'promote' && e.activator === self.id);
     return (
@@ -545,26 +549,6 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
           </button>
         )}
       </div>
-    );
-  }
-  if (skill.type === 'concert') {
-    const stages = Object.keys(state.ownables)
-      .filter((id) => ownedBySide(state, id, self.id) && !state.ownables[id].mortgaged)
-      .map((id) => ({ id, ticket: concertTicketOf(state, self.id, id, D) }))
-      .sort((a, b) => b.ticket - a.ticket);
-    return choosing(
-      skill.name,
-      stages.length ? t.act.concertPick : t.act.concertNone,
-      stages.map(({ id, ticket }) => (
-        <button
-          key={id}
-          style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
-          onClick={() => (setOpen(false), use({ propertyId: id }))}
-        >
-          {tileName(id)} · {money(ticket)}
-        </button>
-      )),
-      stages.length === 0,
     );
   }
   if (skill.type === 'forced_loan') {
@@ -608,84 +592,6 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
       </div>
     );
   }
-  if (skill.type === 'flash_sale') {
-    return (
-      <div className="skill">
-        <button data-coach="skill" onClick={() => setPick('flash')}>
-          {t.act.skills}: 🏷 {skill.name}
-        </button>
-      </div>
-    );
-  }
-  if (skill.type === 'raise_rent') {
-    const max = skill.maxPerTile as number;
-    const mine = ownedBy(state, self.id).filter((id) => D.ownables[id].kind === 'property');
-    return (
-      <div className="skill">
-        <button data-coach="skill" onClick={() => setOpen(!open)}>
-          {t.act.skills}: {skill.name}
-        </button>
-        {open && (
-          <div className="buttons">
-            <span className="muted">{mine.length ? t.act.chooseRaise : t.act.noRaise}</span>
-            {mine.map((id) => {
-              const n = self.rentBoosts?.[id] ?? 0;
-              return (
-                <button
-                  key={id}
-                  disabled={n >= max}
-                  style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
-                  onClick={() => use({ propertyId: id })}
-                >
-                  {tileName(id)}
-                  {n > 0 && ` · ${t.act.raised(n, max)}`}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  }
-  if (skill.type === 'move_house') {
-    const mine = ownedBy(state, self.id).filter((id) => D.ownables[id].kind === 'property');
-    const ok = (from: string, to: string) => whyCantMoveHouse(state, self.id, from, to, D) === null;
-    const sources = mine.filter((from) => mine.some((to) => ok(from, to)));
-    const targets = moveFrom ? mine.filter((to) => ok(moveFrom, to)) : [];
-    const tileButton = (id: string, onClick: () => void) => (
-      <button key={id} style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }} onClick={onClick}>
-        {tileName(id)} · {state.ownables[id].level} 🏠
-      </button>
-    );
-    return (
-      <div className="skill">
-        <button data-coach="skill" onClick={() => (setOpen(!open), setMoveFrom(null))}>
-          {t.act.skills}: {skill.name}
-        </button>
-        {open && !moveFrom && (
-          <div className="buttons">
-            <span className="muted">{sources.length ? t.act.moveFrom : t.act.noMoves}</span>
-            {sources.map((id) => tileButton(id, () => setMoveFrom(id)))}
-          </div>
-        )}
-        {open && moveFrom && (
-          <div className="buttons">
-            <span className="muted">{t.act.moveTo(tileName(moveFrom))}</span>
-            {targets.map((id) =>
-              tileButton(id, () => {
-                setMoveFrom(null);
-                setOpen(false);
-                use({ from: moveFrom, propertyId: id });
-              }),
-            )}
-            <button className="link" onClick={() => setMoveFrom(null)}>
-              {t.act.moveAgain}
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
   if (skill.type === 'scholarship') {
     const fromFund = state.config.scholarshipFund ? Math.min(state.fund, skill.maxAmount as number) : 0;
     const amount = fromFund > 0 ? fromFund : (skill.fallbackAmount as number);
@@ -697,33 +603,10 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
       </div>
     );
   }
-  if (skill.type === 'buyout') {
-    const targets = Object.keys(state.ownables).filter((id) => whyCantBuyout(state, self.id, id, D) === null);
-    return (
-      <div className="skill">
-        <button data-coach="skill" onClick={() => setOpen(!open)}>
-          {t.act.skills}: {skill.name}
-        </button>
-        {open && (
-          <div className="buttons">
-            <span className="muted">{targets.length ? t.act.chooseBuyout : t.act.noBuyout}</span>
-            {targets.map((id) => (
-              <button
-                key={id}
-                style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
-                onClick={() => use({ propertyId: id })}
-              >
-                {tileName(id)} · {nameOf(room, state.ownables[id].owner)} · {money(buyoutPriceFor(state, self.id, id, D))}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
   // Nghịch chuyển quang âm: only at the end of his own turn; says why it cannot be used.
   if (skill.type === 'rewind') {
-    if (!isMyTurn(room, state) || state.turn.phase !== 'end') return null;
+    if (self.inJail) return <p className="muted skill-cooldown">{t.act.notInJail(skill.name)}</p>;
+    if (state.turn.phase !== 'end') return <p className="muted skill-cooldown">{t.act.atTurnEnd(skill.name)}</p>;
     const why = whyCantRewind(state, self.id, D);
     return (
       <div className="skill">
@@ -758,80 +641,34 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
       </div>
     );
   }
-  // One-click skills.
+  // One-click skills: what they bring is on the button.
   if (skill.type === 'host_sicbo' || skill.type === 'collect_contribution' || skill.type === 'stream_fundraiser') {
+    const crowd = state.players.filter((p) => isOpponent(p.id) && !p.bankrupt).length;
+    const label =
+      skill.type === 'host_sicbo'
+        ? t.act.sicboStakes(skill.name, money(sicboStake(skill, crowd)))
+        : skill.type === 'collect_contribution'
+          ? t.act.collectSum(skill.name, money(contributionShares(skill, crowd).toSelf * crowd))
+          : t.act.onAir(skill.name, money((skill.opening as number | undefined) ?? 0));
     return (
       <div className="skill">
         <button data-coach="skill" onClick={() => use()}>
-          {t.act.skills}: {skill.name}
+          {t.act.skills}: {label}
         </button>
       </div>
     );
   }
-  if (skill.type === 'buy_mortgaged' || skill.type === 'free_build') {
-    const targets =
-      skill.type === 'buy_mortgaged'
-        ? Object.keys(state.ownables).filter((id) => {
-            const o = state.ownables[id];
-            const why = o.mortgaged ? mortgageOffer(state, self.id, id, true, D).block : 'notMortgaged';
-            return why === null || why === 'noCash';
-          })
-        : ownedBy(state, self.id).filter((id) => D.ownables[id].kind === 'property' && freeBuildBlock(state, self.id, id) === null);
-  // Nothing to build on: say why (the most common reason over the player's land).
-  const why = skill.type === 'free_build' && targets.length === 0 ? freeBuildReason(state, self.id) : null;
-    return (
-      <div className="skill">
-        <button data-coach="skill" onClick={() => setOpen(!open)}>
-          {t.act.skills}: {skill.name}
+  if (skill.type !== 'block_rent') return null;
+  return choosing(
+    skill.name,
+    t.act.chooseTarget,
+    state.players
+      .filter((p) => isOpponent(p.id) && !p.bankrupt)
+      .map((p) => (
+        <button key={p.id} onClick={() => (setOpen(false), use({ target: p.id }))}>
+          {nameOf(room, p.id)}
         </button>
-        {open && (
-          <div className="buttons">
-            <span className="muted">{skill.type === 'buy_mortgaged' ? t.act.chooseMortgaged : t.act.chooseFreeBuild}</span>
-            {targets.length === 0 && <span className="muted">{why ? t.act.noTargetsWhy(why) : t.act.noTargets}</span>}
-            {targets.map((id) => (
-              <button
-                key={id}
-                style={{ borderColor: D.groups[D.ownables[id].group ?? '']?.color }}
-                disabled={skill.type === 'buy_mortgaged' && mortgageOffer(state, self.id, id, true, D).block !== null}
-                onClick={() => use({ propertyId: id })}
-              >
-                {tileName(id)}
-                {skill.type === 'buy_mortgaged' && ` · ${money(mortgageOffer(state, self.id, id, true, D).price)}`}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-  if (skill.type !== 'block_rent' && skill.type !== 'rent_multiplier') return null;
-  const opponents = state.players.filter((p) => p.id !== self.id && !p.bankrupt && !teammates(state, self.id, p.id));
-  return (
-    <div className="skill">
-      <button onClick={() => setOpen(!open)}>
-        {t.act.skills}: {skill.name}
-      </button>
-      {open && skill.type === 'block_rent' && (
-        <div className="buttons">
-          <span className="muted">{t.act.chooseTarget}</span>
-          {opponents.map((p) => (
-            <button key={p.id} onClick={() => use({ target: p.id })}>
-              {nameOf(room, p.id)}
-            </button>
-          ))}
-        </div>
-      )}
-      {open && skill.type === 'rent_multiplier' && (
-        <div className="buttons">
-          <span className="muted">{t.act.chooseGroup}</span>
-          {Object.keys(D.groups).map((g) => (
-            <button key={g} onClick={() => use({ group: g })} style={{ borderColor: D.groups[g].color }}>
-              {groupName(g)}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+      )),
   );
 }
 
@@ -843,7 +680,7 @@ function freeBuildBlock(state: PublicState, playerId: string, id: string): Build
 
 /** Why Tự tay xây has no tile: no land at all, or the most common block over the player's land. */
 function freeBuildReason(state: PublicState, playerId: string): string {
-  const land = ownedBy(state, playerId).filter((id) => D.ownables[id].kind === 'property');
+  const land = Object.keys(state.ownables).filter((id) => ownedBySide(state, id, playerId) && D.ownables[id].kind === 'property');
   if (land.length === 0) return t.act.noLand;
   const counts = new Map<BuildBlock, number>();
   for (const id of land) {

@@ -1523,6 +1523,32 @@ h3,
   max-width: 78%;
   text-align: center;
 }
+/* A skill was used: the banner of an arrest, and its tiles lit up above the 3D board. */
+.skill-banner {
+  width: max-content;
+  max-width: 78%;
+  text-align: center;
+  pointer-events: none;
+}
+.skill-banner.at-me {
+  background: #ffe9c7;
+}
+.skill-dice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tile-flash {
+  position: absolute;
+  border: 4px solid;
+  box-shadow: 0 0 0 2px #fffaf0, inset 0 0 0 2px #fffaf0;
+  animation: tile-flash 0.3s ease-in-out 3 alternate;
+}
+@keyframes tile-flash {
+  from {
+    opacity: 0.15;
+  }
+}
 .arrest-lights {
   position: absolute;
   inset: 0 0 auto 0;
@@ -1991,7 +2017,7 @@ button.bet {
 .board-3d-on .tile-works {
   visibility: hidden;
 }
-/* ☀️ solar panel, 🎤 concert: on the colour band, clear of the name. */
+/* What is going on at the tile (☀️ 🎤 🔥 📈 📉 🆓 🚫 🔼): on the colour band, clear of the name. */
 .tile-signs {
   position: absolute;
   left: 1px;
@@ -2208,17 +2234,102 @@ button.small {
   color: var(--ink);
 }
 
-/* Du lịch: choosing a tile on the board */
+/* A skill's tile is chosen on the board: the ones that will do are lit, the rest fade */
 .board-wrap.picking .tile {
-  cursor: crosshair;
+  cursor: not-allowed;
 }
-.board-wrap.picking .tile:hover {
-  outline: 3px solid var(--gold);
-  outline-offset: -3px;
-  z-index: 2;
+.board-wrap.picking .tile-pick-on,
+.board-wrap.picking .tile-pick-chosen {
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: inset 0 0 0 3px #e3a72f, inset 0 0 14px 2px rgba(255, 214, 92, 0.95);
 }
-.travel-hint {
+.board-wrap.picking .tile-pick-on {
+  animation: pick-pulse 0.7s ease-in-out 4 alternate;
+}
+.board-wrap.picking .tile-pick-on:hover,
+.board-wrap.picking .tile-pick-on:focus-visible {
+  box-shadow: inset 0 0 0 4px var(--red), inset 0 0 14px 2px rgba(255, 214, 92, 0.95);
+}
+.board-wrap.picking .tile-pick-chosen {
+  background: #ffe38a;
+  box-shadow: inset 0 0 0 5px var(--red);
+}
+.board-wrap.picking .tile-pick-off {
+  filter: grayscale(0.7) brightness(0.62);
+}
+.tile-pick-tag {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  max-width: 100%;
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: max(9px, calc(var(--tile-font, 11px)));
   font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* The 3D pieces and hotels stand in front of the tiles: see through them while choosing. */
+.board-wrap.picking .board-3d {
+  opacity: 0.45;
+}
+.pick-again,
+.skill-cooldown {
+  margin: 8px 0 0 !important;
+}
+.pick-short {
+  display: none;
+}
+/* Phones: a tile is narrower than "550 tỷ" or "của bạn"; the panel says it in full. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .tile-pick-tag {
+    padding: 0 2px;
+    max-width: none;
+    letter-spacing: -0.3px;
+  }
+  .pick-unit {
+    display: none;
+  }
+  .pick-short {
+    display: inline;
+  }
+}
+@keyframes pick-pulse {
+  from {
+    box-shadow: inset 0 0 0 2px #e3a72f, inset 0 0 4px 0 rgba(255, 214, 92, 0.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-wrap.picking .tile-pick-on {
+    animation: none;
+  }
+}
+.travel-hint,
+.pick-said {
+  font-weight: 700;
+}
+.pick-refused {
+  color: var(--red);
+}
+/* Phones: the panel stays at the bottom of the screen, under the board. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .decision.picking {
+    position: fixed;
+    left: 6px;
+    right: 6px;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    margin: 0;
+    background: #fbf4e3;
+    max-height: 45dvh;
+    overflow: auto;
+  }
 }
 
 .asset-mate {
@@ -2599,6 +2710,11 @@ button.small {
   .dice-result {
     scale: 0.8;
     top: 14%;
+  }
+  /* Clear of the dice line above it. */
+  .skill-banner {
+    top: 40%;
+    max-width: 96%;
   }
   .money-float {
     scale: 0.75;

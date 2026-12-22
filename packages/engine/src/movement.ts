@@ -7,7 +7,7 @@ import { effectsFor } from './effects';
 import { cardPay, gain, payTask } from './money';
 import { gambleAmount, gambleRule, gambleWorst, isPick } from './sicbo';
 import { trait } from './roles';
-import { rewindBlock } from './timeRewind';
+import { recordFund, rewindBlock } from './timeRewind';
 import type { LandContext, PlayerState, SicboPick, Task } from './types';
 
 export function execMove(c: Ctx, p: PlayerState, steps: number, ctx?: LandContext): void {
@@ -35,7 +35,8 @@ export function execMoveTo(c: Ctx, p: PlayerState, position: number, ctx?: LandC
  * `asked`: he said yes, or he is going of his own accord (Tự thú).
  */
 export function execGoToJail(c: Ctx, p: PlayerState, asked = false): void {
-  if (!asked && !p.inJail && trait(c, p, 'jail_choice')) {
+  if (p.inJail) return; // already there: nothing happens
+  if (!asked && trait(c, p, 'jail_choice')) {
     c.s.pending = { type: 'jailChoice', player: p.id };
     emit(c, 'decisionRequired', { decision: 'jailChoice', player: p.id });
     return;
@@ -79,7 +80,8 @@ export function execLand(c: Ctx, p: PlayerState, ctx: LandContext = {}): void {
   }
   if (!ctx.freeStop && shuttle(c, p)) return;
   const hook = onLand(c, p, tile);
-  const tasks: Task[] = [...hook.tasks];
+  // Tăng ca's stop costs nothing: no fees, but Văn Miếu's bonus still counts.
+  const tasks: Task[] = hook.tasks.filter((t) => !ctx.freeStop || t.t !== 'pay');
 
   switch (tile.type) {
     case 'corner':
@@ -87,6 +89,7 @@ export function execLand(c: Ctx, p: PlayerState, ctx: LandContext = {}): void {
         const amount = c.s.fund;
         c.s.fund = 0;
         p.cash += amount;
+        recordFund(c, p.id, -amount);
         emit(c, 'fundCollected', { player: p.id, amount });
       } else if (tile.ref === 'GOTOJAIL') {
         if (hook.ignoreGoToJail) emit(c, 'goToJailIgnored', { player: p.id });
@@ -101,7 +104,7 @@ export function execLand(c: Ctx, p: PlayerState, ctx: LandContext = {}): void {
       break;
     default: {
       // EV18-style landing fees (⏳ card payments).
-      for (const e of effectsFor(c, 'landing_fee', p)) {
+      for (const e of ctx.freeStop ? [] : effectsFor(c, 'landing_fee', p)) {
         if ((e.effect.properties as string[]).includes(tile.ref)) {
           const to = e.effect.to === 'fund' ? { kind: 'fund' as const } : { kind: 'bank' as const };
           tasks.push(cardPay(c, p, to, e.effect.amount, e.source.kind === 'card' ? e.source.cardId : 'landingFee'));

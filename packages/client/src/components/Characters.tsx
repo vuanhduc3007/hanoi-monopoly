@@ -18,8 +18,8 @@ export function Characters({ state, room, onClose }: { state: PublicState; room:
       {note && <p className="table-note">{note}</p>}
       <div className="char-list">
         {state.players.flatMap((p) =>
-          skillsOf(p).map((own) => (
-            <CharacterCard key={own.character} id={own.character} players={players} player={p} own={own} room={room} rise={growsSalary(own.character) ? salaryRise(state, p) : null} awake={!p.bankrupt && !!powerPairOf(state, p.id, D)} />
+          charactersOf(p).map((id) => (
+            <CharacterCard key={id} id={id} players={players} player={p} own={skillsOf(p).filter((x) => x.character === id)} room={room} rise={growsSalary(id) ? salaryRise(state, p) : null} awake={!p.bankrupt && !!powerPairOf(state, p.id, D)} />
           )),
         )}
       </div>
@@ -48,6 +48,7 @@ export function CharacterFacts({ id, players, awake }: { id: string; players: nu
       {c.tableNote && <p className="table-note">{c.tableNote}</p>}
       <h4>{t.pick.skill}</h4>
       <p>{c.skill}</p>
+      {c.extraSkill && <p>{c.extraSkill}</p>}
       <h4>{t.pick.passive}</h4>
       <ul>
         {c.passives.map((x) => (
@@ -64,15 +65,9 @@ export function CharacterFacts({ id, players, awake }: { id: string; players: nu
   );
 }
 
-function CharacterCard({ id, players, player, own, room, awake, rise }: { rise?: { salary: number; up: number } | null; id: string; players: number; player?: PlayerState; own?: OwnSkill; room: RoomView; awake?: boolean }) {
+function CharacterCard({ id, players, player, own, room, awake, rise }: { rise?: { salary: number; up: number } | null; id: string; players: number; player?: PlayerState; own?: OwnSkill[]; room: RoomView; awake?: boolean }) {
   const name = charName(id);
-  const status = own
-    ? own.used
-      ? own.cooldown
-        ? t.characters.cooldown(own.cooldown)
-        : t.characters.usedForGood
-      : t.characters.ready
-    : null;
+  const status = (x: OwnSkill) => (!x.used ? t.characters.ready : x.cooldown ? t.characters.cooldown(x.cooldown) : t.characters.usedForGood);
   return (
     <article className="character char-card" style={player ? { borderColor: colorOf(room, player.id) } : undefined}>
       <header className="character-head">
@@ -83,8 +78,13 @@ function CharacterCard({ id, players, player, own, room, awake, rise }: { rise?:
         </h3>
       </header>
       <CharacterFacts id={id} players={players} awake={awake} />
-      {rise && <p className="ok">{t.board.salaryUp(money(rise.salary), money(rise.up))}</p>}
-      {status && <p className={own?.used ? 'muted' : 'ok'}>{status}</p>}
+      {rise && <p className="ok">{t.board.salaryUp(money(rise.salary), rise.up ? money(rise.up) : '')}</p>}
+      {own?.map((x) => (
+        <p key={x.skill.type} className={x.used ? 'muted' : 'ok'}>
+          {own.length > 1 ? `${x.skill.name}: ` : ''}
+          {status(x)}
+        </p>
+      ))}
     </article>
   );
 }

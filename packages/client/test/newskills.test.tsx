@@ -93,6 +93,14 @@ const panel = () => document.querySelector<HTMLElement>('.decision')!;
 /** The skill's button on the decision panel. */
 const skillButton = (text: string) => within(panel()).getByText((_, el) => el?.tagName === 'BUTTON' && !!el.textContent?.includes(text)) as HTMLButtonElement;
 const own = (s: GameState, owner: string, ...ids: string[]) => ids.forEach((id) => (s.ownables[id].owner = owner));
+const tileAt = (pos: number) => document.querySelector<HTMLElement>(`.tile[data-pos="${pos}"]`)!;
+const tileOf = (id: string) => tileAt(D.ownables[id].position);
+/** Chooses a tile on the board for the skill: the first press says what it means, the second does it. */
+const pickTile = (id: string) => {
+  fireEvent.click(tileOf(id));
+  fireEvent.click(tileOf(id));
+};
+const button = (text: string) => within(panel()).queryByText((_, el) => el?.tagName === 'BUTTON' && !!el.textContent?.includes(text));
 const openTile = (id: string) => {
   fireEvent.click(document.querySelector(`[data-pos="${D.ownables[id].position}"]`)!);
   return screen.getByRole('dialog');
@@ -110,6 +118,22 @@ afterEach(() => {
 });
 
 describe('the skill buttons of C21–C30', () => {
+  it('Tài xế Grab in jail: no ±1 on a roll that keeps him there, and the button says he stays', () => {
+    const jailed = (a: number, b: number) => {
+      const s = game('C03', (x) => Object.assign(me(x), { inJail: true, jailTurns: 0 }));
+      s.riggedDice = [a, b];
+      show(applyAction(s, { type: 'roll', player: 'u1' }).state);
+    };
+    jailed(1, 2);
+    expect(within(panel()).queryByText(t.act.stepPlus)).toBeNull();
+    fireEvent.click(within(panel()).getByText(t.act.stayInJail));
+    expect(sent).toEqual([{ type: 'confirmRoll' }]);
+    cleanup();
+    jailed(2, 2);
+    expect(within(panel()).getByText(t.act.stepPlus)).toBeTruthy();
+    expect(within(panel()).queryByText(t.act.stayInJail)).toBeNull();
+  });
+
   it('Cảnh sát: pick whom to arrest; somebody in jail already is not offered', () => {
     const s = game('C21', (x) => (x.players.find((p) => p.id === 'u3')!.inJail = true));
     show(s);
@@ -149,22 +173,23 @@ describe('the skill buttons of C21–C30', () => {
     expect(() => accepted(s)).not.toThrow();
     cleanup();
     show(game(id, (x) => (x.turn.phase = 'end')));
-    expect(panel().textContent).not.toContain(skillOf(id).name);
+    expect(button(skillOf(id).name)).toBeNull();
+    expect(panel().textContent).toContain(t.act.beforeRoll(skillOf(id).name));
     cleanup();
     show(game(id, (x) => (me(x).inJail = true)));
-    expect(panel().textContent).not.toContain(skillOf(id).name);
+    expect(button(skillOf(id).name)).toBeNull();
+    expect(panel().textContent).toContain(t.act.notInJail(skillOf(id).name));
   });
 
-  it('Phú thợ điện: the panel goes on a tile picked on the board; one nobody owns opens its card instead', () => {
+  it('Phú thợ điện: the panel goes on a tile picked on the board; one nobody owns is refused, with the reason', () => {
     const s = game('C25', (x) => own(x, 'u2', 'P05'));
     show(s);
     fireEvent.click(skillButton(skillOf('C25').name));
-    expect(within(panel()).getByText(t.act.solarPick)).toBeTruthy();
-    const tile = (id: string) => document.querySelector<HTMLElement>(`[data-pos="${D.ownables[id].position}"]`)!;
-    fireEvent.click(tile('P01'));
+    expect(within(panel()).getByText(t.act.pick.hint.solar_panel)).toBeTruthy();
+    fireEvent.click(tileOf('P01'));
     expect(sent).toEqual([]);
-    expect(screen.getByRole('dialog').textContent).toContain(tileName('P01'));
-    fireEvent.click(tile('P05'));
+    expect(panel().textContent).toContain(t.act.pick.refused(tileName('P01'), t.act.pick.why.unowned));
+    pickTile('P05');
     expect(sent).toEqual([{ type: 'useSkill', skill: 'solar_panel', propertyId: 'P05' }]);
     expect(accepted(s).state.ownables.P05.solar).toBe('u1');
   });
@@ -172,7 +197,7 @@ describe('the skill buttons of C21–C30', () => {
   it('Phú thợ điện with nothing owned on the board: says so', () => {
     show(game('C25'));
     expect(skillButton(skillOf('C25').name).disabled).toBe(true);
-    expect(panel().textContent).toContain(t.act.solarNone);
+    expect(panel().textContent).toContain(t.act.pick.none.solar_panel);
   });
 
   it('Thủy Tinh: the four sides, with whose land the water reaches', () => {
@@ -185,6 +210,7 @@ describe('the skill buttons of C21–C30', () => {
     show(s);
     fireEvent.click(skillButton(skillOf('C26').name));
     fireEvent.click(within(panel()).getByText(t.act.floodSide(sideName(side), on(['P05', 'P06']), on(['P07']))));
+    fireEvent.click(within(panel()).getByText(t.act.pick.go.flood));
     expect(sent).toEqual([{ type: 'useSkill', skill: 'flood', side }]);
     expect(accepted(s).state.activeEffects.at(-1)!.effect).toMatchObject({ type: 'flood', side });
   });
@@ -210,16 +236,17 @@ describe('the skill buttons of C21–C30', () => {
     });
     show(s);
     fireEvent.click(skillButton(skillOf('C28').name));
-    const choices = within(panel());
-    expect(choices.queryByText(new RegExp(`^${tileName('T01')}`))).toBeNull();
-    expect(choices.getByText(`${tileName('T02')} · ${t.act.sailOwn}`)).toBeTruthy();
-    expect(choices.getByText(`${tileName('T04')} · ${t.act.sailFree(money(D.ownables.T04.price))}`)).toBeTruthy();
-    fireEvent.click(choices.getByText(`${tileName('T03')} · Lan`));
+    expect(tileOf('T01').className).toContain('tile-pick-off');
+    expect(tileOf('T02').textContent).toContain(t.act.pick.ownTag);
+    expect(tileOf('T04').querySelector('.tile-pick-tag')!.textContent).toBe(money(D.ownables.T04.price));
+    fireEvent.click(tileOf('T03'));
+    expect(panel().textContent).toContain('Lan');
+    fireEvent.click(within(panel()).getByText(t.act.pick.go.sail));
     expect(sent).toEqual([{ type: 'useSkill', skill: 'sail', position: D.ownables.T03.position }]);
     expect(me(accepted(s).state).position).toBe(D.ownables.T03.position);
   });
 
-  it('J79: own tiles that are not mortgaged, the dearest ticket first', () => {
+  it('J79: own tiles that are not mortgaged are lit on the board, each with its ticket', () => {
     const s = game('C29', (x) => {
       own(x, 'u1', 'P01', 'P22', 'P10');
       x.ownables.P22.level = 3;
@@ -228,9 +255,11 @@ describe('the skill buttons of C21–C30', () => {
     const ticket = (id: string) => money(concertTicketOf(s, 'u1', id, D));
     show(s);
     fireEvent.click(skillButton(skillOf('C29').name));
-    const labels = [...panel().querySelectorAll('.skill .buttons button')].map((b) => b.textContent);
-    expect(labels).toEqual([`${tileName('P22')} · ${ticket('P22')}`, `${tileName('P01')} · ${ticket('P01')}`]);
-    fireEvent.click(within(panel()).getByText(labels[0]!));
+    const lit = [...document.querySelectorAll('.tile-pick-on')].map((b) => b.querySelector('.tile-pick-tag')!.textContent);
+    expect(lit).toEqual([ticket('P01'), ticket('P22')]);
+    expect(tileOf('P10').className).toContain('tile-pick-off');
+    expect([...panel().querySelectorAll('button')].map((b) => b.textContent)).toEqual([t.act.pick.cancel]);
+    pickTile('P22');
     expect(sent).toEqual([{ type: 'useSkill', skill: 'concert', propertyId: 'P22' }]);
     expect(accepted(s).state.activeEffects.at(-1)!.effect).toMatchObject({ type: 'concert', propertyId: 'P22' });
   });
@@ -238,7 +267,7 @@ describe('the skill buttons of C21–C30', () => {
   it('J79 without land: says why there is no stage', () => {
     show(game('C29'));
     expect(skillButton(skillOf('C29').name).disabled).toBe(true);
-    expect(panel().textContent).toContain(t.act.concertNone);
+    expect(panel().textContent).toContain(t.act.pick.none.concert);
   });
 
   it('Tiếp viên hàng không: the third die after the roll, added to the steps', () => {
@@ -411,6 +440,7 @@ describe('works, forced purchases and signs on the board', () => {
   it('a solar panel, a concert and a flood are seen on the board, and explained on the tile', () => {
     let s = game('C25', (x) => own(x, 'u2', 'P05'));
     s = applyAction(s, { type: 'useSkill', player: 'u1', skill: 'solar_panel', propertyId: 'P05' }).state;
+    s.ownables.P01.owner = 'u2'; // a concert sells tickets on his own land
     s.activeEffects.push(
       { uid: 91, source: { kind: 'skill', character: 'C29' }, activator: 'u2', effect: { type: 'concert', propertyId: 'P01', ticket: 40 }, exempt: [] },
       { uid: 92, source: { kind: 'skill', character: 'C26' }, activator: 'u3', effect: { type: 'flood', side: 2, rate: 0.5, ownBonus: 0.5 }, exempt: [], turns: 2 },

@@ -4,8 +4,8 @@ import { D } from '../lib/gameData';
 
 /**
  * Tiles a token walks through from `from` to `to` (excluding `from`).
- * Normal moves walk forward; a short step back (CH09) walks back; anything
- * else (jail, long card jumps) is a direct hop.
+ * Only for moves that do not say how many steps they are: walk forward, walk back a short
+ * way, else hop straight there.
  */
 export function walkPath(from: number, to: number, jumped = false, TILES: number = D.board.length): { tiles: number[]; direct: boolean } {
   if (from === to) return { tiles: [], direct: false };
@@ -18,6 +18,13 @@ export function walkPath(from: number, to: number, jumped = false, TILES: number
     return { tiles: Array.from({ length: backward }, (_, i) => (from - i - 1 + TILES) % TILES), direct: false };
   }
   return { tiles: [to], direct: true };
+}
+
+/** The tiles of a move of `steps` from `from` to `to`: forward or back as the engine counted it, however long. */
+export function stepTiles(from: number, to: number, steps: number, TILES: number = D.board.length): number[] {
+  const dir = steps < 0 ? -1 : 1;
+  const n = (((to - from) * dir) % TILES + TILES) % TILES || (Math.abs(steps) >= TILES ? TILES : 0);
+  return Array.from({ length: n }, (_, i) => (((from + dir * (i + 1)) % TILES) + TILES) % TILES);
 }
 
 /**
@@ -59,7 +66,7 @@ export const HOP_MS = PLAY.hopMs;
 /** CSGT's whistle before the piece goes to jail. */
 export const ARREST_MS = PLAY.arrestMs;
 
-/** Nâng đỡ: the piece stands where it stopped while the board says who pulls it where. */
+/** Nâng đỡ, Đưa đón sân bay: the piece stands where it stopped while the board says who takes it where. */
 export const PULL_MS = PLAY.pullMs;
 
 /** One step of a piece's choreography. */
@@ -69,7 +76,7 @@ export interface Step {
   ms?: number;
   /** Pause with the police beacon (CSGT thổi còi) before going to jail. */
   arrest?: boolean;
-  /** Pause while MC danh hài's Nâng đỡ is announced (its `promoted` event), before going to his tile. */
+  /** Pause while somebody taking the piece elsewhere is announced (`promoted`, `shuttled`), before it goes. */
   pull?: EventLike;
 }
 
@@ -116,16 +123,18 @@ export function planFromEvents(
       case 'moved': {
         const from = (e.from as number) ?? pos[id];
         const to = e.to as number;
-        const back = (e.steps as number) < 0;
-        // Mở cổng is a jump, never a walk.
-        // Mở cổng and a rewind (time turning back) jump; they never walk.
-        const { tiles, direct } = back ? walkPath(from, to) : walkPath(from, to, e.portal === true || e.rewind === true);
+        // Mở cổng and a rewind (time turning back) jump; they never walk. Everything else walks
+        // the way the engine went: a trip to a tile just behind goes all the way round.
+        const jumped = e.portal === true || e.rewind === true;
+        const { tiles, direct } =
+          !jumped && e.steps ? { tiles: stepTiles(from, to, e.steps as number), direct: false } : walkPath(from, to, jumped);
         if (direct) push(id, { tile: to, mode: 'hop' });
         else push(id, ...tiles.map((tile) => ({ tile, mode: 'walk' as const })));
         pos[id] = to;
         break;
       }
       case 'promoted':
+      case 'shuttled':
         push(id, { tile: pos[id], mode: 'pause', pull: e });
         break;
       case 'jailed':

@@ -63,6 +63,9 @@ export function soundsFor(events: GameEvent[], me: string | null): SoundName[] {
       case 'forceBought':
         add('ting');
         break;
+      case 'skillUsed':
+        if (e.skill === 'buyout') add('ting'); // Mua đứt: a purchase; the banner has a sound for the others
+        break;
       case 'auctionEnded':
         if (e.winner) add('ting');
         break;

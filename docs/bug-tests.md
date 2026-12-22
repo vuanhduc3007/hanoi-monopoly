@@ -134,6 +134,65 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Chỉ nhân đất đủ bộ thì 22% ván bàn 6 người không bao giờ kết thúc (đo bằng bot) | `landrush` (engine) — *it follows some rises later, so that a table where nobody trades ends too* |
 | Càng về cuối ván càng giật ở bàn 3D: mỗi khung hình, trình duyệt vẽ lại cả trang | `regressions` — *the board has a shadow but no outline* |
 | Máy yếu: bàn 3D cứ vẽ đủ nét dù khung hình chậm | `boardScene` — *a device that cannot keep up draws fewer pixels* |
+| Người rút thẻ ⏳ đầu hàng lúc Nghiện Tarot đang chọn Giải hạn: hiệu ứng thẻ kéo dài mãi mãi | `audit` — *ENG-01: a ⏳ event whose drawer surrenders … still lasts one round*; *the same when he leaves his team* |
+| Cò đất ăn hoa hồng khi đồng đội mua đất | `audit` — *ENG-02: Cò đất earns nothing when a teammate buys land* |
+| Tăng giá phòng dùng được vào ô khách sạn, mất kỹ năng mà không được gì (máy cũng mắc) | `audit` — *ENG-03: Tăng giá phòng is not spent on a hotel* |
+| Tài xế Grab trong Bãi giữ xe: tung trượt vẫn được mời ±1, dùng là phí | `audit` — *ENG-04: ±1 is not offered on a roll that leaves him in jail* |
+| Giải hạn hiện ra với thẻ trả tiền cho đồng đội (không mất gì) | `audit` — *ENG-05: Giải hạn is not offered for a card that pays a teammate* |
+| Thợ xây chơi đội: xây được nhiều nhà chui trên đất đồng đội | `audit` — *ENG-06: one nhà chui for the whole side* |
+| Máy chơi đội không dùng Tự tay xây, Dời nhà trên đất đồng đội | `audit` — *ENG-07: a bot uses Tự tay xây and Dời nhà on teammates’ tiles* |
+| Song nhân vật: Tự tay xây lên ô tiện ích vẫn mất tiền, Dời nhà sang đó thì mất nhà | `audit` — *ENG-13: … are for houses, not for works on a utility* |
+| Thẻ kiểm tra nồng độ cồn bắt lại người đang ở Bãi giữ xe, tính lại từ đầu và nộp tiền Cảnh sát lần nữa | `audit` — *EV19: somebody already in jail does not roll* |
+| Tăng ca: ô dừng giữa chừng vẫn mất phí thẻ EV18 | `audit` — *C23: the free stop of Tăng ca charges no EV18 fee* |
+| Concert vẫn bán vé khi ô đã thế chấp hoặc sang tay người khác | `audit` — *C29: no tickets once the concert’s tile is mortgaged or somebody else’s* |
+| Xuân Thu Thiền khi bị bắt: về ô cũ mà vẫn tính là đang ở Bãi giữ xe | `audit` — *C20-revive-jail* (2 test) |
+| Xuân Thu Thiền giữa đường đi: vừa về ô đầu lượt lại phải trả tiền thuê, nộp thuế ở đó | `audit` — *C20-revive-midmove* (2 test) |
+| Quay ngược sau khi qua ô xuất phát xóa luôn khoản nợ Tín dụng đen | `audit` — *C20-rewind-wipes-loan* (2 test) |
+| Lượt bắt đầu trong Bãi giữ xe vẫn quay ngược được: lấy lại tiền phạt mà vẫn được ra | `audit` — *C20-rewind-jail-fine: not in a turn that began in jail* |
+| Quay ngược sau khi nhận Quỹ ở Văn Miếu làm mất tiền trong Quỹ | `audit` — *C20-rewind-fund-lost: the Quỹ he collected goes back into it* |
+| Quay ngược không trừ lại số lần qua ô xuất phát, lương tăng hai bậc | `audit` — *C20-rewind-fund-lost, C20-rewind-gopasses* |
+| Bị Nâng đỡ kéo đi rồi quay ngược: MC danh hài mất kỹ năng mà không được đồng nào | `audit` — *C27-promote-lost-on-rewind: the Nâng đỡ that pulled him waits again* |
+| Kỹ năng quay ngược hồi lại nhờ thẻ: nút báo sai lý do “chỉ dùng ở cuối lượt” | `audit` — *C20-rewind-ready-by-card* |
+| Sự kiện thiếu thông tin cho giao diện: xe đưa đón của ai, viên xúc xắc thứ ba khi tung lại, mua bằng Flash sale | `audit` — *what the page needs to tell a move* (3 test) |
+| Nghiện Tarot đang ở Bãi giữ xe vẫn được mời Giải hạn thẻ kiểm tra nồng độ cồn, dùng là phí | `audit` — *EV19: Giải hạn is not offered to somebody already in jail* |
+| Xuân Thu Thiền xóa nợ Tín dụng đen, quay ngược ngay trong lượt đó thì nợ hiện lại | `audit` — *a loan that vanished is not owed again after a rewind in the same turn; one he paid is* |
+| Ván lưu từ bản cũ: Xuân Thu Thiền ở Bãi giữ xe thì được ra không mất tiền | `audit` — *C20-revive-jail: in a game saved before `inJail` was kept, he does not walk out of jail* |
+| Quân cờ đi lùi khi Dẫn tour, Du lịch, Ra khơi tới ô ngay phía sau, và nhảy cóc khi đường dài hơn 28 ô | `feedback` — *a trip to a tile just behind, or a very long one, walks all the way round on every board* |
+| Bị đối thủ dùng kỹ năng mà bàn cờ không báo gì, chỉ có một dòng nhật ký | `feedback` — *says who did what to whom, and "bạn" to the one it is done to*, *every skill has words, or is shown in another way*, *one after the other, after the walk, and never together with another banner*, *lights up the tiles it is about*; `pace` (server) — *are read after the walk* |
+| Xuân Thu Thiền và Bố ơi cứu con xảy ra mà không ai thấy | `feedback` — *the two last-second rescues are announced with the drum* |
+| Nhật ký của Bóc phốt, Tung tin quy hoạch, Ăn vạ, Giải hạn không nói với ai, cái gì, bao nhiêu | `feedback` — *say whom, what and how much* |
+| Tiền bay lên không ghi lý do (giải ngân, hoa hồng, mua đứt, học bổng, phá sản…) | `feedback` — *no cash moves without a reason, in whole games on every board*, *forced loans, Mua đứt, học bổng and turning time back name themselves* |
+| Bàn 2D: CSGT thổi còi trước khi xúc xắc rơi và quân cờ đi | `feedback` — *2D: the CSGT banner comes when the piece is caught, not while the dice fall* |
+| Mua đứt, Bắt đáy đổi chủ ô đất mà không có khung báo | `feedback` — *Mua đứt and Bắt đáy have the pop-up and the sound of a purchase, and say whose land it was* |
+| Bóc phốt, Tung tin quy hoạch, Tăng giá phòng không để lại dấu trên ô | `feedback` — *on the tiles they change, and a line on the card*, *a card that exempts the owner, and mortgaged land, get no sign* |
+| Hai người đứng chung một ô: nhãn tiền đè khít lên nhau | `feedback` — *two players on one tile: one label above the other, still in place when the first one goes*, *labels that do not fit above a tile go below it* |
+| Đưa đón sân bay giật quân cờ đi mà không nói của ai | `feedback` — *Đưa đón sân bay: the piece waits while the board says whose shuttle takes it where*; `pace` (server) — *Đưa đón sân bay: the piece waits before it is flown* |
+| Bay nhanh rồi Chạy cuốc đêm: dòng xúc xắc bỏ mất viên thứ ba | `feedback` — *two dice thrown again after Bay nhanh: the third one still counts* |
+| Chuông lương kêu khi xúc xắc còn đang lăn | `feedback` — *the salary bell waits for the piece; the dice are heard at once* |
+| Dâng nước: ô được tăng tiền thuê trông y như ô bị giảm; chơi đội mà chỉ nói đất của một người | `feedback` — *Dâng nước: land that earns more does not look like land that earns less; a team is named as a team* |
+| Tự tay xây, Flash sale ghi hai dòng nhật ký cho một việc | `feedback` — *one line for Tự tay xây and for Flash sale* |
+| Cổ tức 5,5% của F0 hiện thành 6% | `feedback` — *5.5% is not told as 6%* |
+| Chơi đội: nhãn tiền của đồng đội không ghi lý do (ví chung) | `feedback` — *a team has one wallet: the reason shows for the teammate whose cash moves too* |
+| Cảnh sát bắt giữ: khung báo đổi chữ, mất tên người bắt khi có cập nhật mới | `feedback` — *still says who made the arrest when the next update comes while it shows* |
+| Bị lắp điện mặt trời trên đất mình mà khung báo không nói là đất của bạn | `feedback` — *a solar panel on my land is said to me* |
+| Thắng PK trực tiếp mà nhãn tiền ghi Thua PK | `feedback` — *PK trực tiếp: the winner is not told he lost* |
+| Vào từ itch lúc máy chủ ngủ: trang gọi dồn dập nên Render chặn (lỗi 429), không bao giờ vào được | `connection` — *Tạo phòng while it sleeps: no knocking until it is awake*, *turned away again and again*, *a call that hangs for long*; `lobby` — *a server that will not wake by itself* |
+| Kỹ năng dùng lên ô phải chọn trong menu dài, không biết ô nào dùng được | `boardPick` — *exactly the tiles the rules accept*, *the first press only says what it means* |
+| Đang chọn ô mà hết lượt: lượt sau bấm vào ô là dùng luôn kỹ năng | `boardPick` — *a choice left open ends with the turn* |
+| Tài xế Grab trong Bãi giữ xe: nút ±1 hiện ra dù máy chủ từ chối | `newskills` — *Tài xế Grab in jail: no ±1 on a roll that keeps him there* |
+| Đấu đội: Đại Ái Tiên Tôn trả tiền thuê ở ô có tấm pin của đồng đội rồi dùng Nghịch chuyển quang âm thì ví đội mất luôn phần tiền điện (bị trừ hai lần) | `secondskills` (engine) — *rent shared with a teammate’s solar panel: both teams get back exactly what they had* |
+| Đấu đội: đồng đội mua bán thẻ ra tù trong lượt của Đại Ái Tiên Tôn mà vẫn dùng được Nghịch chuyển quang âm, ví đội về mức đầu lượt nên mất tiền hoặc được thẻ miễn phí | `secondskills` (engine) — *a teammate sells / buys a jail card during his turn: no rewind, as after his own trade* |
+| Du lịch / Đi xích lô tới ô cạnh sân bay của Tiếp viên: bàn cờ ghi giá mua ô đó, nhưng thực tế bị đưa sang sân bay và phải trả tiền thuê | `boardPick`, `secondskills` (engine) — *next to her airport, the tile says the shuttle takes him there and what it costs*; *names the airport exactly when a ride that stops there is flown to it, and changes nothing* |
+| Đang mất kết nối mà bấm lại ô đã chọn: lựa chọn biến mất, kỹ năng không được dùng và không báo gì | `boardPick` — *while the connection is being restored, the second press waits: the choice stays and works afterwards* |
+| Đang chọn ô mà mở hộp thoại rồi bấm Escape: đóng hộp thoại nhưng mất luôn ô đang chọn | `boardPick` — *Escape closes the dialog on top first, and only then gives up the choice* |
+| Dời nhà: đã chọn ô lấy nhà rồi bán hết nhà ở đó, cả bàn cờ xám mà vẫn hỏi dời sang ô nào | `boardPick` — *Dời nhà: a source that lost its houses is asked for again; with none left the skill says why* |
+| Nút Đi xích lô bị mờ khi không đủ tiền xe nhưng không nói lý do | `boardPick` — *Đi xích lô without the fare for one tile: the button says why it is off* |
+| Bắt đáy: bấm ô thế chấp chưa đủ tiền mua chỉ báo "không chọn được cho kỹ năng này", không nói giá hay thiếu tiền | `boardPick` — *Bắt đáy: a refused tile says why, with its price when only the money is missing* |
+| Dâng nước / Tung tin: chọn cạnh hoặc nhóm màu bằng bàn phím trong bảng thì mất tiêu điểm, phải dò lại từ đầu để tới nút đồng ý | `boardPick` — *a side chosen from the panel moves the focus to the button that does it; chosen on the board, it does not* |
+| Trang itch.io, máy chủ đang thức: bấm "Tạo phòng", bỏ chờ rồi bấm lại (hoặc phòng cũ đã mất, máy chủ bản cũ) thì đứng "đang kết nối" 3 phút mà không gửi gì | `connection` — *given up, then pressed again on an awake server: straight in*; *a new room after "the room is gone", or after an old server, is opened at once* |
+| Tải lại trang khi còn ghế cũ mà máy chủ đang ngủ: vừa gọi dậy vừa xin lại ghế nên bị từ chối cả hai, máy chủ không bao giờ dậy | `connection` — *a reloaded page with a seat wakes the server first, then takes the seat back*; *given up while the seat waits for the server: nothing is sent when it wakes* |
+| Để trang chủ ở tab nền lâu, máy chủ ngủ mất; quay lại bấm "Tạo phòng" ngay thì gõ cửa song song với lệnh gọi dậy, 3 phút sau báo lỗi kết nối | `connection` — *back on the page after a long while, "ready" is not trusted until the server answers again*; *a try that fails while the server is being called waits for that call before the next one* |
+| Trang chủ gắn hai lần (React StrictMode khi phát triển) gọi máy chủ hai lần cùng lúc, cả hai bị từ chối | `connection` — *a home screen mounted twice shares one call* |
 
 ## Chưa có test tự động
 

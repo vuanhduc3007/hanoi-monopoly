@@ -181,7 +181,7 @@ describe('getting in', () => {
   it('a server that stays silent is reported as such, and the player may give up waiting', async () => {
     server.create.mockRejectedValue(unreachable());
     const opening = net.createRoom('Đức');
-    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
     await opening;
     expect(store.get()).toMatchObject({ conn: 'error', error: 'CONNECT' });
     const again = net.createRoom('Đức');
@@ -353,6 +353,47 @@ describe('waking the server from the itch.io page', () => {
     stop();
   });
 
+  it('turned away again and again: the page asks for help, and asks less and less often', async () => {
+    calls.mockRejectedValue(new TypeError('429 without CORS'));
+    const stop = net.wakeServer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.get().server).toBe('waking');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(store.get().server).toBe('stuck');
+    await vi.advanceTimersByTimeAsync(57_000);
+    expect(calls.mock.calls.length).toBeLessThanOrEqual(9);
+    // He opens the server's page and comes back: one more call, and it is awake.
+    calls.mockResolvedValue(answer(true));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.get().server).toBe('ready');
+    stop();
+  });
+
+  it('a call that hangs for long asks for help too', async () => {
+    calls.mockImplementation(() => new Promise(() => undefined));
+    const stop = net.wakeServer();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(store.get().server).toBe('stuck');
+    expect(calls).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('Tạo phòng while it sleeps: no knocking until it is awake, then straight in', async () => {
+    let up: (r: Response) => void = () => undefined;
+    calls.mockImplementationOnce(() => new Promise((ok) => (up = ok)));
+    server.create.mockResolvedValue(new FakeRoom());
+    const stop = net.wakeServer();
+    const opening = net.createRoom('Đức');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(server.create).not.toHaveBeenCalled(); // a second call beside the first gets both turned away
+    up(answer(true));
+    await vi.advanceTimersByTimeAsync(0);
+    await opening;
+    expect(server.create).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
   it('a held request: "waking" after a moment; back on the page it asks again; gone from home it stops', async () => {
     let up: (r: Response) => void = () => undefined;
     calls.mockImplementationOnce(() => new Promise((ok) => (up = ok))).mockResolvedValue(answer(true));
@@ -370,5 +411,133 @@ describe('waking the server from the itch.io page', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(calls).toHaveBeenCalledTimes(2);
+  });
+
+  /** A call that the test answers when it likes. */
+  const held = () => {
+    let up: (r: Response) => void = () => undefined;
+    calls.mockImplementationOnce(() => new Promise((ok) => (up = ok)));
+    return (r: Response) => up(r);
+  };
+
+  it('given up, then pressed again on an awake server: straight in — it used to hang for 3 minutes', async () => {
+    calls.mockResolvedValue(answer(true));
+    const stop = net.wakeServer();
+    await vi.advanceTimersByTimeAsync(0);
+    server.create.mockReturnValueOnce(new Promise(() => undefined));
+    void net.createRoom('Đức');
+    await vi.advanceTimersByTimeAsync(1000);
+    await net.leaveRoom();
+    expect(store.get()).toMatchObject({ conn: 'idle', server: 'ready' });
+    server.create.mockResolvedValue(new FakeRoom());
+    void net.createRoom('Đức');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.create).toHaveBeenCalledTimes(2);
+    expect(store.get().conn).toBe('connected');
+    stop();
+  });
+
+  it('a new room after "the room is gone", or after an old server, is opened at once', async () => {
+    calls.mockResolvedValue(answer(true));
+    sessionStorage.setItem('hanoi-monopoly:reconnect', 'ABC234:token');
+    sessionStorage.setItem('hanoi-monopoly:secret', 's');
+    server.reconnect.mockRejectedValue(notFound());
+    server.joinById.mockRejectedValue(notFound());
+    const stop = net.wakeServer();
+    void net.reconnect();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.get()).toMatchObject({ error: 'ROOM_GONE', server: 'ready' });
+    const old = new FakeRoom();
+    server.create.mockResolvedValueOnce(old).mockResolvedValue(new FakeRoom());
+    void net.createRoom('Đức');
+    await vi.advanceTimersByTimeAsync(0);
+    old.on.joined({ role: 'player', version: '0-old' });
+    expect(store.get().error).toBe('MAY_CHU_CHUA_CAP_NHAT');
+    void net.createRoom('Đức');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.create).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('a reloaded page with a seat wakes the server first, then takes the seat back', async () => {
+    const up = held();
+    sessionStorage.setItem('hanoi-monopoly:reconnect', 'ABC234:token');
+    sessionStorage.setItem('hanoi-monopoly:secret', 's');
+    server.reconnect.mockResolvedValue(new FakeRoom());
+    const stop = net.wakeServer();
+    void net.reconnect();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(store.get().conn).toBe('reconnecting');
+    expect(server.reconnect).not.toHaveBeenCalled();
+    expect(server.joinById).not.toHaveBeenCalled();
+    up(answer(true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.reconnect).toHaveBeenCalledTimes(1);
+    expect(store.get().conn).toBe('connected');
+    stop();
+  });
+
+  it('given up while the seat waits for the server: nothing is sent when it wakes', async () => {
+    const up = held();
+    sessionStorage.setItem('hanoi-monopoly:reconnect', 'ABC234:token');
+    sessionStorage.setItem('hanoi-monopoly:secret', 's');
+    const stop = net.wakeServer();
+    void net.reconnect();
+    await vi.advanceTimersByTimeAsync(1000);
+    await net.leaveRoom();
+    up(answer(true));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(server.reconnect).not.toHaveBeenCalled();
+    expect(server.joinById).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('back on the page after a long while, "ready" is not trusted until the server answers again', async () => {
+    calls.mockResolvedValueOnce(answer(true));
+    server.create.mockResolvedValue(new FakeRoom());
+    const stop = net.wakeServer();
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    const up = held();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.get().server).toBe('ready'); // no flicker for a server that answers at once
+    void net.createRoom('Đức');
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(server.create).not.toHaveBeenCalled();
+    up(answer(true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.create).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('a try that fails while the server is being called waits for that call before the next one', async () => {
+    calls.mockResolvedValueOnce(answer(true));
+    let fail: (e: Error) => void = () => undefined;
+    server.create.mockImplementationOnce(() => new Promise((_, no) => (fail = no))).mockResolvedValue(new FakeRoom());
+    const stop = net.wakeServer();
+    await vi.advanceTimersByTimeAsync(0);
+    void net.createRoom('Đức');
+    await vi.advanceTimersByTimeAsync(0);
+    const up = held();
+    document.dispatchEvent(new Event('visibilitychange'));
+    fail(unreachable());
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(server.create).toHaveBeenCalledTimes(1);
+    up(answer(true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.create).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('a home screen mounted twice shares one call', async () => {
+    const up = held();
+    net.wakeServer()();
+    const stop = net.wakeServer();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls).toHaveBeenCalledTimes(1);
+    up(answer(true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.get().server).toBe('ready');
+    stop();
   });
 });

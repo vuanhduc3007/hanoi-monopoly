@@ -1,7 +1,7 @@
 import { emit, getPlayer, hotelLevel, ownsFullGroup, ownedBy, pushFront, teammates, type Ctx } from './ctx';
 import { onPayRent, ownerRentFactor, payerRentFactor } from './characters';
 import { promote } from './detours';
-import { rentBlocked, rentMultipliers } from './effects';
+import { rentBlocked, rentMultipliers, tileClosed } from './effects';
 import { payTask } from './money';
 import { rollDice } from './rng';
 import type { LandContext, PlayerState } from './types';
@@ -12,7 +12,7 @@ export interface RentQuote {
   raw: number;
   amount: number;
   owner: string | null;
-  note?: 'unowned' | 'self' | 'mortgaged' | 'blocked' | 'team';
+  note?: 'unowned' | 'self' | 'mortgaged' | 'blocked' | 'closed' | 'team';
 }
 
 /** Sốt đất: how many times the rents have gone up so far (0 before it starts, or played without it). */
@@ -100,6 +100,7 @@ export function quoteRent(c: Ctx, payer: PlayerState, id: string, ctx: LandConte
   if (teammates(c, owner, payer.id)) return { raw: 0, amount: 0, owner, note: 'team' };
   if (own.mortgaged) return { raw: 0, amount: 0, owner, note: 'mortgaged' };
   if (rentBlocked(c, owner)) return { raw: 0, amount: 0, owner, note: 'blocked' };
+  if (tileClosed(c, id)) return { raw: 0, amount: 0, owner, note: 'closed' };
 
   let raw = listedRent(c, owner, id, ctx, diceSum ?? (c.s.turn.dice ?? []).reduce((a, b) => a + b, 0));
   for (const m of rentMultipliers(c, id, payer, owner)) raw *= m;

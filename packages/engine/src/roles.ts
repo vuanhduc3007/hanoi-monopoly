@@ -4,13 +4,20 @@
  */
 import type { Ctx } from './ctx';
 import { characterFor, type CharacterDef, type TableKind } from './data';
-import type { Effect, PlayerState } from './types';
+import type { Effect, PlayerState, SkillSlot } from './types';
 
 /** A character in play and where the state of its skill is kept. */
 export interface Role {
   id: string;
   def: CharacterDef;
-  slot: { skillUsed: boolean; skillCooldown?: number };
+  slot: SkillSlot & { extra?: SkillSlot };
+}
+
+/** One skill of a player: whose it is and where its state is kept. */
+export interface OwnedSkill {
+  id: string;
+  skill: CharacterDef['skill'];
+  slot: SkillSlot;
 }
 
 /** Ids of the player's characters: none, one or two. */
@@ -47,14 +54,22 @@ export function traitsOf(c: Ctx, p: PlayerState, type: string): Effect[] {
   return traits(c, p).filter((t) => t.type === type);
 }
 
+/** Every skill of the player: one or two for each character. */
+export function skillsOf(c: Ctx, p: PlayerState): OwnedSkill[] {
+  return rolesOf(c, p).flatMap(({ id, def, slot }) => [
+    { id, skill: def.skill, slot },
+    ...(def.extraSkill ? [{ id, skill: def.extraSkill, slot: (slot.extra ??= { skillUsed: false }) }] : []),
+  ]);
+}
+
 /** The player's skill of this type (no two characters share one), used up or not. */
 export function skillOf(c: Ctx, p: PlayerState, type: string): CharacterDef['skill'] | undefined {
-  return rolesOf(c, p).find((r) => r.def.skill.type === type)?.def.skill;
+  return skillsOf(c, p).find((x) => x.skill.type === type)?.skill;
 }
 
 /** The player has this skill and it is ready. */
 export function skillAvailable(c: Ctx, p: PlayerState, type: string): boolean {
-  return !p.bankrupt && rolesOf(c, p).some((r) => r.def.skill.type === type && !r.slot.skillUsed);
+  return !p.bankrupt && skillsOf(c, p).some((x) => x.skill.type === type && !x.slot.skillUsed);
 }
 
 /**

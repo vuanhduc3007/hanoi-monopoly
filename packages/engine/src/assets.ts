@@ -13,6 +13,7 @@ import {
   ownedBySide,
   ownsFullGroup,
   sideHasBuildings,
+  sideTiles,
   teammates,
   type Ctx,
 } from './ctx';
@@ -122,18 +123,24 @@ export function buildBlock(c: Ctx, p: PlayerState, id: string, cost?: number, pa
 
 /**
  * Thợ xây's free house may go on a tile without the full group (`anyTile` on the skill),
- * while he has fewer than `anyTileMax` such houses standing. Houses anyone could have built
+ * while his side has fewer than `anyTileMax` such houses standing. Houses anyone could have built
  * there (xây sớm) do not count.
  */
 export function partialFreeBuild(c: Ctx, p: PlayerState): boolean {
   const sk = skillOf(c, p, 'free_build');
   if (sk?.anyTile !== true) return false;
   const max = (sk.anyTileMax as number | undefined) ?? Infinity;
-  const standing = ownedBy(c, p.id).filter((id) => {
+  const standing = sideTiles(c, p.id).filter((id) => {
     const g = c.d.ownables[id].group;
     return c.s.ownables[id].level > 0 && g !== undefined && !ownsFullGroup(c, p.id, g) && !earlyGroup(c, p.id, g);
   }).length;
   return standing < max;
+}
+
+/** Why Thợ xây's Tự tay xây may not go on `id` now, or null. Houses only: works are never free. */
+export function freeBuildBlock(c: Ctx, p: PlayerState, id: string): BuildBlock | null {
+  if (ownableDef(c, id).kind !== 'property') return 'notBuildable';
+  return buildBlock(c, p, id, 0, partialFreeBuild(c, p));
 }
 
 export type MoveHouseBlock = BuildBlock | 'sameTile' | 'noHouseToMove' | 'sellEvenly' | 'housesOnly';
@@ -148,6 +155,7 @@ export function moveHouseBlock(c: Ctx, p: PlayerState, from: string, to: string)
   if (from === to) return 'sameTile';
   const src = c.s.ownables[from];
   const def = ownableDef(c, from);
+  if (def.kind !== 'property' || ownableDef(c, to).kind !== 'property') return 'notBuildable';
   if (!ownedBySide(c, from, p.id)) return 'notOwner';
   if (src.level === 0) return 'noHouseToMove';
   if (src.level >= hotelLevel(c)) return 'housesOnly';

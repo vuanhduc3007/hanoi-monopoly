@@ -15,6 +15,7 @@
 import { activePlayers, emit, fail, getPlayer, opponentsOf, teammates, type Ctx } from './ctx';
 import { randomInt } from './rng';
 import { trait } from './roles';
+import { blockRewind, recordFlow } from './timeRewind';
 import type { Effect, PayTask, PlayerId, PlayerState } from './types';
 
 const up = (x: number) => Math.ceil(x - 1e-9);
@@ -58,6 +59,9 @@ export function borrow(c: Ctx, debtor: PlayerState): void {
   const lender = getPlayer(c, offer.lender);
   lender.cash -= offer.amount;
   debtor.cash += offer.amount;
+  // The debtor's rewind hands the money back; the lender's cannot undo the loan.
+  recordFlow(c, lender.id, { kind: 'player', id: debtor.id }, offer.amount);
+  blockRewind(c, lender.id);
   addDebt(debtor, lender.id, offer.owed);
   emit(c, 'loan', { player: debtor.id, lender: lender.id, amount: offer.amount, owed: offer.owed });
 }

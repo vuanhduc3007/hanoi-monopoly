@@ -273,7 +273,7 @@ function attach(r: Room, secret: string): void {
     stop();
     if (why === 'KICKED' || why === OLD_SERVER) forget();
     else storage()?.removeItem(TOKEN_KEY);
-    store.reset();
+    toHome();
     store.set({ conn: 'error', error: why });
   };
   r.onMessage('kicked', () => out('KICKED'));
@@ -291,7 +291,7 @@ function attach(r: Room, secret: string): void {
 // ---------------------------------------------------------------- getting in
 
 /** A sleeping server (it dozes off when nobody plays) needs about a minute: keep knocking this long. */
-const KNOCK_MS = 120_000;
+const KNOCK_MS = 180_000;
 /** A seat in a running game stays ours, so come back for this long after the last sign of life. */
 const RETRY_MS = 10 * 60_000;
 /** An unanswered try stops holding up the next one after this long. */
@@ -367,6 +367,8 @@ async function enter(ask: (gen: number) => Promise<void>): Promise<void> {
   store.set({ conn: 'connecting', error: null });
   giveUpAt = Date.now() + KNOCK_MS;
   for (let i = 0; gen === generation && !room; i++) {
+    await untilAwake(gen);
+    if (gen !== generation || room) return;
     try {
       await ask(gen);
     } catch (e) {
@@ -408,47 +410,98 @@ export function joinRoom(code: string, name: string, spectator = false): Promise
 
 /** No answer for this long: say that the server is waking up. */
 const ASLEEP_MS = 2500;
+/** …and for this long, that it may need a hand. */
+const STUCK_MS = 25_000;
 /** A sleeping server's host holds the request until it is up, about a minute. */
 const HEALTH_MS = 70_000;
+/** Between two calls; longer each time, so that the host does not take us for a flood. */
 const HEALTH_PAUSE_MS = 3000;
+const HEALTH_MAX_PAUSE_MS = 10_000;
+
+/** The home screen is calling the server (wakeServer). */
+let calling = false;
+/** The last call was answered, and no newer one is on its way: `store.server` is what the screen says, this is what we go by. */
+let awake = false;
+/** The call on its way, shared by home screens mounted one after the other (React StrictMode). */
+let asking: Promise<boolean> | null = null;
+
+/** Is the server up? One call at a time: beside a second one the host turns both away. */
+function health(url: string): Promise<boolean> {
+  if (asking) return asking;
+  awake = false;
+  const abort = new AbortController();
+  const enough = setTimeout(() => abort.abort(), HEALTH_MS);
+  const ask = async (): Promise<boolean> => {
+    try {
+      const r = await fetch(url, { cache: 'no-store', signal: abort.signal });
+      awake = r.ok && (await r.json()).ok === true; // not the host's own "starting up" page
+    } catch {
+      /* turned away, or no network: call again */
+    }
+    clearTimeout(enough);
+    return awake;
+  };
+  asking = ask().finally(() => (asking = null));
+  return asking;
+}
+
+/** Forget the room. A home screen that is already up keeps what it knows of the server: it does not ask again by itself. */
+function toHome(): void {
+  store.reset(calling ? { server: store.get().server } : {});
+}
+
+/** The server's own page: opening it wakes the server even where the host turns a background call away. */
+export function serverPage(): string {
+  return serverUrl().replace(/^ws/, 'http');
+}
 
 /**
  * The server goes to sleep when nobody plays: wake it while the player is still on the home
- * screen. One call used to do, and a failed one was never noticed; now it calls until the
- * server really answers, and again when the player comes back to the page. What it finds is in
- * `store.server`. Returns what stops it.
+ * screen. It calls until the server really answers, and again when the player comes back to the
+ * page. What it finds is in `store.server`: 'stuck' when calls are turned away or one has
+ * been waiting long, and then the home screen offers the server's own page. Returns what stops it.
  */
 export function wakeServer(): () => void {
-  const url = new URL(serverUrl().replace(/^ws/, 'http'));
+  const url = new URL(`${serverPage()}/health`);
   if (url.host === location.host) return () => undefined; // the page itself came from there
   let stopped = false;
-  let calling = false;
   let next: ReturnType<typeof setTimeout> | undefined;
-  const call = async () => {
-    if (stopped || calling) return;
-    calling = true;
+  let busy = false;
+  let fails = 0;
+  const say = (server: 'waking' | 'stuck' | 'ready') => {
+    if (stopped || (server === 'waking' && store.get().server === 'stuck')) return;
+    store.set({ server });
+    if (server === 'ready') wake?.(); // whoever pressed Tạo phòng meanwhile goes in now
+  };
+  const call = async (): Promise<void> => {
+    if (stopped || busy) return;
+    busy = true;
     clearTimeout(next);
-    const silent = setTimeout(() => !stopped && store.set({ server: 'waking' }), ASLEEP_MS);
-    const abort = new AbortController();
-    const late = setTimeout(() => abort.abort(), HEALTH_MS);
-    const up = await fetch(`${url.origin}/health`, { cache: 'no-store', signal: abort.signal })
-      .then(async (r) => r.ok && (await r.json()).ok === true)
-      .catch(() => false);
-    clearTimeout(silent);
-    clearTimeout(late);
-    calling = false;
-    if (stopped) return;
-    store.set({ server: up ? 'ready' : 'waking' });
-    if (!up) next = setTimeout(call, HEALTH_PAUSE_MS);
+    const asleep = setTimeout(() => say('waking'), ASLEEP_MS);
+    const stuck = setTimeout(() => say('stuck'), STUCK_MS);
+    const up = await health(url.href);
+    clearTimeout(asleep);
+    clearTimeout(stuck);
+    busy = false;
+    if (up) return say('ready');
+    say(++fails > 1 ? 'stuck' : 'waking');
+    if (!stopped) next = setTimeout(() => void call(), Math.min(HEALTH_MAX_PAUSE_MS, HEALTH_PAUSE_MS * fails));
   };
   const back = () => document.visibilityState === 'visible' && void call();
   document.addEventListener('visibilitychange', back);
+  calling = true;
   void call();
   return () => {
     stopped = true;
+    calling = false;
     clearTimeout(next);
     document.removeEventListener('visibilitychange', back);
   };
+}
+
+/** While the home screen is still waking the server, asking it for a room (or our seat) only gets in the way. */
+async function untilAwake(gen: number): Promise<void> {
+  for (let i = 0; calling && !awake && gen === generation && !room && Date.now() < giveUpAt; i++) await pause(i);
 }
 
 // ---------------------------------------------------------------- coming back
@@ -476,6 +529,8 @@ async function comeBack(): Promise<boolean> {
   store.set({ conn: 'reconnecting', error: null });
   giveUpAt = Date.now() + RETRY_MS;
   for (let i = 0; gen === generation && !room; i++) {
+    await untilAwake(gen);
+    if (gen !== generation || room) break;
     // 1. Colyseus reconnection token (works when the server already saw the old socket close).
     if (token) {
       try {
@@ -500,7 +555,7 @@ async function comeBack(): Promise<boolean> {
         const gone = why === 'NO_SEAT' || why === 'ROOM_NOT_FOUND';
         // An old page is only told to reload: the seat is still there for the new one.
         if (why !== 'CONNECT' && why !== OLD_PAGE) forget();
-        store.reset();
+        toHome();
         if (wasHere || !gone) store.set({ conn: 'error', error: gone ? 'ROOM_GONE' : why });
         return false;
       }
@@ -521,7 +576,7 @@ export async function leaveRoom(): Promise<void> {
   const r = room;
   room = null;
   stop();
-  store.reset();
+  toHome();
   await r?.leave(true);
 }
 

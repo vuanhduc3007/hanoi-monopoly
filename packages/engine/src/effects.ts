@@ -40,6 +40,11 @@ export function rentBlocked(c: Ctx, ownerId: PlayerId): boolean {
   return c.s.activeEffects.some((e) => e.effect.type === 'block_rent' && e.effect.target === ownerId);
 }
 
+/** Tổ trưởng dân phố closed this tile (Lập biên bản): nobody pays rent on it. */
+export function tileClosed(c: Ctx, propertyId: string): boolean {
+  return c.s.activeEffects.some((e) => e.effect.type === 'close_tile' && e.effect.propertyId === propertyId);
+}
+
 /** Side of the board (0–3, each from its corner on) a board index lies on. */
 export function boardSide(d: GameData, position: number): number {
   return Math.floor(position / (d.board.length / 4));

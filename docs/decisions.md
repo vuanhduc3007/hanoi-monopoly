@@ -1150,3 +1150,69 @@ Chỉ đổi tiền khởi đầu: Thuyền trưởng giảm ở bàn 5, 6, 7, 8
 | J79 | −1,4 | −0,1 | +0,6 | −1,3 | +0,5 | +1,6 | +0,3 | −1,0 | −0,4 | +0,9 | +0,4 | −0,9 | −0,7 | +1,2 |
 | Tiếp viên hàng không | −0,2 | +0,7 | +0,4 | +0,5 | +1,7 | +0,7 | +1,2 | +0,5 | −1,1 | +0,8 | −2,8 | +2,1 | −1,3 | −0,2 |
 | *số vòng (trung vị)* | 37 | 34 | 35 | 37 | 43 | 42 | 54 | 21 | 19 | 23 | 17 | 25 | 37 | 35 |
+
+## 2026-12-22: đánh thức máy chủ, chọn ô trên bàn cờ, kỹ năng phụ
+
+### Đánh thức máy chủ từ itch
+
+Đo trên trang itch thật, máy chủ đã ngủ hơn 15 phút:
+
+- Bản cũ, bấm "Chơi với máy" ngay: yêu cầu đánh thức và yêu cầu tạo phòng đi cùng lúc, cổng của Render trả 429 (không có CORS), sau đó chuyển sang trang kiểm tra trình duyệt (`cf-mitigated: challenge`). Trang cứ gọi lại, 3 phút sau báo không nối được, máy chủ vẫn ngủ.
+- Chỉ một yêu cầu `GET /health` rồi chờ: máy chủ dậy sau 13–14 giây.
+
+Vì vậy trang chủ chỉ có một yêu cầu một lúc, mọi việc khác (tạo phòng, vào phòng, lấy lại ghế) đợi máy chủ dậy. Bị từ chối hai lần, hoặc chờ quá 25 giây, thì hiện nút mở trang của máy chủ: người thật mở thì qua được bước kiểm tra. Mỗi lần gọi lại cách nhau xa dần, tối đa 10 giây.
+
+### Chọn ô trên bàn cờ
+
+14 kỹ năng dùng lên ô, cạnh bàn hoặc nhóm màu chọn ngay trên bàn cờ (`client/src/lib/tilePick.ts`), không còn menu. Ô sáng lên đúng là những ô luật cho phép, có test đối chiếu với engine. Bấm lần đầu chỉ chọn, lần hai mới dùng, vì trên điện thoại ô nhỏ dễ bấm nhầm.
+
+### Kỹ năng phụ (`extraSkill`)
+
+- Tổ trưởng dân phố, Streamer Tộc trưởng và Hướng dẫn viên du lịch có kỹ năng thứ hai, hồi riêng với kỹ năng chính. Dẫn tour hồi nhanh hơn trước (bàn 4 người: 8 → 6 lượt; 2 người: 16 → 10; 3 người: 12 → 8).
+- "Đi xích lô" miễn phí, hồi 3 lượt làm Hướng dẫn viên thắng hơn mức công bằng 27 điểm %: chọn được ô để đứng là rất mạnh. Vì vậy có tiền xe theo số ô và hồi lâu hơn. Đổi lại, tiền khởi đầu của ba nhân vật này thấp hơn trước.
+- `PROTOCOL` lên 3.
+
+### Luật làm rõ khi rà soát
+
+- Đại Ái Tiên Tôn: lượt bắt đầu trong Bãi giữ xe thì không quay ngược được. Đồng đội giao dịch trong lượt đó cũng chặn quay ngược, vì chung ví.
+- Concert chỉ bán vé khi ô còn thuộc phe J79 và chưa thế chấp.
+- Thẻ kiểm tra nồng độ cồn bỏ qua người đang ở Bãi giữ xe.
+- Ô bị lập biên bản đổi chủ thì vẫn không thu được tiền thuê tới hết hạn, kể cả khi về tay Tổ trưởng.
+- Chưa đổi, chờ chủ dự án quyết: chơi đội, Thanh tra thuế (EV10) lấy 10% ví chung một lần cho mỗi thành viên.
+
+### Cân bằng
+
+Đổi tiền khởi đầu của Tổ trưởng, Streamer, Hướng dẫn viên ở mọi loại bàn, và của Idol TikTok, Nô lệ tư bản, Thợ xây, Cảnh sát, Phú thợ điện, Thủy Tinh, MC danh hài, Thuyền trưởng ở vài loại bàn. Mỗi ô dưới đây là chênh lệch tỉ lệ thắng (điểm %) so với mức công bằng, đo 600–700 ván; ô nào lệch thì đo lại 1.500–1.600 ván. Sai số một ô 600 ván khoảng ±2 điểm, nên các số dưới 3 điểm chủ yếu là nhiễu. Hai số cuối cùng (Tổ trưởng ở bàn đội 5–6 người +30, Thợ xây ở bàn đội 7–8 người +40) chỉnh theo lượt đo cuối và chưa đo lại.
+
+| Nhân vật | C2 | C3 | C4 | C5 | C6 | C7 | C8 | T4 | T6×2 | T6×3 | T8×2 | T8×4 | S2 | S3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Thiếu gia Vin | 0,0 | +1,5 | +0,3 | −1,5 | −2,8 | +0,4 | +0,2 | +2,1 | −0,7 | −3,7 | −0,5 | +0,8 | +1,0 | +0,7 |
+| Ninja Lead | −2,6 | +1,3 | −2,4 | −3,0 | −1,0 | −0,8 | −0,8 | +0,1 | +4,0 | 0,0 | −0,4 | −0,5 | −0,3 | −1,6 |
+| Tài xế Grab | +1,1 | +2,3 | +1,4 | −0,3 | +0,9 | +2,4 | −0,2 | +0,6 | −1,0 | −3,8 | −2,7 | +1,1 | −1,0 | −1,5 |
+| Idol TikTok | +1,1 | +3,8 | +0,6 | −2,3 | −3,2 | 0,0 | +1,0 | +0,3 | −0,3 | −2,5 | −2,0 | −2,2 | −1,7 | −2,5 |
+| Cò đất | +0,1 | +1,0 | +2,0 | +0,5 | −0,2 | −1,6 | +0,3 | +0,6 | −1,7 | −1,3 | 0,0 | +2,0 | +2,5 | −2,8 |
+| Nghiện Tarot | +0,6 | −2,2 | +2,4 | −0,8 | −2,8 | −1,6 | −1,7 | −1,6 | −1,5 | −1,5 | +0,3 | −2,2 | +1,2 | 0,0 |
+| SVBK | −2,1 | 0,0 | +1,9 | +1,0 | −1,4 | −0,8 | +1,7 | −0,7 | +0,2 | −1,0 | −1,0 | +0,2 | +0,3 | −0,9 |
+| Nô lệ tư bản | +0,4 | −2,5 | +1,4 | +1,3 | +1,5 | +2,0 | +0,8 | −1,3 | 0,0 | −0,3 | +2,5 | −0,5 | +3,2 | −2,1 |
+| Con bạc | 0,0 | −1,3 | −2,3 | −1,3 | −1,5 | +0,7 | −0,7 | −1,3 | −0,5 | −1,2 | −1,5 | −2,2 | −0,7 | +2,4 |
+| Thợ xây | +1,7 | −0,3 | −0,4 | +1,2 | −0,1 | 0,0 | −2,5 | +1,3 | +1,0 | +0,8 | +0,3 | −3,1 | −2,5 | +1,4 |
+| F0 chứng khoán | +0,4 | +0,5 | +0,4 | −1,1 | −1,2 | −0,6 | −0,4 | −0,6 | +0,8 | −0,2 | +1,3 | +1,0 | −2,2 | −0,1 |
+| Tổ trưởng dân phố | −1,4 | −1,7 | +1,3 | −0,5 | −0,4 | −1,6 | −0,2 | −2,3 | −0,7 | −3,6 | −0,3 | −2,7 | +0,8 | +0,1 |
+| Thánh săn sale | +1,1 | +1,3 | +1,1 | −1,7 | −1,5 | −1,1 | +0,8 | −1,9 | +1,3 | +0,8 | −0,7 | +3,3 | +1,5 | +1,7 |
+| Chủ trọ | −1,9 | −3,0 | +0,4 | −0,7 | +0,2 | −0,5 | +2,0 | −0,1 | −1,2 | +1,3 | −1,8 | +1,5 | +1,0 | +1,4 |
+| Thầy phong thủy | +1,6 | −0,7 | +2,4 | −2,0 | −0,7 | −1,0 | −0,8 | −0,1 | −1,0 | +1,7 | +2,2 | +3,2 | −1,7 | +3,1 |
+| Tín dụng đen | −0,9 | −0,8 | −0,4 | +1,5 | +0,6 | −1,8 | +1,3 | +0,9 | −1,7 | +2,5 | +0,7 | +0,7 | −0,5 | +0,8 |
+| Bác sĩ lạ | +2,4 | −0,3 | +0,6 | −0,5 | −1,0 | −2,8 | +0,7 | −0,9 | +3,8 | −1,8 | −1,0 | +1,5 | +0,7 | −0,6 |
+| Streamer Tộc trưởng | −2,3 | −1,9 | +2,0 | −1,0 | +2,1 | +0,9 | +1,7 | +1,6 | +1,1 | +2,7 | +0,2 | +0,2 | +1,8 | −1,6 |
+| Cán bộ thuế | −1,6 | +1,3 | +1,4 | +2,2 | −2,4 | −2,3 | −0,7 | +0,9 | −2,4 | +0,3 | +0,7 | −2,3 | −2,3 | −1,3 |
+| Đại Ái Tiên Tôn | +0,1 | −3,7 | +2,9 | −0,2 | +0,5 | +2,4 | +0,7 | −0,7 | −1,0 | +1,2 | +1,0 | −1,5 | −0,7 | 0,0 |
+| Cảnh sát | +2,2 | −0,3 | +1,6 | +1,0 | +1,0 | +2,2 | +1,4 | +1,9 | −1,2 | +1,2 | −2,5 | 0,0 | +1,7 | −0,5 |
+| Hướng dẫn viên du lịch | +0,3 | +2,8 | +1,6 | +0,3 | −0,1 | +1,4 | +0,2 | +2,0 | 0,0 | −0,5 | +0,7 | +0,5 | −0,8 | −0,3 |
+| Kỹ thuật viên | −1,6 | −2,0 | +1,1 | −1,0 | −0,4 | −0,8 | −1,2 | −0,5 | −2,5 | +1,4 | +0,8 | +0,2 | −1,2 | −2,6 |
+| Tù nhân | −0,7 | 0,0 | +1,9 | +1,3 | −1,8 | −1,5 | +0,7 | −2,6 | +1,2 | −0,7 | +2,5 | −2,2 | +1,5 | −0,6 |
+| Phú thợ điện | −1,0 | +0,3 | −2,9 | 0,0 | +1,0 | −1,1 | −2,0 | +2,7 | −1,3 | +3,8 | −0,2 | −1,5 | +1,5 | −1,9 |
+| Thủy Tinh | −1,6 | −1,0 | −1,0 | +0,7 | −1,4 | −2,1 | −2,0 | −1,4 | 0,0 | +0,8 | +1,5 | −1,7 | −1,0 | −0,9 |
+| MC danh hài | +1,6 | −0,2 | +1,1 | +3,0 | 0,0 | +1,4 | +1,2 | +1,0 | −0,9 | −2,1 | +2,5 | −1,9 | +3,8 | +0,1 |
+| Thuyền trưởng | +2,7 | +0,4 | +0,6 | +1,3 | −0,8 | +2,4 | 0,0 | +0,6 | −3,0 | 0,0 | −1,2 | +0,5 | +0,2 | +1,5 |
+| J79 | −0,9 | +1,7 | +1,1 | +0,5 | −0,4 | −0,3 | +0,5 | +2,3 | +2,8 | 0,0 | −3,5 | +1,2 | −0,2 | −1,2 |
+| Tiếp viên hàng không | −2,9 | +0,3 | +1,9 | +1,0 | +1,0 | +1,9 | +1,8 | +0,9 | −4,0 | −1,7 | −1,0 | +0,2 | −2,3 | +1,0 |

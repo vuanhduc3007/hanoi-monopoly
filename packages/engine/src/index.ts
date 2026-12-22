@@ -19,6 +19,8 @@ export {
   landRushLone,
   landRushOn,
   listedRentOf,
+  rentQuoteOf,
+  closeOffer,
   ownerRentFactorOf,
   salaryOf,
   taxOf,
@@ -28,15 +30,19 @@ export {
   forceBuyOffer,
   worksOf,
   whyCantSolar,
+  whyCantRaise,
+  rollOptionsOf,
   powerPairOf,
   concertTicketOf,
+  concertSellsOn,
   tourGuestsOf,
+  shuttleStopOf,
   sideOfTile,
   speculationOf,
 } from './engine';
 export type { ProposeBlock } from './assets';
 export type { RewindBlock } from './timeRewind';
-export type { BuildBlock, ForceBuyBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer } from './engine';
+export type { BuildBlock, ForceBuyBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer, RaiseBlock } from './engine';
 export type { CreateGameOptions, NewPlayer } from './engine';
 export { BOARDS, autoBoard, buildGameData, characterFor, dataFor, defaultData, extendedData, largeData, modeOverrides } from './data';
 export type { GameData, CardDef, CharacterDef, ModeOverride, OwnableDef, TableKind, TableSizeOverride, TileDef } from './data';

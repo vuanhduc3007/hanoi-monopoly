@@ -67,6 +67,8 @@ export interface CharacterDef {
   passives: Effect[];
   drawbacks: Effect[];
   skill: Effect & { name: string };
+  /** A second, smaller skill with its own button and its own cooldown. */
+  extraSkill?: Effect & { name: string };
   /**
    * Different numbers for some table sizes (small tables play very differently):
    * the first entry whose `players` lists the game's player count replaces
@@ -86,6 +88,7 @@ export interface TableSizeOverride {
   passives?: Effect[];
   drawbacks?: Effect[];
   skill?: Partial<Effect>;
+  extraSkill?: Partial<Effect>;
 }
 
 export interface ModeOverride {
@@ -96,6 +99,7 @@ export interface ModeOverride {
   passives?: Effect[];
   drawbacks?: Effect[];
   skill?: Partial<Effect>;
+  extraSkill?: Partial<Effect>;
 }
 
 /** What a character's numbers depend on besides the player count. */
@@ -126,6 +130,7 @@ export function characterFor(d: GameData, id: string, players: number, table: Ta
         passives: o.passives ?? def.passives,
         drawbacks: o.drawbacks ?? def.drawbacks,
         skill: { ...def.skill, ...o.skill } as CharacterDef['skill'],
+        ...(def.extraSkill ? { extraSkill: { ...def.extraSkill, ...o.extraSkill } as CharacterDef['skill'] } : {}),
       };
   let cash = o?.startingCash ?? def.startingCash;
   for (const m of modeOverrides(def, players, table)) {
@@ -134,6 +139,7 @@ export function characterFor(d: GameData, id: string, players: number, table: Ta
       passives: m.passives ?? out.passives,
       drawbacks: m.drawbacks ?? out.drawbacks,
       skill: { ...out.skill, ...m.skill } as CharacterDef['skill'],
+      ...(out.extraSkill ? { extraSkill: { ...out.extraSkill, ...m.extraSkill } as CharacterDef['skill'] } : {}),
     };
     cash = m.startingCash ?? cash;
   }

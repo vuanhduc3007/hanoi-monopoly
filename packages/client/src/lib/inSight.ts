@@ -23,7 +23,8 @@ export function keepInSight(el: HTMLElement): () => void {
     const from = moved?.from ?? now;
     let to = from;
     const panel = el.querySelector('.decision');
-    if (panel && el.querySelector(ASKING)) {
+    // While a tile is chosen, the board is what must stay in sight.
+    if (panel && !panel.classList.contains('picking') && el.querySelector(ASKING)) {
       const box = panel.getBoundingClientRect();
       const offset = now - top;
       // Its end in sight, but never past its beginning; and never up: they may be reading the log.

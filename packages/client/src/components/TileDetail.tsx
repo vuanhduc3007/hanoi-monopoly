@@ -1,9 +1,11 @@
-import { landRush, landRushOn, speculationOf, landRushLone, ownerRentFactorOf, powerPairOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
+import { concertSellsOn, landRush, landRushOn, speculationOf, landRushLone, ownerRentFactorOf, powerPairOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { money, pct, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
 import { forSale, hotelLevel, me, nameOf, ownedBy, skillsOf, traitOf, unmortgageCost } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
+import { SIGN, tileEffects } from '../lib/tileEffects';
+import { sourceName, untilText } from './ActiveEffects';
 import { Modal } from './Modal';
 import { ForceBuy, MortgageBuy } from './MortgageBuy';
 import { TeamTag } from './TeamTag';
@@ -84,7 +86,8 @@ export function TileDetail({
   const held = own?.owner && def && def.kind !== 'property' ? ownedBy(state, own.owner).filter((id) => D.ownables[id].kind === def.kind).length : 0;
   const host = state.players.find((p) => p.id === own?.solar);
   const solarRate = host && (skillsOf(host).find((x) => x.skill.type === 'solar_panel')?.skill.rate as number | undefined);
-  const concert = state.activeEffects.find((e) => e.effect.type === 'concert' && e.effect.propertyId === tile.ref);
+  const concert = state.activeEffects.find((e) => e.effect.type === 'concert' && e.effect.propertyId === tile.ref && concertSellsOn(state, e, D));
+  const inForce = def ? tileEffects(state, tile.ref) : [];
   return (
     <Modal title={tile.name} onClose={onClose}>
       {def?.group && <div className="detail-band" style={{ background: groupColor(def.group) }}>{D.groups[def.group].name}</div>}
@@ -137,6 +140,14 @@ export function TileDetail({
                 </td>
               </tr>
             )}
+            {inForce.map((x) => (
+              <tr key={x.active.uid}>
+                <td colSpan={2} className="tile-rush">
+                  {SIGN[x.kind === 'rent' ? (x.factor > 1 ? 'up' : 'down') : x.kind]} {sourceName(x.active)}: {t.tile.inForce[x.kind](x.factor - 1)}{' '}
+                  <span className="muted">({untilText(room, x.active)})</span>
+                </td>
+              </tr>
+            ))}
             {def.rent && (
               <>
                 <tr className="section">

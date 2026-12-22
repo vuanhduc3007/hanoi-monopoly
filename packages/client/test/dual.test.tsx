@@ -162,7 +162,7 @@ describe('in the game', () => {
   it('the log names the skill that was used or is back, whoever’s it is', () => {
     const who = { name: () => 'An' };
     expect(formatEvent({ type: 'skillReady', player: 'u1', skill: 'tax_audit' }, who)).toBe('An hồi kỹ năng Truy thu');
-    expect(formatEvent({ type: 'skillUsed', player: 'u1', skill: 'block_rent' }, who)).toBe('An dùng kỹ năng Bóc phốt');
+    expect(formatEvent({ type: 'skillUsed', player: 'u1', skill: 'overtime' }, who)).toBe('An tăng ca: lượt này đi hai lần');
   });
 
   it('the tip introduces both characters', () => {

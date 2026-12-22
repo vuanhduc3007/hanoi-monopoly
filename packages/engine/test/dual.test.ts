@@ -230,7 +230,10 @@ describe('bots', () => {
         for (const e of r.events) {
           if (e.type !== 'skillUsed') continue;
           const who = players.find((p) => p.id === e.player)!;
-          const owner = [who.character, who.second].find((id) => defaultData.characters[id].skill.type === e.skill);
+          const owner = [who.character, who.second].find((id) => {
+            const c = defaultData.characters[id];
+            return c.skill.type === e.skill || c.extraSkill?.type === e.skill;
+          });
           expect(owner, `${e.skill}`).toBeTruthy();
           used.add(e.skill as string);
         }

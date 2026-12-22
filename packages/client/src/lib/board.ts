@@ -50,15 +50,22 @@ interface Box {
   height: number;
 }
 
+/** About the height of a money label, and how far apart two of them are (% of a label). */
+const LABEL_PX = 48;
+const STACK = 106;
+
 /**
  * Where a label about a tile goes: above it, under it in the top row, and always within the
  * board. Past the right edge the board's frame grew scroll bars on narrow screens, and the
  * whole board shrank for as long as the label showed; above the top row the frame cut it off.
+ * `slot`: how many labels the tile has already. They pile up above it, then below.
  */
-export function labelSpot(tile: Box, board: Box): { left: string; top: number; translate: string } {
+export function labelSpot(tile: Box, board: Box, slot = 0): { left: string; top: number; translate: string } {
   // The label's own x% lies on the board's x%: at either edge it ends with the board.
   const x = ((tile.left + tile.width / 2 - board.left) / board.width) * 100;
   const top = tile.top - board.top;
-  const first = top < tile.height / 2;
-  return { left: `${x}%`, top: first ? top + tile.height : top, translate: `${-x}% ${first ? 0 : -100}%` };
+  const above = top < tile.height / 2 ? 0 : Math.max(1, Math.floor(top / LABEL_PX));
+  const under = slot >= above;
+  const y = under ? (slot - above) * STACK : -100 - slot * STACK;
+  return { left: `${x}%`, top: under ? top + tile.height : top, translate: `${-x}% ${y}%` };
 }

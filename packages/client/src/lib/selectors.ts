@@ -71,13 +71,17 @@ export interface OwnSkill {
   cooldown?: number;
 }
 
-/** The skills of the player's characters: two in a Song nhân vật game. */
+/** The skills of the player's characters: each has one, some a second smaller one. */
 export function skillsOf(p: PlayerState): OwnSkill[] {
-  return [p, p.second].flatMap((slot) =>
-    slot?.character && D.characters[slot.character]
-      ? [{ character: slot.character, skill: charOf(slot.character).skill, used: slot.skillUsed, cooldown: slot.skillCooldown }]
-      : [],
-  );
+  return [p, p.second].flatMap((slot) => {
+    if (!slot?.character || !D.characters[slot.character]) return [];
+    const { character, extra } = slot;
+    const { skill, extraSkill } = charOf(character);
+    return [
+      { character, skill, used: slot.skillUsed, cooldown: slot.skillCooldown },
+      ...(extraSkill ? [{ character, skill: extraSkill, used: !!extra?.skillUsed, cooldown: extra?.skillCooldown }] : []),
+    ];
+  });
 }
 
 /** The player's skill of this type, when it is ready to use. */

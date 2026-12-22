@@ -4,12 +4,12 @@
  * fixed points: onTurnStart, onTurnEnd, onPassGo, onLand, onPayRent, onRentPaid,
  * onDrawCard, onCardDrawn, onPurchase, onBuild, onDoubles, onJailed, onBankrupt.
  */
-import { activePlayers, emit, fail, getPlayer, hotelLevel, housesForHotel, opponentsOf, ownedBy, teammates, type Ctx } from './ctx';
+import { activePlayers, emit, fail, getPlayer, hotelLevel, housesForHotel, jailMaxTurns, opponentsOf, ownedBy, teammates, type Ctx } from './ctx';
 import { characterFor, type GameData, type TableKind, type TileDef } from './data';
 import { expireEffectsOf, isImmune } from './effects';
 import { owesTo, repayTasks } from './loans';
 import { gain, payTask } from './money';
-import { charactersOf, combined, rolesOf, skillAvailable, skillOf, trait, traitsOf } from './roles';
+import { charactersOf, combined, skillAvailable, skillOf, skillsOf, trait, traitsOf } from './roles';
 import { landRushSteps } from './rent';
 import { speculation } from './speculation';
 import { blockRewind, recordFlow, rewindBlock, snapshotTurn, splitFlow } from './timeRewind';
@@ -208,16 +208,23 @@ export function adjustRule(
   };
 }
 
+/** A roll that leaves him in jail: no doubles, and not the last attempt. */
+export function staysInJail(c: Ctx, p: PlayerState, { dice, context }: { dice: number[]; context: 'normal' | 'jail' }): boolean {
+  const doubles = dice.length === 2 && dice[0] === dice[1];
+  return context === 'jail' && !doubles && p.jailTurns + 1 < jailMaxTurns(c);
+}
+
+/** What he may still do to this roll. No ±1 when he does not move at all. */
 export function postRollOptions(
   c: Ctx,
   p: PlayerState,
-  context: 'normal' | 'jail',
+  roll: { dice: number[]; context: 'normal' | 'jail' },
 ): { adjust: boolean; reroll: boolean; thirdDie: boolean } {
   const rule = adjustRule(c, p);
   return {
-    adjust: !!rule && !p.lapAdjustUsed && p.adjustUses < rule.maxUses && p.cash >= rule.cost,
+    adjust: !!rule && !staysInJail(c, p, roll) && !p.lapAdjustUsed && p.adjustUses < rule.maxUses && p.cash >= rule.cost,
     reroll: skillAvailable(c, p, 'reroll'),
-    thirdDie: context === 'normal' && skillAvailable(c, p, 'third_die'),
+    thirdDie: roll.context === 'normal' && skillAvailable(c, p, 'third_die'),
   };
 }
 
@@ -228,38 +235,38 @@ export function postRollOptions(
  * many of the player's own turns, unless the skill is marked `recharge: false`.
  */
 export function useUpSkill(c: Ctx, p: PlayerState, type: string): void {
-  const { def, slot } = rolesOf(c, p).find((r) => r.def.skill.type === type)!;
+  const { skill, slot } = skillsOf(c, p).find((x) => x.skill.type === type)!;
   slot.skillUsed = true;
   // Song nhân vật: what the other skill did this turn cannot be turned back.
   if (type !== 'rewind') blockRewind(c, p.id);
-  if (def.skill.recharge === false) return;
+  if (skill.recharge === false) return;
   // A skill may set its own `cooldownRounds`; otherwise the shared rule applies.
-  const rounds = (def.skill.cooldownRounds as number | undefined) ?? c.d.characterRules.skillCooldownRounds ?? 0;
+  const rounds = (skill.cooldownRounds as number | undefined) ?? c.d.characterRules.skillCooldownRounds ?? 0;
   if (rounds > 0) slot.skillCooldown = rounds;
 }
 
 /** The player's used skills are ready again at once (a card). Returns false when none was used. */
 export function readySkills(c: Ctx, p: PlayerState): boolean {
   let any = false;
-  for (const { def, slot } of rolesOf(c, p)) {
+  for (const { skill, slot } of skillsOf(c, p)) {
     if (!slot.skillUsed) continue;
     any = true;
     slot.skillUsed = false;
     delete slot.skillCooldown;
-    emit(c, 'skillReady', { player: p.id, skill: def.skill.type });
+    emit(c, 'skillReady', { player: p.id, skill: skill.type });
   }
   return any;
 }
 
 export function onTurnStart(c: Ctx, p: PlayerState): void {
   expireEffectsOf(c, p.id);
-  for (const { def, slot } of rolesOf(c, p)) {
+  for (const { skill, slot } of skillsOf(c, p)) {
     if (!slot.skillUsed || !slot.skillCooldown) continue;
     slot.skillCooldown -= 1;
     if (slot.skillCooldown === 0) {
       slot.skillUsed = false;
       delete slot.skillCooldown;
-      emit(c, 'skillReady', { player: p.id, skill: def.skill.type });
+      emit(c, 'skillReady', { player: p.id, skill: skill.type });
     }
   }
   p.doublesCount = 0;
@@ -339,6 +346,7 @@ export function onPassGo(c: Ctx, p: PlayerState): Task[] {
     const toFund = c.s.config.scholarshipFund;
     p.cash -= amount;
     if (toFund) c.s.fund += amount;
+    recordFlow(c, p.id, { kind: toFund ? 'fund' : 'bank' }, amount);
     emit(c, 'payment', { from: p.id, to: { kind: toFund ? 'fund' : 'bank' }, amount, kind: 'fee', reason: 'goDonation' });
   }
   const hoard = landRushSteps(c) > 0 ? speculation(c, p).amount : 0;
@@ -441,8 +449,7 @@ export function onCardDrawn(c: Ctx, drawer: PlayerState): void {
 
 /** Cò đất: commission whenever an opponent buys from the bank. */
 export function onPurchase(c: Ctx, buyerId: string): void {
-  for (const p of activePlayers(c)) {
-    if (p.id === buyerId) continue;
+  for (const p of opponentsOf(c, getPlayer(c, buyerId))) {
     const t = trait(c, p, 'commission_on_opponent_bank_purchase');
     if (t) {
       p.cash += t.amount as number;
@@ -479,6 +486,8 @@ export function onBankrupt(c: Ctx, p: PlayerState, shortfall: number): boolean {
  */
 export function eventHarms(c: Ctx, effect: Effect, p: PlayerState, drawerId: string, cardId: string): boolean {
   if (isImmune(c, p, cardId, effect)) return false;
+  // Paid to him or a teammate: it costs him nothing.
+  const collects = (id: string | null) => !!id && (id === p.id || teammates(c, id, p.id));
   switch (effect.type) {
     case 'bank_pays_all':
     case 'bank_pays_owners':
@@ -506,14 +515,16 @@ export function eventHarms(c: Ctx, effect: Effect, p: PlayerState, drawerId: str
       return ownedBy(c, p.id).some((id) => c.s.ownables[id].level > 0);
     case 'owners_pay_bank':
       return ownedBy(c, p.id).some((id) => (effect.groups as string[]).includes(c.d.ownables[id].group ?? ''));
+    case 'each_roll_one_die':
+      return effect.then !== 'go_to_jail' || !p.inJail; // already there: he does not roll
     case 'all_pay_owner':
-      return c.s.ownables[effect.property as string].owner !== p.id;
+      return !collects(c.s.ownables[effect.property as string].owner);
     case 'composite':
       return (effect.effects as Effect[]).some((e) => eventHarms(c, e, p, drawerId, cardId));
     case 'all_pay_character': {
       const target = activePlayers(c).find((x) => charactersOf(x).includes(effect.character));
       if (!target) return eventHarms(c, effect.fallback, p, drawerId, cardId);
-      return target.id !== p.id;
+      return !collects(target.id);
     }
     default:
       return true;

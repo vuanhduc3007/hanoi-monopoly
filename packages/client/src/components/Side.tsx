@@ -123,7 +123,7 @@ function Extras({ state, player }: { state: PublicState; player: PublicState['pl
   const told = tax.amount > 0 && (tax.now || start - state.turn.round <= SPECULATION_NOTICE);
   return (
     <>
-      {rise && <div className="muted player-extra">{t.board.salaryUp(money(rise.salary), money(rise.up))}</div>}
+      {rise && <div className="muted player-extra">{t.board.salaryUp(money(rise.salary), rise.up ? money(rise.up) : '')}</div>}
       {told && (
         <div className="muted player-extra" title={tax.tiles.map(tileName).join(', ')}>
           {tax.now

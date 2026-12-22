@@ -17,6 +17,7 @@ vi.mock('../src/net/connection', () => ({
   reconnect: async () => false,
   retryNow: () => void calls.push(['retryNow']),
   wakeServer: () => void calls.push(['wakeServer']),
+  serverPage: () => 'https://far.example',
   leaveRoom: async () => void calls.push(['leaveRoom']),
   createRoom: async (...a: unknown[]) => void calls.push(['createRoom', ...a]),
   joinRoom: async (...a: unknown[]) => void calls.push(['joinRoom', ...a]),
@@ -87,6 +88,18 @@ describe('home', () => {
     expect((screen.getByText(t.home.create) as HTMLButtonElement).disabled).toBe(false);
     act(() => store.set({ server: 'ready' }));
     expect(screen.getByText(t.home.serverReady)).toBeTruthy();
+  });
+
+  it('a server that will not wake by itself: a button opens its own page, also while waiting to get in', () => {
+    render(<App />);
+    for (const conn of ['idle', 'connecting'] as const) {
+      act(() => store.set({ conn, server: 'stuck' }));
+      const open = screen.getByText(t.home.openServer) as HTMLAnchorElement;
+      expect([open.href, open.target]).toEqual(['https://far.example/', '_blank']);
+      expect(document.querySelector('.home-server')).toBeNull();
+    }
+    act(() => store.set({ conn: 'idle', server: 'ready' }));
+    expect(screen.queryByText(t.home.openServer)).toBeNull();
   });
 
   it('an invitation: joining comes first, the code is already there', () => {

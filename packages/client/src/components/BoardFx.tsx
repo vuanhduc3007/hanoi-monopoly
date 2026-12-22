@@ -10,7 +10,9 @@ import { D } from '../lib/gameData';
 import { CardBack } from '../art/icons';
 import { cardName, describeCard, money, sicboName, t, tileName, worksName } from '../i18n/vi';
 import { pairAtWork } from '../lib/pair';
-import { colorOf, nameOf } from '../lib/selectors';
+import { colorOf, nameOf, teammates } from '../lib/selectors';
+import { announcements, type Announcement } from '../lib/skillSays';
+import { stageBusy, useOnStage, useStageBusy } from '../lib/stage';
 import { act } from '../net/connection';
 import type { RoomView } from '../net/protocol';
 import { play } from '../sound/sound';
@@ -45,6 +47,9 @@ export function CardDraw({ state, room }: { state: PublicState; room: RoomView }
     const events = game?.events ?? [];
     if (movementRoll(events) && !events.some((e) => e.type === 'cardDrawn')) setShownAt(0);
   }, [game]);
+  const faceDown = pend?.type === 'revealCard' && settled;
+  const faceUp = pend?.type !== 'revealCard' && !!lastCard && shownAt === lastCard.at && Math.max(now, Date.now()) - shownAt <= FACE_UP_MS;
+  useOnStage(faceDown || faceUp);
 
   if (pend?.type === 'revealCard') {
     if (!settled) return null;
@@ -68,7 +73,7 @@ export function CardDraw({ state, room }: { state: PublicState; room: RoomView }
     );
   }
 
-  if (!lastCard || Math.max(now, Date.now()) - shownAt > FACE_UP_MS || shownAt !== lastCard.at) return null;
+  if (!lastCard || !faceUp) return null;
   const deck = D.cards[lastCard.cardId]?.deck ?? 'chance';
   return (
     <div className="card-draw" role="status" onClick={() => setShownAt(0)}>
@@ -88,35 +93,24 @@ const ARREST_SHOW_MS = 1700;
 
 export function ArrestBanner({ room }: { room: RoomView }) {
   const arrest = useStore((s) => s.arrest);
-  const board3d = useStore((s) => s.board3d);
-  const [visible, setVisible] = useState<{ player: string; at: number } | null>(null);
+  const [visible, setVisible] = useState<{ player: string; at: number; skill?: GameEvent } | null>(null);
+  useOnStage(!!visible);
 
-  // Without the 3D layer, arrests come straight from the log.
+  // The pieces, 2D or 3D, say when one is caught.
   useEffect(() => {
-    if (board3d) return;
-    let seen = store.get().log.at(-1)?.id ?? 0;
-    return store.subscribe(() => {
-      const fresh = store.get().log.filter((l) => l.id > seen);
-      if (!fresh.length) return;
-      seen = fresh[fresh.length - 1].id;
-      const jailed = fresh.find((l) => l.event.type === 'jailed');
-      if (jailed) store.set({ arrest: { player: jailed.event.player as string, at: Date.now() } });
-    });
-  }, [board3d]);
-
-  useEffect(() => {
-    if (!arrest) return;
-    setVisible(arrest);
+    if (!arrest || Date.now() - arrest.at > ARREST_SHOW_MS) return;
+    // Sent there by a skill: Cảnh sát's Bắt giữ, Tù nhân's own Tự thú. Kept: the next update may come while it shows.
+    const skill = store.get().game?.events.find(
+      (e) => e.type === 'skillUsed' && ((e.skill === 'arrest' && e.target === arrest.player) || (e.skill === 'self_jail' && e.player === arrest.player)),
+    );
+    setVisible({ ...arrest, skill });
     play('whistle');
     const id = setTimeout(() => setVisible(null), ARREST_SHOW_MS);
     return () => clearTimeout(id);
   }, [arrest?.at]);
 
   if (!visible) return null;
-  // Sent there by a skill: Cảnh sát's Bắt giữ, Tù nhân's own Tự thú.
-  const skill = store.get().game?.events.find(
-    (e) => e.type === 'skillUsed' && ((e.skill === 'arrest' && e.target === visible.player) || (e.skill === 'self_jail' && e.player === visible.player)),
-  );
+  const { skill } = visible;
   const name = nameOf(room, visible.player);
   return (
     <div className="arrest" role="alert" key={visible.at}>
@@ -150,6 +144,7 @@ export function LandRushBanner() {
     const hide = setTimeout(() => setShown(null), LAND_RUSH_MS);
     return () => clearTimeout(hide);
   }, [shown?.at]);
+  useOnStage(!!shown);
   if (!shown) return null;
   return (
     <div className="arrest land-rush" role="status" key={shown.at}>
@@ -178,6 +173,7 @@ export function PairBanner({ room }: { room: RoomView }) {
     return () => clearTimeout(hide);
   }, [at]);
   const pair = at && game ? pairAtWork(game.state) : null;
+  useOnStage(!!pair);
   if (!pair) return null;
   return (
     <div className="arrest pair" role="status" key={at}>
@@ -188,9 +184,9 @@ export function PairBanner({ room }: { room: RoomView }) {
   );
 }
 
-// ---------------------------------------------------------------- nâng đỡ
+// ---------------------------------------------------------------- nâng đỡ, đưa đón sân bay
 
-/** Said while the piece waits, and a moment longer once it has landed on the MC's tile. */
+/** Said while the piece waits, and a moment longer once it has landed. */
 const PULL_SHOW_MS = PULL_MS + HOP_MS + 900;
 
 interface Spot {
@@ -200,7 +196,14 @@ interface Spot {
   h: number;
 }
 
-/** MC danh hài pulls a piece to his tile: who, from where to where and for how much, with an arrow between the tiles. */
+/** The tile at a board index, relative to a layer that covers the board. */
+function spotOf(layer: Element, pos: number | undefined): Spot | null {
+  const box = layer.getBoundingClientRect();
+  const r = layer.closest('.board')?.querySelector(`.tile[data-pos="${pos}"]`)?.getBoundingClientRect();
+  return r ? { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height } : null;
+}
+
+/** Somebody takes a piece elsewhere (MC danh hài's Nâng đỡ, Tiếp viên's airport): who, from where to where and for how much, with an arrow between the tiles. */
 export function PullFx({ room }: { room: RoomView }) {
   const pulled = useStore((s) => s.pulled);
   const layer = useRef<HTMLDivElement>(null);
@@ -217,17 +220,17 @@ export function PullFx({ room }: { room: RoomView }) {
     const el = layer.current;
     if (!shown || !el) return setPath(null);
     const box = el.getBoundingClientRect();
-    const spot = (id: unknown): Spot | null => {
-      const r = el.closest('.board')?.querySelector(`.tile[data-pos="${D.ownables[String(id)]?.position}"]`)?.getBoundingClientRect();
-      return r ? { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height } : null;
-    };
-    const [from, to] = [spot(shown.event.from), spot(shown.event.propertyId)];
+    // Nâng đỡ names its tiles, the shuttle gives board indexes.
+    const at = (x: unknown) => (typeof x === 'number' ? x : D.ownables[String(x)]?.position);
+    const [from, to] = [spotOf(el, at(shown.event.from)), spotOf(el, at(shown.event.propertyId ?? shown.event.to))];
     setPath(from && to ? { from, to, w: box.width, h: box.height } : null);
   }, [shown]);
+  useOnStage(!!shown);
   if (!shown) return null;
   const { event: e, at } = shown;
-  const host = nameOf(room, e.host as string);
-  const color = colorOf(room, e.host as string);
+  const host = nameOf(room, e.host as string | undefined);
+  const color = colorOf(room, (e.host ?? e.player) as string);
+  const whom = e.player === room.you ? t.you.toLowerCase() : nameOf(room, e.player as string);
   const mid = (s: Spot) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 });
   let arrow: string | null = null;
   if (path) {
@@ -254,9 +257,99 @@ export function PullFx({ room }: { room: RoomView }) {
         )}
       </div>
       <div className="arrest pull-banner" role="status" style={{ borderColor: color }}>
-        <strong>{t.pull.title}</strong>
-        <span>{t.pull.body(host, nameOf(room, e.player as string), tileName(e.from as string), tileName(e.propertyId as string))}</span>
+        <strong>{e.type === 'shuttled' ? t.shuttle.title : t.pull.title}</strong>
+        <span>
+          {e.type === 'shuttled'
+            ? capital(t.shuttle.body(host, whom, D.board[e.to as number]?.name ?? ''))
+            : t.pull.body(host, whom, tileName(e.from as string), tileName(e.propertyId as string))}
+        </span>
         {typeof e.amount === 'number' && <span>{t.pull.rent(host, money(e.amount), money(e.was as number))}</span>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- skills
+
+const SKILL_MS = 1800;
+/** Not said any more when the middle of the board was taken for this long. */
+const SKILL_STALE_MS = 10_000;
+const SKILL_QUEUE = 3;
+
+/** The tiles a skill is about, lit up for as long as its banner shows: above the 3D board. */
+function TileFlash({ tiles, color }: { tiles: number[]; color: string }) {
+  const layer = useRef<HTMLDivElement>(null);
+  const [spots, setSpots] = useState<Spot[]>([]);
+  useLayoutEffect(() => {
+    const el = layer.current;
+    if (el) setSpots(tiles.map((pos) => spotOf(el, pos)).filter((s): s is Spot => !!s));
+  }, [tiles]);
+  return (
+    <div className="pull-layer" ref={layer} aria-hidden>
+      {spots.map((s, i) => (
+        <span key={i} className="tile-flash" style={{ left: s.x, top: s.y, width: s.w, height: s.h, borderColor: color }} />
+      ))}
+    </div>
+  );
+}
+
+type Queued = Announcement & { id: number; born: number };
+
+/** Who used which skill on whom, where and for how much: one at a time, once the pieces stand and no other banner is up. */
+export function SkillBanner({ room }: { room: RoomView }) {
+  const settled = useAnimSettled();
+  const busy = useStageBusy();
+  const [queue, setQueue] = useState<Queued[]>([]);
+  const [current, setCurrent] = useState<(Queued & { at: number }) | null>(null);
+  const latest = useRef(room);
+  latest.current = room;
+
+  useEffect(() => {
+    let seen = store.get().log.at(-1)?.id ?? 0;
+    return store.subscribe(() => {
+      const fresh = store.get().log.filter((l) => l.id > seen);
+      if (!fresh.length) return;
+      seen = fresh[fresh.length - 1].id;
+      const r = latest.current;
+      const said = announcements(fresh.map((l) => l.event), r.you, (id) => nameOf(r, id), (id) => store.get().game?.state.ownables[id]?.owner);
+      if (said.length) setQueue((q) => [...q, ...said.map((a, i) => ({ ...a, id: fresh[0].id + i / 100, born: Date.now() }))].slice(-SKILL_QUEUE));
+    });
+  }, []);
+  useEffect(() => {
+    if (current || !queue.length || !settled || stageBusy()) return;
+    const [next, ...rest] = queue.filter((a) => Date.now() - a.born < SKILL_STALE_MS);
+    setQueue(rest);
+    if (!next) return;
+    setCurrent({ ...next, at: Date.now() });
+    play(next.sound);
+  }, [current, queue, settled, busy]);
+  useEffect(() => {
+    if (!current) return;
+    if (busy) {
+      // Something bigger opened: make way, and say it again if hardly anybody can have read it.
+      if (Date.now() - current.at < SKILL_MS / 2) setQueue((q) => [current, ...q]);
+      return setCurrent(null);
+    }
+    const hide = setTimeout(() => setCurrent(null), current.at + SKILL_MS - Date.now());
+    return () => clearTimeout(hide);
+  }, [current, busy]);
+
+  if (!current) return null;
+  const color = colorOf(room, current.player);
+  return (
+    <div className="skill-said" key={current.id}>
+      {current.tiles.length > 0 && <TileFlash tiles={current.tiles} color={color} />}
+      <div className={`arrest skill-banner${current.aimed ? ' at-me' : ''}`} role="status" style={{ borderColor: color }}>
+        <strong>{current.title}</strong>
+        <span>{current.text}</span>
+        {current.dice?.map((d, i) => (
+          <span key={i} className="skill-dice">
+            {d.name}
+            {d.dice.map((v, j) => (
+              <DieFace key={j} value={v} delay={j * 120} />
+            ))}
+          </span>
+        ))}
       </div>
     </div>
   );
@@ -267,8 +360,9 @@ export function PullFx({ room }: { room: RoomView }) {
 /** "Vé concert": a reason as the log has it, on its own. */
 const said = (reason: string): string | undefined => t.reasons[reason] && capital(t.reasons[reason]);
 
-/** A short "why" for a player's cash change, from this update's events (pure — tested). */
-export function moneyReason(events: GameEvent[], player: string): string {
+/** A short "why" for a player's cash change, from this update's events (pure — tested). A team has one wallet: `mates` spend it too. */
+export function moneyReason(events: GameEvent[], player: string, mates: string[] = []): string {
+  const his = (id: unknown) => id === player || mates.includes(id as string);
   let best: { amount: number; text: string } | null = null;
   const consider = (amount: number, text: string) => {
     if (!best || amount > best.amount) best = { amount, text };
@@ -278,45 +372,81 @@ export function moneyReason(events: GameEvent[], player: string): string {
     switch (e.type) {
       case 'payment': {
         const to = e.to as { kind: string; id?: string };
-        if (e.from !== player && to?.id !== player) break;
+        if (!his(e.from) && !his(to?.id)) break;
         const r = String(e.reason);
         if (e.kind === 'rent') consider(amount, t.money.rent(tileName(r)));
         else if (D.cards[r]) consider(amount, cardName(r));
         else if (r === 'TAX1' || r === 'TAX2') consider(amount, tileName(r));
+        else if (r === 'pk' && his(to?.id)) consider(amount, t.money.pkWon);
         else if (r === 'jailFine') consider(amount, t.money.jailFine);
         else consider(amount, said(r) ?? t.money.fee);
         break;
       }
       case 'salary':
-        if (e.player === player) consider(amount, t.money.salary);
+        if (his(e.player)) consider(amount, t.money.salary);
         break;
       case 'purchased':
-        if (e.player === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
+        if (his(e.player)) consider(amount, t.money.bought(tileName(e.propertyId as string)));
         break;
       case 'mortgageBought':
-        if (e.player === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
-        else if (e.from === player) consider(e.toOwner as number, t.money.soldMortgaged(tileName(e.propertyId as string)));
+        if (his(e.player)) consider(amount, t.money.bought(tileName(e.propertyId as string)));
+        else if (his(e.from)) consider(e.toOwner as number, t.money.soldMortgaged(tileName(e.propertyId as string)));
         break;
       case 'auctionEnded':
-        if (e.winner === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
+        if (his(e.winner)) consider(amount, t.money.bought(tileName(e.propertyId as string)));
         break;
       case 'forceBought':
-        if (e.player === player) consider(amount, t.money.bought(tileName(e.propertyId as string)));
-        else if (e.from === player) consider(e.toOwner as number, t.money.forcedSale(tileName(e.propertyId as string)));
+        if (his(e.player)) consider(amount, t.money.bought(tileName(e.propertyId as string)));
+        else if (his(e.from)) consider(e.toOwner as number, t.money.forcedSale(tileName(e.propertyId as string)));
         break;
       case 'built':
-        if (e.player !== player) break;
+        if (!his(e.player)) break;
         consider(Math.abs(e.cost as number), e.works ? t.money.works(worksName(e.propertyId as string, e.level as number)) : t.money.built);
         break;
       case 'gain':
-        if (e.player === player) consider(amount, D.cards[String(e.reason)] ? cardName(String(e.reason)) : (said(String(e.reason)) ?? t.money.bank));
+        if (his(e.player)) consider(amount, D.cards[String(e.reason)] ? cardName(String(e.reason)) : (said(String(e.reason)) ?? t.money.bank));
         break;
       case 'fundCollected':
-        if (e.player === player) consider(amount, t.money.fund);
+        if (his(e.player)) consider(amount, t.money.fund);
+        break;
+      case 'loan':
+        if (his(e.player)) consider(amount, t.money.borrowed);
+        else if (his(e.lender)) consider(amount, t.money.lent);
+        break;
+      case 'commission':
+        if (his(e.player)) consider(amount, t.money.commission);
+        break;
+      case 'rentBonus':
+        if (his(e.player)) consider(amount, t.money.rentBonus);
+        break;
+      case 'bailout':
+        if (his(e.player)) consider(amount, t.money.bailout);
+        break;
+      case 'revived':
+        if (his(e.player)) consider(amount, t.money.revived);
+        break;
+      case 'buildingSold':
+        if (his(e.player)) consider(e.refund as number, t.money.soldBuilding);
+        break;
+      case 'skillUsed':
+        if (e.skill === 'rewind') consider(0, t.money.rewind); // money goes back to anybody he dealt with
+        else if (e.skill === 'scholarship' && his(e.player)) consider(amount, t.money.scholarship);
+        else if (e.skill === 'buyout' && his(e.player)) consider(amount, t.money.bought(tileName(e.propertyId as string)));
+        else if (e.skill === 'buyout' && his(e.from)) consider(amount, t.money.boughtOut(tileName(e.propertyId as string)));
+        break;
+      // Nothing in these says how much went to whom: a reason when there is no better one.
+      case 'tradeAccepted':
+        consider(0, t.money.trade);
+        break;
+      case 'bankrupt':
+        consider(0, t.money.bankrupt);
+        break;
+      case 'surrendered':
+        consider(0, t.money.surrendered);
         break;
       case 'mortgaged':
       case 'unmortgaged':
-        if (e.player === player) consider(amount, t.money.mortgage);
+        if (his(e.player)) consider(amount, t.money.mortgage);
         break;
     }
   }
@@ -334,9 +464,10 @@ export function useMoneyChanges(state: PublicState): void {
     const events = store.get().game?.events ?? [];
     const showAt = Math.max(Date.now(), store.get().animUntil);
     const changes: MoneyChange[] = [];
+    const matesOf = (id: string) => state.players.filter((q) => teammates(state, id, q.id)).map((q) => q.id);
     for (const p of state.players) {
       const delta = p.cash - (before[p.id] ?? p.cash);
-      if (delta !== 0) changes.push({ id: next.current++, player: p.id, delta, reason: moneyReason(events, p.id), showAt });
+      if (delta !== 0) changes.push({ id: next.current++, player: p.id, delta, reason: moneyReason(events, p.id, matesOf(p.id)), showAt });
     }
     if (!changes.length) return;
     store.set((s) => ({ money: [...s.money, ...changes].slice(-12) }));
@@ -351,6 +482,8 @@ export function MoneyFloaters({ state, room }: { state: PublicState; room: RoomV
   const changes = useStore((s) => s.money);
   const [, tick] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  /** Where each label was put: it keeps its place when others come and go. */
+  const places = useRef(new Map<number, { pos: number; slot: number }>());
   useEffect(() => {
     const pending = changes.filter((c) => c.showAt > Date.now());
     if (!pending.length) return;
@@ -359,16 +492,29 @@ export function MoneyFloaters({ state, room }: { state: PublicState; room: RoomV
   }, [changes]);
   const board = box.current?.parentElement;
   const now = Date.now();
+  const placeFor = (id: number, pos: number) => {
+    const all = places.current;
+    for (const old of all.keys()) if (!changes.some((c) => c.id === old)) all.delete(old);
+    let place = all.get(id);
+    if (!place) {
+      const used = [...all.values()].filter((x) => x.pos === pos).map((x) => x.slot);
+      let slot = 0;
+      while (used.includes(slot)) slot++;
+      all.set(id, (place = { pos, slot }));
+    }
+    return place;
+  };
   return (
     <div className="money-layer" ref={box} aria-live="polite">
       {changes
         .filter((c) => c.showAt <= now)
         .map((c) => {
           const p = state.players.find((x) => x.id === c.player);
-          const tile = p && board?.querySelector<HTMLElement>(`.tile[data-pos="${p.position}"]`);
+          const place = placeFor(c.id, p?.position ?? -1);
+          const tile = board?.querySelector<HTMLElement>(`.tile[data-pos="${place.pos}"]`);
           const b = board?.getBoundingClientRect();
           const r = tile?.getBoundingClientRect();
-          const style = r && b ? labelSpot(r, b) : { left: '50%', top: '45%' };
+          const style = r && b ? labelSpot(r, b, place.slot) : { left: '50%', top: '45%' };
           return (
             <div key={c.id} className={`money-float ${c.delta < 0 ? 'minus' : 'plus'}`} style={{ ...style, borderColor: colorOf(room, c.player) }}>
               <strong>
@@ -424,6 +570,7 @@ export function SicboResult({ room }: { room: RoomView }) {
     const hide = setTimeout(() => setShown(null), SICBO_MS);
     return () => clearTimeout(hide);
   }, [shown?.at]);
+  useOnStage(!!shown);
   if (!shown) return null;
   const { e } = shown;
   const dice = e.dice as number[];
@@ -463,8 +610,10 @@ export function DiceResult({ room }: { room: RoomView }) {
     const roll = movementRoll(game?.events ?? []);
     if (!roll) return; // not a throw: the dice still in the air land all the same
     clearTimeout(landing.current);
-    // Bay nhanh throws one die on top of the two already lying there: read all three.
-    const dice = (roll.purpose === 'thirdDie' ? game?.state.turn.dice : null) ?? (roll.dice as number[]);
+    // Bay nhanh throws one die on top of the two already lying there: read all three, also when
+    // the two are thrown again after it (`extra`).
+    const thrown = roll.extra === undefined ? (roll.dice as number[]) : [...(roll.dice as number[]), roll.extra as number];
+    const dice = (roll.purpose === 'thirdDie' ? game?.state.turn.dice : null) ?? thrown;
     const show = () => setShown({ player: roll.player as string, dice, at: Date.now() });
     landing.current = setTimeout(show, store.get().board3d ? DICE_MS : 0);
   }, [game]);

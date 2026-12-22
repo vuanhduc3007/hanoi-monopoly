@@ -34,6 +34,20 @@ describe('how long the boards play an update', () => {
   });
 });
 
+describe('skills announced on the board', () => {
+  const use = (skill: string): GameEvent => ({ type: 'skillUsed', player: 'a', skill, target: 'b' });
+  it('are read after the walk; the ones shown in another way take no time of their own', () => {
+    expect(playbackMs([use('block_rent')], A)).toBe(A.readMs);
+    expect(playbackMs([use('travel'), moved('a', 3)], A)).toBe(3 * A.stepMs + A.readMs);
+    expect(playbackMs([{ type: 'bailout', player: 'a' }], A)).toBe(A.readMs);
+    expect(playbackMs([use('flash_sale')], A)).toBe(0);
+  });
+
+  it('Đưa đón sân bay: the piece waits before it is flown', () => {
+    expect(playbackMs([{ type: 'shuttled', player: 'a' }, moved('a', 0, { portal: true })], A)).toBe(A.pullMs + A.hopMs);
+  });
+});
+
 describe('computer players keep pace with the screen', () => {
   const DELAY = 800;
   /** One person and three computers. */

@@ -31,7 +31,7 @@ export interface AppState {
   /** Why the last try to get in (or back) ended: a code for t.errors, shown on the home screen. */
   error: string | null;
   /** What the home screen knows of a server that may be asleep; null: not asked, or no answer needed. */
-  server: 'waking' | 'ready' | null;
+  server: 'waking' | 'stuck' | 'ready' | null;
   role: 'player' | 'spectator' | null;
   room: RoomView | null;
   game: GameMsg | null;
@@ -103,8 +103,8 @@ export const store = {
       listeners.delete(l);
     };
   },
-  reset() {
-    state = initialState;
+  reset(keep: Partial<AppState> = {}) {
+    state = { ...initialState, ...keep };
     listeners.forEach((l) => l());
   },
 };

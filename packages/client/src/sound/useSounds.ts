@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { t } from '../i18n/vi';
 import { alertsFor, roomAlertsFor, type Alert } from '../lib/alerts';
 import { store } from '../store';
+import { movementRoll } from '../three/path';
 import { isMuted, onMuteChange, play, setMuted, soundsFor, type SoundName } from './sound';
 
 /** Plays sounds for log lines that arrive while mounted (not for history). */
@@ -14,10 +15,16 @@ export function useGameSounds(me: string | null): void {
       const fresh = store.get().log.filter((l) => l.id > seen.current);
       if (!fresh.length) return;
       seen.current = fresh[fresh.length - 1].id;
-      soundsFor(
-        fresh.map((l) => l.event),
-        me,
-      ).forEach((name, i) => setTimeout(() => play(name), i * 180));
+      const events = fresh.map((l) => l.event);
+      const rolled = !!movementRoll(events);
+      const sounds = soundsFor(events, me);
+      // Seen at once: the dice, a card or Sốt đất when no dice are in the air. The rest is heard when it shows.
+      const now = sounds.filter((n) => n === 'dice' || (!rolled && (n === 'flip' || n === 'drum')));
+      const ring = (names: SoundName[]) => names.forEach((name, i) => setTimeout(() => play(name), i * 180));
+      ring(now);
+      const then = sounds.filter((n) => !now.includes(n));
+      // The board only knows how long it moves once it has drawn this update.
+      if (then.length) setTimeout(() => setTimeout(() => ring(then), Math.max(now.length * 180, store.get().animUntil - Date.now())), 0);
     });
   }, [me]);
 }

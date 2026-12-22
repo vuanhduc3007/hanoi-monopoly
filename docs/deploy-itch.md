@@ -55,7 +55,7 @@ itch.io chạy game trong một khung nhúng và không chuyển phần `?room=`
 
 ## Lưu ý về server
 
-Gói miễn phí của Render ngủ khi không ai chơi. Game gọi server dậy ngay khi mở trang chủ; ai bấm **Tạo phòng** quá sớm sẽ thấy lời giải thích và có thể bấm thôi chờ (khoảng 1 phút).
+Server tự giữ mình không ngủ (xem `docs/deploy-render.md`). Khi Render khởi động lại server thì phải chờ một lát: game gọi server ngay khi mở trang chủ; ai bấm **Tạo phòng** quá sớm sẽ thấy lời giải thích và có thể bấm thôi chờ (khoảng 1 phút).
 
 Mỗi lần đổi luật hoặc số liệu: đẩy code cho Render cập nhật **trước**, rồi mới tải gói itch.io mới lên. Làm ngược lại thì bản mới trên itch.io nói chuyện với server cũ.
 

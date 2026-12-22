@@ -1160,7 +1160,9 @@ Chỉ đổi tiền khởi đầu: Thuyền trưởng giảm ở bàn 5, 6, 7, 8
 - Bản cũ, bấm "Chơi với máy" ngay: yêu cầu đánh thức và yêu cầu tạo phòng đi cùng lúc, cổng của Render trả 429 (không có CORS), sau đó chuyển sang trang kiểm tra trình duyệt (`cf-mitigated: challenge`). Trang cứ gọi lại, 3 phút sau báo không nối được, máy chủ vẫn ngủ.
 - Chỉ một yêu cầu `GET /health` rồi chờ: máy chủ dậy sau 13–14 giây.
 
-Vì vậy trang chủ chỉ có một yêu cầu một lúc, mọi việc khác (tạo phòng, vào phòng, lấy lại ghế) đợi máy chủ dậy. Bị từ chối hai lần, hoặc chờ quá 25 giây, thì hiện nút mở trang của máy chủ: người thật mở thì qua được bước kiểm tra. Mỗi lần gọi lại cách nhau xa dần, tối đa 10 giây.
+Vì vậy trang chủ chỉ có một yêu cầu một lúc, mọi việc khác (tạo phòng, vào phòng, lấy lại ghế) đợi máy chủ dậy. Mỗi lần gọi lại cách nhau xa dần, từ 10 tới 40 giây.
+
+Bản đầu còn có nút mở trang của máy chủ. Chủ dự án bỏ: người chơi sẽ chơi luôn ở trang Render, và máy chủ vẫn không tự dậy (3 phút sau báo lỗi). Khi đang ngủ, Render chặn theo từng người gọi (`x-render-routing: hibernate-rate-limited`), nhiều dự án khác gặp đúng như vậy, nên không có cách gọi dậy nào chắc chắn. Vì vậy máy chủ **không ngủ nữa**: nó tự gọi địa chỉ công khai của mình 10 phút một lần (`server/src/stayAwake.ts`). Render ghi rõ có truy cập ít nhất mỗi 15 phút thì dịch vụ chạy tiếp; một dịch vụ dùng 744 trong 750 giờ miễn phí mỗi tháng.
 
 ### Chọn ô trên bàn cờ
 

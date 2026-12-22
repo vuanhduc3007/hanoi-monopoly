@@ -181,7 +181,7 @@ describe('getting in', () => {
   it('a server that stays silent is reported as such, and the player may give up waiting', async () => {
     server.create.mockRejectedValue(unreachable());
     const opening = net.createRoom('Đức');
-    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
     await opening;
     expect(store.get()).toMatchObject({ conn: 'error', error: 'CONNECT' });
     const again = net.createRoom('Đức');
@@ -347,35 +347,37 @@ describe('waking the server from the itch.io page', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(String(calls.mock.calls[0][0])).toBe('https://far.example/health');
     expect(store.get().server).toBe('waking');
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(store.get().server).toBe('ready');
     expect(calls).toHaveBeenCalledTimes(3);
     stop();
   });
 
-  it('turned away again and again: the page asks for help, and asks less and less often', async () => {
+  it('turned away again and again: it keeps calling, few times and far apart, also when tabs are switched', async () => {
     calls.mockRejectedValue(new TypeError('429 without CORS'));
     const stop = net.wakeServer();
-    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 60; i++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      if (i < 9) document.dispatchEvent(new Event('visibilitychange'));
+    }
     expect(store.get().server).toBe('waking');
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(store.get().server).toBe('stuck');
-    await vi.advanceTimersByTimeAsync(57_000);
-    expect(calls.mock.calls.length).toBeLessThanOrEqual(9);
-    // He opens the server's page and comes back: one more call, and it is awake.
+    expect(calls.mock.calls.length).toBeLessThanOrEqual(4);
     calls.mockResolvedValue(answer(true));
-    document.dispatchEvent(new Event('visibilitychange'));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(40_000);
     expect(store.get().server).toBe('ready');
     stop();
   });
 
-  it('a call that hangs for long asks for help too', async () => {
-    calls.mockImplementation(() => new Promise(() => undefined));
+  it('never awake: after a few minutes the player is told to wait and press again, not to check the network', async () => {
+    calls.mockRejectedValue(new TypeError('429 without CORS'));
+    server.create.mockRejectedValue(new Error('offline'));
     const stop = net.wakeServer();
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(store.get().server).toBe('stuck');
-    expect(calls).toHaveBeenCalledTimes(1);
+    void net.createRoom('Đức');
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(store.get().conn).toBe('connecting');
+    expect(server.create).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(store.get()).toMatchObject({ conn: 'error', error: 'SERVER_ASLEEP' });
     stop();
   });
 

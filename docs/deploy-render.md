@@ -26,9 +26,9 @@ Chỉ cần `git push`. Render tự build lại và thay bản mới (`autoDeplo
 
 ## Điều cần biết về gói Free
 
-- Không có ai truy cập khoảng 15 phút thì server **ngủ**. Người đầu tiên vào lại phải chờ khoảng 1 phút để server thức dậy (trang sẽ tải chậm, cứ đợi). Trang itch.io tự gọi `/health` cho tới khi server trả lời và ghi rõ "Máy chủ đang thức dậy" rồi "Máy chủ đã sẵn sàng".
+- Không có ai truy cập trong 15 phút thì Render cho server **ngủ**, và khi đang ngủ thì Render từ chối phần lớn lượt gọi từ trang itch.io (lỗi 429, có khi nhiều phút). Vì vậy server tự gọi địa chỉ công khai của mình 10 phút một lần để không ngủ (`packages/server/src/stayAwake.ts`, dùng biến `RENDER_EXTERNAL_URL` do Render tự đặt).
 - Server ngủ hoặc khởi động lại thì **các phòng đang mở biến mất** (ván chỉ nằm trong bộ nhớ).
-- Gói Free có giới hạn số giờ chạy mỗi tháng; với một dịch vụ thì thường đủ. Điều kiện có thể thay đổi — xem trang giá của Render.
+- Gói Free cho 750 giờ chạy mỗi tháng, **tính chung cho mọi dịch vụ miễn phí** trong tài khoản. Một server thức suốt tháng 31 ngày dùng 744 giờ, nên tài khoản này không nên có thêm dịch vụ web miễn phí nào khác: hết giờ thì Render dừng tất cả tới đầu tháng sau. Điều kiện có thể thay đổi, xem trang giá của Render.
 
 ## Biến môi trường (tùy chọn, ở tab Environment)
 

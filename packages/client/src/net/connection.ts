@@ -290,8 +290,8 @@ function attach(r: Room, secret: string): void {
 
 // ---------------------------------------------------------------- getting in
 
-/** A sleeping server (it dozes off when nobody plays) needs about a minute: keep knocking this long. */
-const KNOCK_MS = 180_000;
+/** A sleeping server (it dozes off when nobody plays) needs about a minute, sometimes a few: keep knocking this long. */
+const KNOCK_MS = 300_000;
 /** A seat in a running game stays ours, so come back for this long after the last sign of life. */
 const RETRY_MS = 10 * 60_000;
 /** An unanswered try stops holding up the next one after this long. */
@@ -374,7 +374,8 @@ async function enter(ask: (gen: number) => Promise<void>): Promise<void> {
     } catch (e) {
       if (gen !== generation || room) return;
       const why = reasonOf(e);
-      if (why !== 'CONNECT' || Date.now() >= giveUpAt) return store.set({ conn: 'error', error: why });
+      if (why !== 'CONNECT') return store.set({ conn: 'error', error: why });
+      if (Date.now() >= giveUpAt) return store.set({ conn: 'error', error: calling && !awake ? 'SERVER_ASLEEP' : why });
       await pause(i);
     }
   }
@@ -410,13 +411,11 @@ export function joinRoom(code: string, name: string, spectator = false): Promise
 
 /** No answer for this long: say that the server is waking up. */
 const ASLEEP_MS = 2500;
-/** …and for this long, that it may need a hand. */
-const STUCK_MS = 25_000;
 /** A sleeping server's host holds the request until it is up, about a minute. */
 const HEALTH_MS = 70_000;
-/** Between two calls; longer each time, so that the host does not take us for a flood. */
-const HEALTH_PAUSE_MS = 3000;
-const HEALTH_MAX_PAUSE_MS = 10_000;
+/** Between two calls; longer each time: the host turns away whoever calls a sleeping server too often. */
+const HEALTH_PAUSE_MS = 10_000;
+const HEALTH_MAX_PAUSE_MS = 40_000;
 
 /** The home screen is calling the server (wakeServer). */
 let calling = false;
@@ -450,26 +449,22 @@ function toHome(): void {
   store.reset(calling ? { server: store.get().server } : {});
 }
 
-/** The server's own page: opening it wakes the server even where the host turns a background call away. */
-export function serverPage(): string {
-  return serverUrl().replace(/^ws/, 'http');
-}
-
 /**
- * The server goes to sleep when nobody plays: wake it while the player is still on the home
- * screen. It calls until the server really answers, and again when the player comes back to the
- * page. What it finds is in `store.server`: 'stuck' when calls are turned away or one has
- * been waiting long, and then the home screen offers the server's own page. Returns what stops it.
+ * The server keeps itself awake (server/src/stayAwake.ts), but it can still be down for a while:
+ * a new version, or the host restarts it. Call it while the player is still on the home screen,
+ * until it really answers, and again when the player comes back to the page. What it finds is in
+ * `store.server`. Returns what stops it.
  */
 export function wakeServer(): () => void {
-  const url = new URL(`${serverPage()}/health`);
+  const url = new URL(`${serverUrl().replace(/^ws/, 'http')}/health`);
   if (url.host === location.host) return () => undefined; // the page itself came from there
   let stopped = false;
   let next: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
   let fails = 0;
-  const say = (server: 'waking' | 'stuck' | 'ready') => {
-    if (stopped || (server === 'waking' && store.get().server === 'stuck')) return;
+  let failedAt = -Infinity;
+  const say = (server: 'waking' | 'ready') => {
+    if (stopped) return;
     store.set({ server });
     if (server === 'ready') wake?.(); // whoever pressed Tạo phòng meanwhile goes in now
   };
@@ -478,16 +473,19 @@ export function wakeServer(): () => void {
     busy = true;
     clearTimeout(next);
     const asleep = setTimeout(() => say('waking'), ASLEEP_MS);
-    const stuck = setTimeout(() => say('stuck'), STUCK_MS);
     const up = await health(url.href);
     clearTimeout(asleep);
-    clearTimeout(stuck);
     busy = false;
-    if (up) return say('ready');
-    say(++fails > 1 ? 'stuck' : 'waking');
-    if (!stopped) next = setTimeout(() => void call(), Math.min(HEALTH_MAX_PAUSE_MS, HEALTH_PAUSE_MS * fails));
+    if (up) {
+      fails = 0;
+      return say('ready');
+    }
+    say('waking');
+    failedAt = Date.now();
+    if (!stopped) next = setTimeout(() => void call(), Math.min(HEALTH_MAX_PAUSE_MS, HEALTH_PAUSE_MS * ++fails));
   };
-  const back = () => document.visibilityState === 'visible' && void call();
+  // Switching to and fro between tabs must not become a flood of calls either.
+  const back = () => document.visibilityState === 'visible' && Date.now() - failedAt >= HEALTH_PAUSE_MS && void call();
   document.addEventListener('visibilitychange', back);
   calling = true;
   void call();

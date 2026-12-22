@@ -3,16 +3,13 @@ import { TutorialSetting } from '../components/Coach';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n/vi';
 import { D } from '../lib/gameData';
-import { createRoom, invitedRoom, joinRoom, leaveRoom, leftRoom, savedName, serverPage, wakeServer } from '../net/connection';
+import { createRoom, invitedRoom, joinRoom, leaveRoom, leftRoom, savedName, wakeServer } from '../net/connection';
 import { useStore } from '../store';
 
 const CODE_LENGTH = D.config.room.roomCodeLength;
 const SOLO_BOTS = D.config.room.soloBots ?? 3;
 /** Connecting takes longer than this: the server is waking up, so say it. */
 const SLOW_MS = 4000;
-
-/** This page is not the server's own one (itch.io). */
-const elsewhere = () => new URL(serverPage()).host !== location.host;
 
 /** S1 — create a room, play against the computer, join by code or invite link, how to play. */
 export function Home() {
@@ -127,19 +124,11 @@ export function Home() {
         )}
         {conn === 'connecting' && (
           <div className="home-wait" role="status">
-            <span>{slow || server === 'waking' || server === 'stuck' ? t.home.waking : t.home.connecting}</span>
+            <span>{slow || server === 'waking' ? t.home.waking : t.home.connecting}</span>
             <button onClick={() => void leaveRoom()}>{t.home.giveUp}</button>
           </div>
         )}
-        {server === 'stuck' && elsewhere() && (
-          <div className="home-wait home-stuck" role="status">
-            <span>{t.home.serverStuck}</span>
-            <a className="button" href={serverPage()} target="_blank" rel="noreferrer">
-              {t.home.openServer}
-            </a>
-          </div>
-        )}
-        {conn !== 'connecting' && server && !(server === 'stuck' && elsewhere()) && (
+        {conn !== 'connecting' && server && (
           <p className={`home-server ${server === 'ready' ? 'ready' : 'waking'}`} role="status">
             {server === 'ready' ? t.home.serverReady : t.home.serverWaking}
           </p>

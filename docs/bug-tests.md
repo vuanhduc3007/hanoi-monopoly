@@ -193,6 +193,7 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Tải lại trang khi còn ghế cũ mà máy chủ đang ngủ: vừa gọi dậy vừa xin lại ghế nên bị từ chối cả hai, máy chủ không bao giờ dậy | `connection` — *a reloaded page with a seat wakes the server first, then takes the seat back*; *given up while the seat waits for the server: nothing is sent when it wakes* |
 | Để trang chủ ở tab nền lâu, máy chủ ngủ mất; quay lại bấm "Tạo phòng" ngay thì gõ cửa song song với lệnh gọi dậy, 3 phút sau báo lỗi kết nối | `connection` — *back on the page after a long while, "ready" is not trusted until the server answers again*; *a try that fails while the server is being called waits for that call before the next one* |
 | Trang chủ gắn hai lần (React StrictMode khi phát triển) gọi máy chủ hai lần cùng lúc, cả hai bị từ chối | `connection` — *a home screen mounted twice shares one call* |
+| Trang itch.io không gọi được máy chủ dậy, lại bảo người chơi mở trang Render | `stayAwake` (server) — *calls its own public address, never 15 minutes apart*; `connection` — *turned away again and again: it keeps calling, few times and far apart*; `lobby` — *a sleeping server never sends the player to another page* |
 
 ## Chưa có test tự động
 

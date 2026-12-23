@@ -349,7 +349,56 @@ function TileIconImpl({ kind, size = '100%' }: { kind: string; size?: number | s
 
 // ---------------------------------------------------------------- characters
 
-const AVATARS: Record<string, { bg: string; draw: () => JSX.Element }> = {
+/** The spokes and tyre of a wheel. */
+const wheelAt = (x: number, y: number, r: number) => (
+  <>
+    <circle cx={x} cy={y} r={r} fill={PAPER} {...s} strokeWidth={2.4} />
+    <circle cx={x} cy={y} r={r * 0.3} fill={INK} />
+  </>
+);
+/** Dân độ xe: xe lăn (still in plaster), xe máy, xe hơi, xe đua. */
+const RIDES: JSX.Element[] = [
+  <>
+    <circle cx={21} cy={13} r={5.4} fill={PINK} {...s} strokeWidth={1.6} />
+    <path d="M16 11.4 q5 -4.6 10 0 l0 -2 q-5 -4.4 -10 0 Z" fill={PAPER} {...s} strokeWidth={1.1} />
+    <path d="M19 19 h6 l2 9 h8 l2 8" fill="none" stroke={INK} strokeWidth={6.4} strokeLinejoin="round" strokeLinecap="round" />
+    <path d="M19 19 h6 l2 9 h4" fill="none" stroke={INDIGO} strokeWidth={3.8} strokeLinejoin="round" strokeLinecap="round" />
+    <path d="M31 28 h4 l2 8" fill="none" stroke={PAPER} strokeWidth={3.8} strokeLinejoin="round" strokeLinecap="round" />
+    <path d="M13 17 V30 H30" fill="none" {...s} strokeWidth={2} />
+    {wheelAt(19, 33.5, 7.5)}
+    {wheelAt(35.5, 40, 2.6)}
+  </>,
+  <>
+    <path d="M12 26 h13 l4 6 h5 l-3 -14 h-4" fill="none" stroke={INK} strokeWidth={5.6} strokeLinejoin="round" strokeLinecap="round" />
+    <path d="M12 26 h13 l4 6 h5 l-3 -14 h-4" fill="none" stroke={RED} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+    <path d="M10 23.4 h13 q0 -3.4 -4 -3.4 h-6 q-3 0 -3 3.4 Z" fill={INK} {...s} strokeWidth={1} />
+    <circle cx={32} cy={21} r={2.2} fill={GOLD} {...s} strokeWidth={1} />
+    {wheelAt(13, 34, 5.8)}
+    {wheelAt(35, 34, 5.8)}
+  </>,
+  <>
+    <path d="M13 24 L18 15.5 H30 L35.5 24 Z" fill={PAPER} {...s} />
+    <path d="M24 15.5 V24" {...s} strokeWidth={1.6} />
+    <path d="M7 24 H37 q4 .6 4 5 V33 H7 Z" fill={INDIGO} {...s} />
+    <circle cx={38.6} cy={27.4} r={1.6} fill={GOLD} {...s} strokeWidth={0.8} />
+    {wheelAt(15, 33.5, 4.8)}
+    {wheelAt(33, 33.5, 4.8)}
+  </>,
+  <>
+    <path d="M5.4 17 H14 V20.4 H5.4 Z" fill={INK} {...s} strokeWidth={1.2} />
+    <path d="M9.6 20 V27" {...s} strokeWidth={2} />
+    <path d="M6 32 L8 25.6 H17 L21 21 H27 L30 26 L43 31 V33.6 H6 Z" fill={RED} {...s} />
+    <circle cx={24} cy={19.6} r={3.8} fill={GOLD} {...s} strokeWidth={1.4} />
+    <path d="M24.4 19 h3.4" {...s} strokeWidth={1.6} />
+    <circle cx={22.5} cy={28.6} r={3} fill={PAPER} {...s} strokeWidth={1} />
+    <path d="M21.6 27.4 l1.3 -.6 v3.6" fill="none" {...s} strokeWidth={1.1} />
+    {wheelAt(13, 34, 5)}
+    {wheelAt(34.5, 34, 5)}
+    <path d="M3 37 h5 M2 33 h3" stroke={PAPER} strokeWidth={1.6} strokeLinecap="round" />
+  </>,
+];
+
+const AVATARS: Record<string, { bg: string; draw: (variant?: number) => JSX.Element }> = {
   C01: {
     bg: GOLD,
     draw: () => (
@@ -773,15 +822,86 @@ const AVATARS: Record<string, { bg: string; draw: () => JSX.Element }> = {
       </>
     ),
   },
+  // Trưởng đoàn đi bão: a red headband and the flag with its yellow star waved high.
+  C31: {
+    bg: '#E9C46A',
+    draw: () => (
+      <>
+        <path d="M9 42 q1 -9 12 -9 t12 9 Z" fill={RED} {...s} />
+        <circle cx={21} cy={25} r={8.5} fill={PINK} {...s} />
+        <path d="M12.6 23 q8.4 -3.4 16.8 0 l0 -3 q-8.4 -3.4 -16.8 0 Z" fill={RED} {...s} strokeWidth={1.3} />
+        <path d="M13.4 19.6 q1.5 -7 7.6 -7 t7.6 7 q-7.6 -2.6 -15.2 0 Z" fill={INK} {...s} strokeWidth={1.2} />
+        <circle cx={18.2} cy={26} r={1} fill={INK} />
+        <circle cx={24} cy={26} r={1} fill={INK} />
+        <path d="M18 29 q3 3.4 6 0 Z" fill={PAPER} {...s} strokeWidth={1.1} />
+        <path d="M32 40 L34 8" fill="none" {...s} strokeWidth={2} />
+        <path d="M34 8 q4 -2.4 8 0 v9.5 q-4 -2.4 -8.4 0 Z" fill={RED} {...s} strokeWidth={1.4} />
+        <path d="M38.2 9.6 l.9 2 2 .2 -1.5 1.4 .4 2.1 -1.8 -1.1 -1.8 1.1 .4 -2.1 -1.5 -1.4 2 -.2 Z" fill={GOLD} />
+      </>
+    ),
+  },
+  // Thánh Nhọ: his own little storm cloud, rain on nobody else.
+  C32: {
+    bg: '#8C93A8',
+    draw: () => (
+      <>
+        <path d="M11 42 q1.5 -9 13 -9 t13 9 Z" fill={BROWN} {...s} />
+        <circle cx={24} cy={27} r={8.4} fill={PINK} {...s} />
+        <path d="M15.7 26 q.4 -7.4 8.3 -7.4 t8.3 7.4 q-3 -3.6 -8.3 -3.6 t-8.3 3.6 Z" fill={INK} {...s} strokeWidth={1.2} />
+        <path d="M19.4 26.6 l3 1.2 M28.6 26.6 l-3 1.2" {...s} strokeWidth={1.3} />
+        <path d="M21 32 q3 -2.6 6 0" fill="none" {...s} strokeWidth={1.4} />
+        <path d="M13 16.5 q-4 -.4 -3.4 -4 t5 -3 q2 -4.6 7.4 -4 t6.6 3.8 q5 -1.4 6.4 2 t-3 5.2 Z" fill={INK} {...s} strokeWidth={1.2} />
+        <path d="M12 20 l-1.4 4 M36.4 19 l-1.4 4 M39 25 l-1.2 3.6 M9.6 28 l-1.2 3.6" stroke={PAPER} strokeWidth={1.6} strokeLinecap="round" />
+        <path d="M25.6 9.4 l-3.4 4 h2.6 l-1.4 3.6 4.4 -4.8 h-2.6 l1.6 -2.8 Z" fill={GOLD} {...s} strokeWidth={0.8} />
+      </>
+    ),
+  },
+  // Bà trà đá: a glass of iced tea on a low plastic stool.
+  C33: {
+    bg: '#7FA886',
+    draw: () => (
+      <>
+        <path d="M15 11 H33 L30.4 31 H17.6 Z" fill={PAPER} {...s} />
+        <path d="M15.9 17 H32.1 L30.3 30.6 H17.7 Z" fill={GOLD} opacity={0.85} />
+        <rect x={18.6} y={15} width={5.6} height={5.6} rx={1} fill={PAPER} {...s} strokeWidth={1} transform="rotate(-12 21 18)" />
+        <rect x={24.6} y={17} width={5} height={5} rx={1} fill={PAPER} {...s} strokeWidth={1} transform="rotate(14 27 19)" />
+        <path d="M28 6.5 L25.5 20" {...s} strokeWidth={1.8} />
+        <path d="M10 32 H38 L36.8 35.4 H11.2 Z" fill={RED} {...s} />
+        <path d="M13.4 35.6 L11.8 42 M34.6 35.6 L36.2 42" {...s} strokeWidth={2.6} />
+        <path d="M14 39 H34" {...s} strokeWidth={1.4} />
+      </>
+    ),
+  },
+  // Bà trùm chợ: gold earrings, a bun, and the price fan of banknotes.
+  C34: {
+    bg: '#C96F4A',
+    draw: () => (
+      <>
+        <circle cx={20} cy={10.5} r={4} fill={INK} {...s} strokeWidth={1} />
+        <path d="M8 42 q1.5 -9 12 -9 t12 9 Z" fill={INDIGO} {...s} />
+        <circle cx={20} cy={24} r={9} fill={PINK} {...s} />
+        <path d="M11 23.4 q.4 -10 9 -10 t9 10 q-2 -5 -9 -5.6 q-7 .6 -9 5.6 Z" fill={INK} {...s} strokeWidth={1.2} />
+        <path d="M15 24 q1.6 -1.6 3.2 0 M22 24 q1.6 -1.6 3.2 0" fill="none" {...s} strokeWidth={1.3} />
+        <path d="M17.4 28.4 q2.6 2.6 5.2 0 Z" fill={RED} {...s} strokeWidth={1} />
+        <circle cx={10.8} cy={28.4} r={1.7} fill={GOLD} {...s} strokeWidth={0.9} />
+        <circle cx={29.2} cy={28.4} r={1.7} fill={GOLD} {...s} strokeWidth={0.9} />
+        {[-32, -8, 16].map((a, i) => (
+          <rect key={a} x={32.4} y={21} width={6.4} height={13} rx={1} fill={[GOLD, PAPER, RED][i]} {...s} strokeWidth={1.2} transform={`rotate(${a} 35.6 36)`} />
+        ))}
+      </>
+    ),
+  },
+  // Dân độ xe: his ride of the moment (an arm in plaster after the last race, until the xe đua).
+  C35: { bg: '#D7DCE2', draw: (variant = 3) => RIDES[variant] ?? RIDES[3] },
 };
 
-function AvatarImpl({ character, size = 40, label }: { character: string | null; size?: number | string; label?: string }) {
+function AvatarImpl({ character, size = 40, label, variant }: { character: string | null; size?: number | string; label?: string; variant?: number }) {
   const a = character ? AVATARS[character] : undefined;
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} className="avatar" role="img" aria-label={label}>
       <circle cx={24} cy={24} r={22} fill={a?.bg ?? PAPER} stroke={INK} strokeWidth={2.5} />
       <circle cx={24} cy={24} r={18.5} fill="none" stroke={INK} strokeWidth={0.8} />
-      {a ? a.draw() : <text x={24} y={30} textAnchor="middle" fontSize={16} fontWeight={700} fill={INK}>{label?.[0]?.toUpperCase() ?? '?'}</text>}
+      {a ? a.draw(variant) : <text x={24} y={30} textAnchor="middle" fontSize={16} fontWeight={700} fill={INK}>{label?.[0]?.toUpperCase() ?? '?'}</text>}
     </svg>
   );
 }

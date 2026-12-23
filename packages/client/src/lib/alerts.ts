@@ -18,7 +18,7 @@ function needs(state: PublicState, you: string): boolean {
   const pend = state.pending;
   if (state.status !== 'playing' || !state.players.some((p) => p.id === you && !p.bankrupt)) return false;
   if (pend?.type === 'auction') return pend.eligible.includes(you);
-  if (pend?.type === 'sicboBet') return pend.waiting.includes(you);
+  if (pend?.type === 'sicboBet' || pend?.type === 'marketPick') return pend.waiting.includes(you);
   return waitingFor(state) === you;
 }
 

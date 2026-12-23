@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditAmount, botActionFor, whyCantRewind } from '../src';
+import { botActionFor, whyCantRewind } from '../src';
 import { D, G, has, startTurn } from './helpers';
 
 const TAX1 = D.economy.taxes.TAX1;
@@ -34,39 +34,6 @@ describe('C18 Streamer Tộc trưởng', () => {
     // Rent between players is untouched, and the stream ends when his next turn starts.
     startTurn(g, 'p1');
     expect(g.s.activeEffects.some((e) => e.effect.type === 'stream_fundraiser')).toBe(false);
-  });
-});
-
-describe('C19 Cán bộ thuế', () => {
-  it('tax_multiplier: he pays his own taxes ×1.5', () => {
-    const g = G.create(['C19', null]);
-    const c0 = g.cash('p1');
-    g.setCurrent('p1').at('p1', 1).roll('p1', 1, 2);
-    expect(g.cash('p1')).toBe(c0 - Math.ceil(TAX1 * 1.5));
-  });
-
-  it('tax_share: an opponent’s tax earns him a share from the bank', () => {
-    const g = G.create(['C19', null]);
-    const c0 = g.cash('p1');
-    g.setCurrent('p2').at('p2', 1).roll('p2', 1, 2);
-    expect(g.cash('p1')).toBe(c0 + Math.ceil(TAX1 * (D.characters.C19.passives[0].rate as number)));
-    expect(has(g.events, 'gain', { player: 'p1', reason: 'taxShare' })).toBe(true);
-  });
-
-  it('tax_audit: an opponent pays him 10% of his cash, rounded down to tens, up to the cap; never himself', () => {
-    const sk = D.characters.C19.skill;
-    expect(auditAmount({ ...sk, maxAmount: undefined }, 1234)).toBe(120);
-    expect(auditAmount(sk, 99_999)).toBe(sk.maxAmount);
-    const g = G.create(['C19', null]);
-    g.setCash('p2', 1234);
-    startTurn(g, 'p1');
-    expect(() => g.do({ type: 'useSkill', player: 'p1', target: 'p1' })).toThrow(/opponent/);
-    const c0 = g.cash('p1');
-    const due = auditAmount(sk, 1234);
-    g.do({ type: 'useSkill', player: 'p1', target: 'p2' });
-    expect(g.cash('p2')).toBe(1234 - due);
-    expect(g.cash('p1')).toBe(c0 + due);
-    expect(g.p('p1').skillUsed).toBe(true);
   });
 });
 

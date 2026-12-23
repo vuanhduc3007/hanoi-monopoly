@@ -1,6 +1,7 @@
 import { mortgageProperty, sellOneLevel } from './assets';
 import { canOwn, cardPayMultiplier, onBankrupt, onRentPaid } from './characters';
-import { trait, traitsOf } from './roles';
+import { traitsOf } from './roles';
+import { unlucky } from './street';
 import { recordFlow, tryRevive } from './timeRewind';
 import {
   activePlayers,
@@ -110,7 +111,7 @@ export function execPay(c: Ctx, task: PayTask): void {
       ...(dest !== to ? { stream: true } : {}),
     });
     if (task.kind === 'rent' && task.owner) onRentPaid(c, from.id, task.owner, task.amount, task.reason);
-    if (task.kind === 'tax') taxShare(c, from, task.amount);
+    unlucky(c, from, task.kind, task.amount, task.reason);
     return;
   }
   c.s.pending = { type: 'liquidation', player: from.id, task: { ...task, to: dest } };
@@ -132,19 +133,6 @@ function streamRedirect(c: Ctx, from: PlayerState, task: PayTask, to: PayTarget)
   if (!e) return to;
   const host = c.s.players.find((q) => q.id === e.activator);
   return host && !host.bankrupt ? { kind: 'player', id: host.id } : to;
-}
-
-/** Cán bộ thuế: a share of every tax an opponent pays, from the bank. */
-function taxShare(c: Ctx, payer: PlayerState, paid: number): void {
-  for (const q of activePlayers(c)) {
-    if (q.id === payer.id || teammates(c, q.id, payer.id)) continue;
-    const t = trait(c, q, 'tax_share');
-    if (!t) continue;
-    const amount = Math.ceil(paid * (t.rate as number) - 1e-9);
-    if (amount <= 0) continue;
-    q.cash += amount;
-    emit(c, 'gain', { player: q.id, amount, reason: 'taxShare', from: payer.id });
-  }
 }
 
 /** Debtor raised enough cash: pay and continue. */
@@ -322,6 +310,7 @@ export function surrender(c: Ctx, p: PlayerState): void {
   }
   if (pend && 'player' in pend && pend.player === p.id) fail('Finish your decision first');
   if (pend?.type === 'sicboBet' && (pend.host === p.id || pend.waiting.includes(p.id))) fail('Finish your decision first');
+  if (pend?.type === 'marketPick' && pend.waiting.includes(p.id)) fail('Finish your decision first');
   if (pend?.type === 'auction') {
     pend.eligible = pend.eligible.filter((id) => id !== p.id);
     if (pend.highBidder === p.id) {
@@ -342,6 +331,7 @@ export function surrender(c: Ctx, p: PlayerState): void {
     if (rule && his.includes(rule)) heir.cash += clearWorks(c, id);
   }
   for (const id of ownedBy(c, p.id)) c.s.ownables[id].owner = heir.id;
+  if (pend?.type === 'auction' && pend.seller === p.id) pend.seller = heir.id;
   heir.jailCards.push(...p.jailCards);
   p.jailCards = [];
   dropEffectsOf(c, p.id);
@@ -438,6 +428,7 @@ function midDecision(c: Ctx, id: string): boolean {
   const pend = c.s.pending;
   if (!pend) return false;
   if (pend.type === 'sicboBet') return pend.host === id || pend.waiting.includes(id);
+  if (pend.type === 'marketPick') return pend.waiting.includes(id);
   return 'player' in pend && pend.player === id && pend.type !== 'liquidation';
 }
 

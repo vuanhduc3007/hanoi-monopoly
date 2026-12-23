@@ -16,7 +16,7 @@ export interface Announcement {
   /** It is done to the one reading. */
   aimed: boolean;
   sound: SoundName;
-  /** PK trực tiếp: what each of the two threw. */
+  /** PK trực tiếp: what each of the two threw; Đi bão: the one die. */
   dice?: { name: string; dice: number[] }[];
 }
 
@@ -49,15 +49,21 @@ export function announcements(
     const add = (title: string, body: string, sound?: SoundName) => {
       const text = body.charAt(0).toUpperCase() + body.slice(1);
       const pk = e.skill === 'pk_live' ? events.find((x) => x.type === 'pkRolled' && x.player === player) : undefined;
-      const dice = pk && [
-        { name: name(player), dice: pk.mine as number[] },
-        { name: name(pk.target as string), dice: pk.theirs as number[] },
-      ];
+      const dice = pk
+        ? [
+            { name: name(player), dice: pk.mine as number[] },
+            { name: name(pk.target as string), dice: pk.theirs as number[] },
+          ]
+        : e.skill === 'parade'
+          ? [{ name: name(player), dice: [e.die as number] }]
+          : undefined;
       const heard = sound ?? (dice ? 'dice' : aimed ? 'ask' : 'flip');
       out.push({ player, title, text, tiles: tilesOf(e), aimed, sound: heard, ...(dice ? { dice } : {}) });
     };
     if (e.type === 'bailout') add(t.rescue.bailoutTitle, t.rescue.bailout(n(player), e.amount as number), 'drum');
     else if (e.type === 'revived') add(t.rescue.revivedTitle, t.rescue.revived(n(player), e.amount as number), 'drum');
+    else if (e.type === 'vehicleUpgraded') add(t.vehicle.title, t.vehicle.body(n(player), e.stage as number), 'drum');
+    else if (e.type === 'stallCleared') add(t.stall.clearedTitle, t.stall.cleared(n(player), n(e.host)));
     else if (e.type === 'skillUsed' && !SHOWN_OTHERWISE.includes(String(e.skill))) {
       const say = SKILL_SAYS[String(e.skill)] ?? SKILL_SAYS.other;
       add(`${skillName(e.skill) || t.rescue.skill}!`, say({ e, events, n, owner: ownerOf(String(e.propertyId)) }));

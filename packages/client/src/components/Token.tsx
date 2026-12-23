@@ -8,6 +8,7 @@ import { charName } from '../i18n/vi';
 export function Token({
   character,
   second,
+  variant,
   name,
   color,
   size = 22,
@@ -15,6 +16,8 @@ export function Token({
 }: {
   character: string | null;
   second?: string | null;
+  /** Dân độ xe: which vehicle he drives (of either character). */
+  variant?: number;
   name: string;
   color: string;
   size?: number;
@@ -22,7 +25,7 @@ export function Token({
 }) {
   const token = (
     <span className={`token ${className}`} style={{ width: size, height: size, boxShadow: `0 0 0 2px ${color}` }} title={name}>
-      <Avatar character={character} size={size} label={name} />
+      <Avatar character={character} variant={variant} size={size} label={name} />
     </span>
   );
   if (!second) return token;
@@ -31,7 +34,7 @@ export function Token({
     <span className="token-pair">
       {token}
       <span className="token token-second" style={{ width: small, height: small, boxShadow: `0 0 0 1.5px ${color}` }}>
-        <Avatar character={second} size={small} label={charName(second)} />
+        <Avatar character={second} variant={variant} size={small} label={charName(second)} />
       </span>
     </span>
   );

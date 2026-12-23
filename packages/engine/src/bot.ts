@@ -9,10 +9,14 @@
  * - Bids in auctions up to the list price (never more than its cash).
  * - Rejects trades unless they complete one of its colour groups.
  */
-import { auctionStartBid } from './movement';
+import { auctionFloor } from './movement';
+import { forecloseBlock, forecloseFloor } from './idleLand';
+import { looseTiles, marketBlock, marketChoices, marketSellers } from './market';
+import { paradeCrowd, paradeStop, stallTakes } from './street';
+import { drivenNow, vehicleAt, vehicleOdds, vehiclesOf } from './vehicle';
 import { rewindBlock } from './timeRewind';
 import { concertTicket, shuttleTo, tourGuests } from './detours';
-import { boardSide } from './effects';
+import { boardSide, singleDieActive } from './effects';
 import {
   buildError,
   mortgageBuyBlock,
@@ -27,7 +31,6 @@ import {
   adjustRule,
   buildCostFor,
   canOwn,
-  auditAmount,
   flashSalePrice,
   postRollOptions,
   staysInJail,
@@ -117,20 +120,37 @@ function keyTile(c: Ctx, p: PlayerState, id: string): boolean {
   );
 }
 
+/** What share of the tile's colour group the side would hold with it (0: none of the others yet). */
+function groupShare(c: Ctx, p: PlayerState, id: string): number {
+  const { group } = c.d.ownables[id];
+  if (!group) return 0;
+  const all = groupProperties(c, group);
+  const others = all.filter((x) => x !== id && ownedBySide(c, x, p.id)).length;
+  return others === 0 ? 0 : (others + 1) / all.length;
+}
+
+/** Cưỡng chế starts above the list price: only worth it for a tile that completes a group, or nearly. */
+function forcedValue(c: Ctx, p: PlayerState, id: string): number {
+  const share = groupShare(c, p, id);
+  const { price } = c.d.ownables[id];
+  return Math.min(share === 1 ? price * 2 : share > 0.5 ? price * 1.6 : 0, p.cash - BOT_DEFAULTS.keyReserve);
+}
+
 /** The most the bot pays for a tile at auction. */
 function tileValue(c: Ctx, p: PlayerState, id: string): number {
+  if (c.s.pending?.type === 'auction' && c.s.pending.seller) return forcedValue(c, p, id);
   return Math.min(c.d.ownables[id].price * (keyTile(c, p, id) ? KEY_VALUE : 1), p.cash);
 }
 
 /**
  * Who must act next: the player a pending decision belongs to, or the
- * current player. Null during an auction (anyone eligible may bid; the
+ * current player. Null while a market is set up (everyone picks at once), during an auction (anyone eligible may bid; the
  * server's clock closes it), during Mở sòng (everyone bets at once) and
  * when the game is over.
  */
 export function actorOf(s: GameState): string | null {
   if (s.status !== 'playing') return null;
-  if (s.pending) return s.pending.type === 'auction' || s.pending.type === 'sicboBet' ? null : s.pending.player;
+  if (s.pending) return s.pending.type === 'auction' || s.pending.type === 'sicboBet' || s.pending.type === 'marketPick' ? null : s.pending.player;
   return s.players[s.turn.current].id;
 }
 
@@ -141,7 +161,7 @@ export function botAction(s: GameState, data?: GameData, opts: Partial<BotOption
   const offer = s.trades[0];
   if (offer) return botActionFor(s, offer.to, d, opts);
   if (s.pending?.type === 'auction') return auctionAction({ s, ev: [], d });
-  if (s.pending?.type === 'sicboBet') return botActionFor(s, s.pending.waiting[0], d, opts);
+  if (s.pending?.type === 'sicboBet' || s.pending?.type === 'marketPick') return botActionFor(s, s.pending.waiting[0], d, opts);
   return botActionFor(s, actorOf(s)!, d, opts);
 }
 
@@ -175,7 +195,7 @@ export function botActionFor(
     if (pend.highBidder && teammates(c, pend.highBidder, playerId)) return null;
     const { minIncrement, botStepRate } = d.economy.auction;
     const { price } = d.ownables[pend.propertyId];
-    const minBid = pend.highBidder ? pend.highBid + minIncrement : auctionStartBid(d, pend.propertyId);
+    const minBid = pend.highBidder ? pend.highBid + minIncrement : auctionFloor(d, pend);
     const value = tileValue(c, me, pend.propertyId);
     if (value < minBid) return null;
     // In steps worth the wait: 10 tỷ at a time, computers took a dozen bids to agree on a price.
@@ -184,6 +204,14 @@ export function botActionFor(
   }
   if (pend?.type === 'sicboBet') {
     return pend.waiting.includes(playerId) ? { type: 'placeBet', player: playerId, pick: botPick(s, playerId) } : null;
+  }
+  if (pend?.type === 'marketPick') {
+    const pick = pend.picks.find((x) => x.chooser === playerId && !x.tile);
+    if (!pick) return null;
+    // What helps his own groups most; else the dearest.
+    const worth = (id: string) => groupShare(c, me, id) * 10_000 + d.ownables[id].price;
+    const tile = pick.options.reduce((a, b) => (worth(b) > worth(a) ? b : a));
+    return { type: 'marketPick', player: playerId, seller: pick.seller, propertyId: tile };
   }
   if (actorOf(s) !== playerId) return null;
   if (pend) {
@@ -196,6 +224,8 @@ export function botActionFor(
         const bet = rule && me.cash - gambleWorst(rule, pend.price) >= o.buyReserve;
         return bet ? { type: 'buy', player: playerId, gamble: botPick(s, playerId) } : { type: 'buy', player: playerId };
       }
+      case 'marketBuy':
+        return { type: 'marketBuy', player: playerId, propertyId: marketWish(c, me, pend.stall) };
       case 'jailChoice':
         // Late in the game a turn in Bãi giữ xe is a turn without rent; before that, land is out there.
         return { type: 'jailChoice', player: playerId, go: unownedTiles(c) < 10 };
@@ -264,8 +294,21 @@ function botPick(s: GameState, playerId: string): 'tai' | 'xiu' {
   return (s.turn.number + seat + s.nextUid) % 2 === 0 ? 'tai' : 'xiu';
 }
 
+/** The tile of the stall the bot buys: what helps its groups most, else a cheap start of a new one when rich. */
+function marketWish(c: Ctx, p: PlayerState, stall: { id: string; from: string }[]): string | null {
+  let best: { id: string; worth: number } | null = null;
+  for (const id of marketChoices(c, p, stall)) {
+    const share = groupShare(c, p, id);
+    const left = p.cash - c.d.ownables[id].price;
+    if (left < (share === 1 ? BOT_DEFAULTS.keyReserve : share > 0 ? BOT_DEFAULTS.buyReserve : 600)) continue;
+    const worth = share * 10_000 + c.d.ownables[id].price;
+    if (!best || worth > best.worth) best = { id, worth };
+  }
+  return best?.id ?? null;
+}
+
 /** Skills that replace or change a roll: not from jail. */
-const NOT_IN_JAIL = ['travel', 'stroll', 'sail', 'tour', 'overtime', 'self_jail', 'portal'];
+const NOT_IN_JAIL = ['parade', 'gear_down', 'travel', 'stroll', 'sail', 'tour', 'overtime', 'self_jail', 'portal'];
 const IN_JAIL = (type: string): boolean => !NOT_IN_JAIL.includes(type);
 
 /** The first of the bot's skills that is ready and worth using at the start of the turn. */
@@ -278,7 +321,7 @@ function turnStartSkill(c: Ctx, p: PlayerState, may: (type: string) => boolean =
 }
 
 /** How to use this skill before rolling (target, tile…), or null when it is not worth it now. */
-function startWith(c: Ctx, p: PlayerState, sk: Effect): Pick<SkillUse, 'target' | 'group' | 'propertyId' | 'position' | 'side'> | null {
+function startWith(c: Ctx, p: PlayerState, sk: Effect): Pick<SkillUse, 'target' | 'group' | 'propertyId' | 'position' | 'side' | 'stage'> | null {
   const opponents = opponentsOf(c, p);
   switch (sk.type) {
     case 'collect_contribution':
@@ -365,10 +408,36 @@ function startWith(c: Ctx, p: PlayerState, sk: Effect): Pick<SkillUse, 'target' 
       const pick = bestBuyout(c, p, (id) => buyoutPrice(c, sk, id));
       return pick ? { propertyId: pick } : null;
     }
-    case 'tax_audit': {
-      // Truy thu: the richest opponent, when it is worth a turn.
-      const best = opponents.map((q) => ({ q, amount: auditAmount(sk, q.cash) })).sort((a, b) => b.amount - a.amount)[0];
-      return best && best.amount >= 40 ? { target: best.q.id } : null;
+    case 'foreclose': {
+      const pick = bestForeclosure(c, p, sk);
+      return pick ? { propertyId: pick } : null;
+    }
+    case 'market': {
+      // Mở phiên chợ: when somebody's loose land would help her own groups and she can pay for it.
+      if (marketBlock(c)) return null;
+      const wanted = marketSellers(c)
+        .filter((q) => q.id !== p.id && !teammates(c, q.id, p.id))
+        .flatMap((q) => looseTiles(c, q.id))
+        .some((id) => groupShare(c, p, id) > 0 && p.cash - c.d.ownables[id].price >= BOT_DEFAULTS.buyReserve);
+      return wanted ? {} : null;
+    }
+    case 'parade':
+      return paradeWorth(c, p, sk) >= (sk.perHead as number) * 0.8 ? {} : null;
+    case 'burn_luck':
+      return (p.luck ?? 0) >= 3 ? {} : null;
+    case 'move_stall': {
+      const to = bestCorner(c, p);
+      return to === null ? null : { position: to };
+    }
+    case 'gear_down': {
+      if (singleDieActive(c, p)) return null;
+      const now = rollWorth(c, p);
+      let best: { stage: number; value: number } | null = null;
+      for (let stage = 0; stage < vehicleAt(c, p); stage++) {
+        const value = rollWorth(c, p, stage);
+        if (!best || value > best.value) best = { stage, value };
+      }
+      return best && best.value >= now + 40 ? { stage: best.stage } : null;
     }
     case 'portal': {
       // Mở cổng gives up the roll (and its trip round the board): only for a clearly better tile.
@@ -413,6 +482,54 @@ function bestSolar(c: Ctx, p: PlayerState): string | null {
     if (!best || worth > best.worth) best = { id, worth };
   }
   return best && best.worth >= 120 ? best.id : null;
+}
+
+/** Cưỡng chế: the stamped tile that does the most for his own groups, when he can pay for it. */
+function bestForeclosure(c: Ctx, p: PlayerState, sk: Effect): string | null {
+  let best: { id: string; worth: number } | null = null;
+  for (const id of Object.keys(c.s.ownables)) {
+    if (!c.s.ownables[id].stamps || forecloseBlock(c, p, id) !== null || forcedValue(c, p, id) < forecloseFloor(c, sk, id)) continue;
+    const worth = groupShare(c, p, id) * 10_000 + c.d.ownables[id].price;
+    if (!best || worth > best.worth) best = { id, worth };
+  }
+  return best?.id ?? null;
+}
+
+/** Đi bão: what it brings on average: so much a head, rent on his side's land, less the salaries it hands out. */
+function paradeWorth(c: Ctx, p: PlayerState, sk: Effect): number {
+  let sum = 0;
+  for (let die = 1; die <= 6; die++) {
+    const to = paradeStop(c, p.position, die);
+    const { ref } = c.d.board[to];
+    const rents = ownedBySide(c, ref, p.id);
+    for (const q of paradeCrowd(c, p, die)) {
+      sum += (sk.perHead as number) + (rents ? quoteRent(c, q, ref, {}, 7).amount : 0) - (to === 0 ? 20 : 0);
+    }
+  }
+  return sum / 6;
+}
+
+/** Dọn hàng: where the most guests are about to stop, when clearly more than where the stall stands. */
+function bestCorner(c: Ctx, p: PlayerState): number | null {
+  const t = traits(c, p).find((x) => x.type === 'tea_stall');
+  if (!t || !p.stall) return null;
+  const n = c.d.board.length;
+  const reach = t.reach as number;
+  const crowd = opponentsOf(c, p).filter((q) => !q.inJail);
+  const ahead = Array.from({ length: n }, (_, d) => stopChance(d, 1));
+  const guests = (pos: number) =>
+    crowd.reduce((sum, q) => {
+      for (let d = -reach; d <= reach; d++) sum += ahead[(pos + d - q.position + 2 * n) % n];
+      return sum;
+    }, 0);
+  const takes = (pos: number, chairs: number) => Math.min(t.maxGuests as number, guests(pos)) * stallTakes(t, chairs);
+  let best = { pos: -1, value: 0 };
+  for (let pos = 0; pos < n; pos++) {
+    if (pos === p.stall.position) continue;
+    const value = takes(pos, 0);
+    if (value > best.value) best = { pos, value };
+  }
+  return best.value >= takes(p.stall.position, p.stall.shut ? 0 : p.stall.chairs) + 12 ? best.pos : null;
 }
 
 /** Chance to stop exactly `ahead` tiles on within the next `rolls` rolls of two dice (one roll a turn). */
@@ -634,10 +751,14 @@ function bestPortal(c: Ctx, p: PlayerState): { target: string; value: number } |
   return best;
 }
 
-/** Average worth of an ordinary roll's landing (two dice, salary included). */
-function rollWorth(c: Ctx, p: PlayerState): number {
+/** Average worth of an ordinary roll's landing (his own dice, salary included); `vehicle`: with that one. */
+function rollWorth(c: Ctx, p: PlayerState, vehicle = drivenNow(c, p)): number {
   const n = c.d.board.length;
   let total = 0;
+  if (vehicle >= 0) {
+    for (const [steps, chance] of vehicleOdds(vehiclesOf(c, p)[vehicle])) total += chance * landingValue(c, p, (p.position + steps) % n, steps);
+    return total;
+  }
   for (let a = 1; a <= 6; a++) {
     for (let b = 1; b <= 6; b++) total += landingValue(c, p, (p.position + a + b) % n, a + b);
   }
@@ -758,7 +879,7 @@ function auctionAction(c: Ctx): Action {
   const pend = c.s.pending;
   if (pend?.type !== 'auction') return { type: 'closeAuction' };
   const { minIncrement } = c.d.economy.auction;
-  const startBid = auctionStartBid(c.d, pend.propertyId);
+  const startBid = auctionFloor(c.d, pend);
   const value = (p: PlayerState) => tileValue(c, p, pend.propertyId);
   const bidders = c.s.players.filter((p) => pend.eligible.includes(p.id) && !p.bankrupt);
   const minBid = pend.highBidder ? pend.highBid + minIncrement : startBid;

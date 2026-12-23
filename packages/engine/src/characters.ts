@@ -11,6 +11,9 @@ import { owesTo, repayTasks } from './loans';
 import { gain, payTask } from './money';
 import { charactersOf, combined, skillAvailable, skillOf, skillsOf, trait, traitsOf } from './roles';
 import { landRushSteps } from './rent';
+import { idleTaxTasks } from './idleLand';
+import { stallTurn, unlucky } from './street';
+import { vehicleRentRate } from './vehicle';
 import { speculation } from './speculation';
 import { blockRewind, recordFlow, rewindBlock, snapshotTurn, splitFlow } from './timeRewind';
 import type { DeckName, Effect, PayTask, PlayerState, Task } from './types';
@@ -129,9 +132,9 @@ export function powerPair(c: Ctx, owner: PlayerState): Effect | null {
   return null;
 }
 
-/** What is between this payer and this owner: money he owes Tín dụng đen, Kỹ thuật viên's own discount. */
+/** What is between this payer and this owner: money he owes Tín dụng đen, the discount of Kỹ thuật viên or of a xe lăn. */
 export function payerRentFactor(c: Ctx, payer: PlayerState, ownerId: string, propertyId: string): number {
-  let f = 1;
+  let f = vehicleRentRate(c, payer);
   const debt = trait(c, getPlayer(c, ownerId), 'debtor_rent');
   if (debt && owesTo(payer, ownerId)) f *= 1 + (debt.rate as number);
   const own = trait(c, payer, 'rent_discount_kinds');
@@ -161,16 +164,7 @@ export function cardPayMultiplier(c: Ctx, p: PlayerState): number {
 
 export function taxAmount(c: Ctx, p: PlayerState, taxRef: string): number {
   const own = traitsOf(c, p, 'tax_override').filter((x) => x.tax === taxRef);
-  const base = Math.max(0, combined(c.d.economy.taxes[taxRef], own.map((x) => x.amount as number)));
-  // Cán bộ thuế pays his own taxes in full and then some (an example to the ward).
-  const mult = trait(c, p, 'tax_multiplier');
-  return mult ? Math.ceil(base * (mult.value as number) - 1e-9) : base;
-}
-
-/** Cán bộ thuế's Truy thu: the share of the target's cash, rounded down to tens, up to `maxAmount`. */
-export function auditAmount(sk: Effect, targetCash: number): number {
-  const share = Math.floor((Math.max(0, targetCash) * (sk.rate as number)) / 10) * 10;
-  return Math.min(share, (sk.maxAmount as number | undefined) ?? Infinity);
+  return Math.max(0, combined(c.d.economy.taxes[taxRef], own.map((x) => x.amount as number)));
 }
 
 /** Percent for pay_percent_cash cards (EV10), honouring character overrides. */
@@ -218,13 +212,13 @@ export function staysInJail(c: Ctx, p: PlayerState, { dice, context }: { dice: n
 export function postRollOptions(
   c: Ctx,
   p: PlayerState,
-  roll: { dice: number[]; context: 'normal' | 'jail' },
+  roll: { dice: number[]; context: 'normal' | 'jail'; extra?: number },
 ): { adjust: boolean; reroll: boolean; thirdDie: boolean } {
   const rule = adjustRule(c, p);
   return {
     adjust: !!rule && !staysInJail(c, p, roll) && !p.lapAdjustUsed && p.adjustUses < rule.maxUses && p.cash >= rule.cost,
     reroll: skillAvailable(c, p, 'reroll'),
-    thirdDie: roll.context === 'normal' && skillAvailable(c, p, 'third_die'),
+    thirdDie: roll.context === 'normal' && roll.extra === undefined && skillAvailable(c, p, 'third_die'),
   };
 }
 
@@ -270,6 +264,8 @@ export function onTurnStart(c: Ctx, p: PlayerState): void {
     }
   }
   p.doublesCount = 0;
+  delete p.gear;
+  stallTurn(c, p);
   snapshotTurn(c, p);
 }
 
@@ -279,8 +275,9 @@ export function onTurnEnd(c: Ctx, p: PlayerState): void {
   if (wage) gain(c, p, wage.amount as number, 'jailWage');
 }
 
-/** Somebody goes to jail. Returns what he pays the Cảnh sát playing against him. */
-export function onJailed(c: Ctx, p: PlayerState): Task[] {
+/** Somebody goes to jail (`asked`: of his own accord). Returns what he pays the Cảnh sát playing against him. */
+export function onJailed(c: Ctx, p: PlayerState, asked = false): Task[] {
+  if (!asked) unlucky(c, p, 'arrest');
   return opponentsOf(c, p).flatMap((q) => {
     const t = trait(c, q, 'jail_bounty');
     return t ? [payTask(p.id, { kind: 'player', id: q.id }, t.amount as number, 'other', 'jailBounty')] : [];
@@ -349,8 +346,10 @@ export function onPassGo(c: Ctx, p: PlayerState): Task[] {
     recordFlow(c, p.id, { kind: toFund ? 'fund' : 'bank' }, amount);
     emit(c, 'payment', { from: p.id, to: { kind: toFund ? 'fund' : 'bank' }, amount, kind: 'fee', reason: 'goDonation' });
   }
+  const idle = idleTaxTasks(c, p, salary);
   const hoard = landRushSteps(c) > 0 ? speculation(c, p).amount : 0;
-  return [...repayTasks(c, p), ...(hoard ? [payTask(p.id, { kind: 'fund' }, hoard, 'tax', 'speculation')] : [])];
+  // The idle land first: it is measured by the salary he still has in hand.
+  return [...idle, ...repayTasks(c, p), ...(hoard ? [payTask(p.id, { kind: 'fund' }, hoard, 'tax', 'speculation')] : [])];
 }
 
 /** Extra tasks / overrides when a player stops on a tile. */

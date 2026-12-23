@@ -33,6 +33,8 @@ export interface Anchor {
 export interface PieceView {
   id: string;
   character: string | null;
+  /** Dân độ xe: his vehicle now. */
+  variant?: number;
   color: string;
   position: number;
   inJail: boolean;
@@ -379,7 +381,7 @@ export class BoardScene {
         p = this.createPiece(v);
         this.pieces.set(v.id, p);
       }
-      const roleChanged = p.view.isMe !== v.isMe || p.view.character !== v.character || p.view.color !== v.color;
+      const roleChanged = p.view.isMe !== v.isMe || p.view.character !== v.character || p.view.variant !== v.variant || p.view.color !== v.color;
       p.view = v;
       if (roleChanged) this.rebuildPiece(p);
       const planned = plan.steps[v.id];
@@ -447,7 +449,7 @@ export class BoardScene {
       p.obj.remove(c);
       if (c !== p.ring) disposeObject(c);
     }
-    p.figure = flatten(makeCharacter(p.view.character, p.view.color));
+    p.figure = flatten(makeCharacter(p.view.character, p.view.color, p.view.variant));
     p.obj.add(p.figure, p.ring);
     p.marker = null;
     p.beacon = null;

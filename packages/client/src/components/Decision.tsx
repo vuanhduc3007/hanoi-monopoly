@@ -1,23 +1,27 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  auctionStartBid,
-  auditAmount,
+  auctionFloor,
   contributionShares,
   sicboStake,
   gambleWorst,
   loanOfferFor,
+  looseTilesOf,
   portalTargetsFor,
+  marketChoicesOf,
+  paradePreview,
+  garageOf,
   raisableCash,
   rollOptionsOf,
   tourGuestsOf,
   whyCantBuild,
   whyCantFreeBuild,
+  whyCantMarket,
   whyCantRewind,
   type BuildBlock,
   type PublicState,
 } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
-import { cardName, describeCard, money, sicboName, t, tileName } from '../i18n/vi';
+import { cardName, describeCard, money, pct, sicboName, t, tileName, VEHICLE_ICON } from '../i18n/vi';
 import {
   isMyTurn,
   me,
@@ -79,6 +83,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
   if (pend?.type === 'auction') return <Auction key={pend.propertyId} state={state} room={room} />;
 
   if (pend?.type === 'sicboBet') return <SicboBet state={state} room={room} />;
+  if (pend?.type === 'marketPick' || pend?.type === 'marketBuy') return <Market state={state} room={room} />;
   const mine = !!self && waiting === self.id && !self.bankrupt;
   if (!mine) {
     return (
@@ -356,6 +361,7 @@ function TurnActions({
   return (
     <>
       {self.inJail && roll && <p>{t.act.jailPrompt}</p>}
+      {roll && self.gear !== undefined && <p>{t.act.gear.next(self.gear)}</p>}
       <div className="buttons">
         {self.inJail && roll && (
           <>
@@ -447,14 +453,14 @@ function Picking({ state, room, pick, setPick }: { state: PublicState; room: Roo
 const SKILL_ICON: Record<string, string> = {
   travel: '✈', sail: '⛵', flash_sale: '🏷', solar_panel: '☀️', concert: '🎤', raise_rent: '🏘', move_house: '🏠',
   buyout: '🤝', buy_mortgaged: '📉', free_build: '🔨', flood: '🌊', rent_multiplier: '📢', stroll: '🛺',
-  close_tile: '📋', pk_live: '⚔️',
+  close_tile: '📋', pk_live: '⚔️', foreclose: '🟥', move_stall: '🍵',
 };
 
 /** One of the player's skills during their own turn: the button, and whatever it has to ask (a target, a tile…). */
 function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: PublicState; room: RoomView; setPick: (mode: PickMode) => void }) {
   const self = me(room, state)!;
   const { skill } = own;
-  const use = (how: { target?: string; group?: string; propertyId?: string; from?: string; side?: number; position?: number } = {}) =>
+  const use = (how: { target?: string; group?: string; propertyId?: string; from?: string; side?: number; position?: number; stage?: number } = {}) =>
     act({ type: 'useSkill', skill: skill.type, ...how });
   const [open, setOpen] = useState(false);
   if (own.used) {
@@ -617,28 +623,52 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
       </div>
     );
   }
-  // Truy thu: pick an opponent; the amount shows on each button.
-  if (skill.type === 'tax_audit') {
-    const opponents = state.players.filter((p) => p.id !== self.id && !p.bankrupt && !teammates(state, self.id, p.id));
+  if (skill.type === 'market') {
+    const why = whyCantMarket(state, D);
     return (
       <div className="skill">
-        <button data-coach="skill" onClick={() => setOpen(!open)}>
-          {t.act.skills}: {skill.name}
+        <button data-coach="skill" disabled={!!why} onClick={() => use()}>
+          {t.act.skills}: {t.act.market.use(skill.name, sellersNow(state))}
         </button>
-        {open && (
-          <div className="buttons">
-            <span className="muted">{t.act.chooseTarget}</span>
-            {opponents.map((p) => {
-              const amount = auditAmount(skill, p.cash);
-              return (
-                <button key={p.id} disabled={amount <= 0} onClick={() => use({ target: p.id })}>
-                  {nameOf(room, p.id)} · {money(amount)}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {why && <span className="muted"> {t.act.market.none}</span>}
       </div>
+    );
+  }
+  if (skill.type === 'parade') {
+    if (self.inJail) return <p className="muted skill-cooldown">{t.act.notInJail(skill.name)}</p>;
+    const reach = [...new Set(paradePreview(state, self.id, D).flatMap((x) => x.swept))];
+    return (
+      <div className="skill">
+        <button data-coach="skill" onClick={() => use()}>
+          {t.act.skills}: {t.act.parade.use(skill.name)}
+        </button>
+        <span className="muted"> {reach.length ? t.act.parade.hint(reach.map((id) => nameOf(room, id)).join(', ')) : t.act.parade.nobody}</span>
+      </div>
+    );
+  }
+  if (skill.type === 'burn_luck') {
+    const luck = self.luck ?? 0;
+    if (!luck) return <p className="muted skill-cooldown">{t.act.noLuck(skill.name)}</p>;
+    return (
+      <div className="skill">
+        <button data-coach="skill" onClick={() => use()}>
+          {t.act.skills}: {t.act.burnLuck(skill.name, money(luck * (skill.cash as number)), pct(luck * (skill.rentRate as number)))}
+        </button>
+      </div>
+    );
+  }
+  if (skill.type === 'gear_down') {
+    const garage = garageOf(state, self.id, D);
+    if (!garage || garage.best === 0) return <p className="muted skill-cooldown">{t.act.gear.noOlder(skill.name)}</p>;
+    if (garage.oneDie) return <p className="muted skill-cooldown">{t.act.gear.oneDie(skill.name)}</p>;
+    return choosing(
+      t.act.gear.use(skill.name),
+      t.act.gear.pick,
+      garage.stages.slice(0, garage.best).map((v, stage) => (
+        <button key={stage} onClick={() => (setOpen(false), use({ stage }))}>
+          {VEHICLE_ICON[stage]} {v.name} · {t.act.gear.reach(v.dice === 1 ? 1 : 2, v.dropLowest ? 12 : v.dice * 6)}
+        </button>
+      )),
     );
   }
   // One-click skills: what they bring is on the button.
@@ -671,6 +701,9 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
       )),
   );
 }
+
+/** How many would have to sell a tile at a market now. */
+const sellersNow = (state: PublicState): number => state.players.filter((p) => looseTilesOf(state, p.id, D).length > 0).length;
 
 /** Thợ xây: may the free house go here? "noCash" never blocks a free house. */
 function freeBuildBlock(state: PublicState, playerId: string, id: string): BuildBlock | null {
@@ -747,11 +780,94 @@ function SicboBet({ state, room }: { state: PublicState; room: RoomView }) {
   );
 }
 
+/** What a tile of the market does for the viewer's own colour groups. */
+function helpOf(state: PublicState, playerId: string, id: string): { text: string; full: boolean } | null {
+  const all = D.groups[D.ownables[id].group!].properties;
+  const have = all.filter((x) => x !== id && ownedBySide(state, x, playerId)).length;
+  if (!have) return null;
+  const full = have + 1 === all.length;
+  return { full, text: full ? t.act.market.completes : t.act.market.helps(have + 1, all.length) };
+}
+
+/** Phiên chợ: everybody picks what somebody else has to sell, then they buy one after the other. */
+function Market({ state, room }: { state: PublicState; room: RoomView }) {
+  const pend = state.pending as Extract<PublicState['pending'], { type: 'marketPick' | 'marketBuy' }>;
+  const self = me(room, state);
+  const alive = !!self && !self.bankrupt;
+  const land = (id: string, extra: ReactNode, onClick: () => void, disabled = false) => (
+    <button key={id} className="market-tile" style={{ borderColor: D.groups[D.ownables[id].group!].color }} disabled={disabled} onClick={onClick}>
+      <strong>{tileName(id)}</strong> {money(D.ownables[id].price)}
+      {extra}
+    </button>
+  );
+  const help = (id: string) => {
+    const h = alive ? helpOf(state, self!.id, id) : null;
+    return h && <em className={h.full ? 'market-full' : ''}> · {h.text}</em>;
+  };
+  if (pend.type === 'marketPick') {
+    const mine = alive ? pend.picks.filter((x) => x.chooser === self!.id && !x.tile) : [];
+    return (
+      <section className="panel decision market">
+        <p>
+          <strong>{t.act.market.title(nameOf(room, pend.host))}</strong>
+        </p>
+        {mine.length > 0 && <p className="muted">{t.act.market.pickHint}</p>}
+        {mine.map((x) => (
+          <div key={x.seller}>
+            <p>{t.act.market.pick(nameOf(room, x.seller))}</p>
+            <div className="buttons">
+              {x.options.map((id) => land(id, <>{state.ownables[id].mortgaged && <span className="muted"> · {t.act.market.mortgaged}</span>}{help(id)}</>, () => act({ type: 'marketPick', seller: x.seller, propertyId: id })))}
+            </div>
+          </div>
+        ))}
+        {mine.length === 0 && <p className="muted">{t.act.market.waiting(pend.waiting.length)}</p>}
+        <ul className="sicbo-bets">
+          {pend.picks
+            .filter((x) => !mine.includes(x))
+            .map((x) => (
+              <li key={x.seller} className={x.tile ? 'bet-done' : 'muted'}>
+                {x.tile ? t.act.market.chosen(nameOf(room, x.seller), tileName(x.tile)) : t.act.market.choosing(nameOf(room, x.seller), nameOf(room, x.chooser))}
+              </li>
+            ))}
+        </ul>
+      </section>
+    );
+  }
+  const buying = alive && pend.player === self!.id;
+  const may = buying ? marketChoicesOf(state, self!.id, D) : [];
+  const later = pend.line.filter((id) => !state.players.find((p) => p.id === id)?.bankrupt);
+  return (
+    <section className="panel decision market">
+      <p>
+        <strong>{t.act.market.title(nameOf(room, pend.host))}</strong>
+      </p>
+      <p>{buying ? t.act.market.buy : t.act.market.buyTurn(nameOf(room, pend.player))}</p>
+      <div className="buttons">
+        {pend.stall.map(({ id, from }) => {
+          const ownSide = alive && (from === self!.id || teammates(state, from, self!.id));
+          const no = !buying || may.includes(id) ? null : ownSide ? t.act.market.ownSide : t.act.market.dear;
+          return land(
+            id,
+            <>
+              <span className="muted"> {t.act.market.from(nameOf(room, from))}</span>
+              {no ? <span className="muted"> · {no}</span> : help(id)}
+            </>,
+            () => act({ type: 'marketBuy', propertyId: id }),
+            !may.includes(id),
+          );
+        })}
+        {buying && <button className="primary" onClick={() => act({ type: 'marketBuy', propertyId: null })}>{t.act.market.pass}</button>}
+      </div>
+      {later.length > 0 && <p className="muted">{t.act.market.next(later.map((id) => nameOf(room, id)).join(', '))}</p>}
+    </section>
+  );
+}
+
 function Auction({ state, room }: { state: PublicState; room: RoomView }) {
   const pend = state.pending as Extract<PublicState['pending'], { type: 'auction' }>;
   const self = me(room, state);
   const { minIncrement } = D.economy.auction;
-  const start = auctionStartBid(D, pend.propertyId);
+  const start = auctionFloor(D, pend);
   const min = pend.highBidder ? pend.highBid + minIncrement : start;
   const [amount, setAmount] = useState(min);
   const [passed, setPassed] = useState(false);
@@ -766,6 +882,11 @@ function Auction({ state, room }: { state: PublicState; room: RoomView }) {
         <strong>{t.act.auction(tileName(pend.propertyId))}</strong> · {money(D.ownables[pend.propertyId].price)}
       </p>
       <p>{pend.highBidder ? t.act.highBid(money(pend.highBid), nameOf(room, pend.highBidder)) : t.act.noBidFrom(money(start))}</p>
+      {pend.seller && (
+        <p className="muted">
+          {pend.seller === self?.id ? t.act.foreclosedYou : t.act.foreclosed(nameOf(room, pend.seller))}
+        </p>
+      )}
       {leads && <p className="ok">{t.act.leading}</p>}
       {teamLeads && <p className="ok">{t.act.teamLeading(nameOf(room, pend.highBidder))}</p>}
       {eligible && !leads && !teamLeads && passed && <p className="muted">{t.act.passed}</p>}

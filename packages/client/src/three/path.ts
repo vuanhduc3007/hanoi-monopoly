@@ -104,6 +104,17 @@ export function movementRoll<E extends EventLike>(events: E[]): E | undefined {
 }
 
 /**
+ * The dice that fall for this throw: everything Dân độ xe throws, the one left out too. Bay
+ * nhanh's third die stays where it lies while the other two are thrown again.
+ */
+export function thrownDice(roll: EventLike | undefined): number[] | undefined {
+  if (!roll) return undefined;
+  const dice = roll.dice as number[];
+  if (roll.vehicle === undefined) return dice;
+  return [...dice, roll.extra, roll.dropped].filter((x): x is number => typeof x === 'number');
+}
+
+/**
  * Turns one server update's events into dice + per-player steps:
  * walk the dice move (or card move) tile by tile, and for "jailed" first
  * stop where the player was caught, show the arrest, then hop to jail.
@@ -115,7 +126,7 @@ export function planFromEvents(
 ): { dice?: number[]; steps: Record<string, Step[]> } {
   const pos = { ...positions };
   const steps: Record<string, Step[]> = {};
-  const dice = movementRoll(events)?.dice as number[] | undefined;
+  const dice = thrownDice(movementRoll(events));
   const push = (id: string, ...s: Step[]) => (steps[id] ??= []).push(...s);
   for (const e of events) {
     const id = e.player as string;

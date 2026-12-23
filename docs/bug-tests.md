@@ -194,6 +194,16 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Để trang chủ ở tab nền lâu, máy chủ ngủ mất; quay lại bấm "Tạo phòng" ngay thì gõ cửa song song với lệnh gọi dậy, 3 phút sau báo lỗi kết nối | `connection` — *back on the page after a long while, "ready" is not trusted until the server answers again*; *a try that fails while the server is being called waits for that call before the next one* |
 | Trang chủ gắn hai lần (React StrictMode khi phát triển) gọi máy chủ hai lần cùng lúc, cả hai bị từ chối | `connection` — *a home screen mounted twice shares one call* |
 | Trang itch.io không gọi được máy chủ dậy, lại bảo người chơi mở trang Render | `stayAwake` (server) — *calls its own public address, never 15 minutes apart*; `connection` — *turned away again and again: it keeps calling, few times and far apart*; `lobby` — *a sleeping server never sends the player to another page* |
+| Thuế đất bỏ hoang lọt khỏi Lên sóng của Streamer và cược của Con bạc | `characters6` — *it is a tax like any other: Lên sóng catches it, Con bạc may bet on it* |
+| Quay ngược thời gian rồi mà Cán bộ thuế vẫn giữ tiền trích, Bà trà đá vẫn giữ tiền và mất một chỗ ngồi | `characters6` — *a turn that is turned back takes the stamp off again*; *a guest who turns time back was never there* |
+| Phạt lập biên bản không tính là vía xui của Thánh Nhọ | `characters6` — *bad_luck: a fine another player collects is one too* |
+| Giao dịch lúc đang chọn đất ở chợ làm một người đủ bộ mà vẫn phải bán | `characters6` — *no trade frees or fills a group while the tiles are being picked* |
+| Cả bàn đi chợ lâu, xong thì chủ chợ hết giờ lượt | `controller` (server) — *the turn’s own clock stands still while the others are at the market* |
+| Tung một viên rồi Bay nhanh ra cùng số, màn hình báo “Đôi! Được tung tiếp” dù không được | `newcharacters6` (client) — *one die and the one Bay nhanh adds are no double* |
+| Đang đấu giá ô cưỡng chế, chủ ô giao dịch cho đủ bộ rồi mất luôn ô đó | `characters6` — *nor may a trade complete its group meanwhile…* |
+| Giao dịch vẫn cho bấm Chấp nhận, Gửi với ô đang bán ở chợ hay đấu giá, rồi báo lỗi tiếng Anh | `newcharacters6` (client) — *a tile being sold cannot be traded, and the panel says so* |
+| Về số vẫn dùng được khi Tắc đường (xe nào cũng một viên), mất kỹ năng vô ích | `characters6` — *gear_down is not spent while a card has everybody roll one die*; `newcharacters6` (client) |
+| Mẹo đấu giá, mẹo Sốt đất nói sai luật khi có Cán bộ thuế | `newcharacters6` (client) — *the auction of a seized tile and Sốt đất tell the rules…* |
 
 ## Chưa có test tự động
 

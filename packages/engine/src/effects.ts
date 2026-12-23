@@ -1,4 +1,4 @@
-import { emit, groupProperties, ownedBySide, type Ctx } from './ctx';
+import { emit, groupProperties, hotelLevel, ownedBySide, type Ctx } from './ctx';
 import type { GameData } from './data';
 import { charactersOf, traitsOf } from './roles';
 import type { ActiveEffect, Effect, PlayerId, PlayerState } from './types';
@@ -50,7 +50,7 @@ export function boardSide(d: GameData, position: number): number {
   return Math.floor(position / (d.board.length / 4));
 }
 
-/** Rent multipliers (cards ⏳, Tung tin quy hoạch, Dâng nước) for a property, in draw order. */
+/** Rent multipliers (cards ⏳, Tung tin quy hoạch, Dâng nước, Đốt vía) for a property, in draw order. */
 export function rentMultipliers(c: Ctx, propertyId: string, payer: PlayerState, ownerId: PlayerId): number[] {
   const def = c.d.ownables[propertyId];
   const out: number[] = [];
@@ -60,6 +60,11 @@ export function rentMultipliers(c: Ctx, propertyId: string, payer: PlayerState, 
       const bonus = (e.effect.ownBonus as number | undefined) ?? 0;
       const change = ownedBySide(c, propertyId, e.activator) ? bonus : -(e.effect.rate as number);
       if (change && boardSide(c.d, def.position) === e.effect.side) out.push(1 + change);
+      continue;
+    }
+    // Đốt vía: his own tiles, hotels aside.
+    if (e.effect.type === 'burn_luck') {
+      if (e.activator === ownerId && c.s.ownables[propertyId].level < hotelLevel(c)) out.push(1 + (e.effect.rate as number));
       continue;
     }
     if (e.effect.type !== 'rent_multiplier') continue;

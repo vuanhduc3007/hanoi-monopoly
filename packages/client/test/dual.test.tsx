@@ -116,7 +116,7 @@ describe('picking', () => {
 describe('in the game', () => {
   const game = (mutate?: (s: GameState) => void) => {
     const { state } = createGame({
-      players: [{ id: 'u1', character: 'C07', second: 'C19' }, { id: 'u2', character: 'C05', second: 'C10' }],
+      players: [{ id: 'u1', character: 'C07', second: 'C33' }, { id: 'u2', character: 'C05', second: 'C10' }],
       seed: 3,
     });
     mutate?.(state);
@@ -134,26 +134,27 @@ describe('in the game', () => {
     expect(skills()).toHaveLength(2);
     fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: ${D.characters.C07.skill.name}`)));
     expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'scholarship' } } });
-    fireEvent.click(screen.getByText(`${t.act.skills}: ${D.characters.C19.skill.name}`));
-    fireEvent.click(screen.getByText(/^Tên 2 · /, { selector: '.skill button' }));
-    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'tax_audit', target: 'u2' } } });
+    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: .*${D.characters.C33.skill.name}`)));
+    fireEvent.click(document.querySelector('.tile[data-pos="3"]')!);
+    fireEvent.click(document.querySelector('.tile[data-pos="3"]')!);
+    expect(sent).toContainEqual({ type: 'action', payload: { action: { type: 'useSkill', skill: 'move_stall', position: 3 } } });
   });
 
   it('a used skill says when it is back while the other one is still there', () => {
     show(game((s) => Object.assign(s.players[0].second!, { skillUsed: true, skillCooldown: 4 })));
     expect(skills()).toHaveLength(1);
-    expect(screen.getByText(t.act.skillCooldown(D.characters.C19.skill.name, 4))).toBeTruthy();
+    expect(screen.getByText(t.act.skillCooldown(D.characters.C33.skill.name, 4))).toBeTruthy();
   });
 
   it('the player list and the character sheet show both, each with its own skill status', () => {
     show(game((s) => Object.assign(s.players[0].second!, { skillUsed: true, skillCooldown: 4 })));
     const mine = [...document.querySelectorAll('.player')].find((x) => x.textContent?.includes('Tên 1'))!;
-    expect(mine.textContent).toContain(`${charName('C07')} + ${charName('C19')}`);
+    expect(mine.textContent).toContain(`${charName('C07')} + ${charName('C33')}`);
     expect(mine.querySelector('.token-second')).toBeTruthy();
     fireEvent.click(screen.getByText(t.characters.button));
     const cards = [...document.querySelectorAll('.char-list')][0].querySelectorAll('.char-card');
     expect([...cards].map((c) => c.querySelector('h3')!.textContent)).toEqual(
-      [['C07', 1], ['C19', 1], ['C05', 2], ['C10', 2]].map(([id, n]) => `${charName(id as string)} · Tên ${n}`),
+      [['C07', 1], ['C33', 1], ['C05', 2], ['C10', 2]].map(([id, n]) => `${charName(id as string)} · Tên ${n}`),
     );
     expect(cards[0].textContent).toContain(t.characters.ready);
     expect(cards[1].textContent).toContain(t.characters.cooldown(4));
@@ -161,7 +162,7 @@ describe('in the game', () => {
 
   it('the log names the skill that was used or is back, whoever’s it is', () => {
     const who = { name: () => 'An' };
-    expect(formatEvent({ type: 'skillReady', player: 'u1', skill: 'tax_audit' }, who)).toBe('An hồi kỹ năng Truy thu');
+    expect(formatEvent({ type: 'skillReady', player: 'u1', skill: 'move_stall' }, who)).toBe('An hồi kỹ năng Dọn hàng');
     expect(formatEvent({ type: 'skillUsed', player: 'u1', skill: 'overtime' }, who)).toBe('An tăng ca: lượt này đi hai lần');
   });
 
@@ -171,8 +172,8 @@ describe('in the game', () => {
     const tip = nextTip(ctx, 'game', new Set(TIP_IDS.filter((id) => id !== 'skill')))!;
     expect(tip.tip.id).toBe('skill');
     const text = t.tutorial.tips.skill(tip.params);
-    expect(text.title).toContain(charNames(['C07', 'C19']));
-    expect(text.body[0]).toContain(`${D.characters.C07.skill.name}, ${D.characters.C19.skill.name}`);
+    expect(text.title).toContain(charNames(['C07', 'C33']));
+    expect(text.body[0]).toContain(`${D.characters.C07.skill.name}, ${D.characters.C33.skill.name}`);
   });
 
   it('numbers of its own are announced on the character', () => {

@@ -7,6 +7,8 @@ import { effectsFor } from './effects';
 import { cardPay, gain, payTask } from './money';
 import { gambleAmount, gambleRule, gambleWorst, isPick } from './sicbo';
 import { trait } from './roles';
+import { mortgageSplit } from './assets';
+import { visitStalls } from './street';
 import { recordFund, rewindBlock } from './timeRewind';
 import type { LandContext, PlayerState, SicboPick, Task } from './types';
 
@@ -47,7 +49,7 @@ export function execGoToJail(c: Ctx, p: PlayerState, asked = false): void {
   p.doublesCount = 0;
   if (c.s.players[c.s.turn.current].id === p.id) c.s.turn.extraRoll = false;
   emit(c, 'jailed', { player: p.id });
-  pushFront(c, ...onJailed(c, p));
+  pushFront(c, ...onJailed(c, p, asked));
 }
 
 /** Cảnh sát's answer: in, or on with the turn from where he stands. */
@@ -79,6 +81,7 @@ export function execLand(c: Ctx, p: PlayerState, ctx: LandContext = {}): void {
     return;
   }
   if (!ctx.freeStop && shuttle(c, p)) return;
+  if (!ctx.freeStop) visitStalls(c, p);
   const hook = onLand(c, p, tile);
   // Tăng ca's stop costs nothing: no fees, but Văn Miếu's bonus still counts.
   const tasks: Task[] = hook.tasks.filter((t) => !ctx.freeStop || t.t !== 'pay');
@@ -175,17 +178,23 @@ export function auctionStartBid(d: GameData, propertyId: string): number {
   return Math.max(startBid, floor);
 }
 
-export function execAuction(c: Ctx, id: string): void {
-  if (c.s.ownables[id].owner) return;
+/** The lowest first bid in this auction: a forced sale has a floor of its own. */
+export function auctionFloor(d: GameData, sale: { propertyId: string; floor?: number }): number {
+  return sale.floor ?? auctionStartBid(d, sale.propertyId);
+}
+
+export function execAuction(c: Ctx, id: string, seller?: string, floor?: number): void {
+  // Of the bank's tiles, or (Cưỡng chế) of the one who still has to own it.
+  if ((c.s.ownables[id].owner ?? undefined) !== seller) return;
   const eligible = activePlayers(c)
-    .filter((p) => canOwn(c, p, id))
+    .filter((p) => canOwn(c, p, id) && p.id !== seller && !(seller && teammates(c, p.id, seller)))
     .map((p) => p.id);
   if (eligible.length === 0) {
     emit(c, 'auctionEnded', { propertyId: id, winner: null });
     return;
   }
-  c.s.pending = { type: 'auction', propertyId: id, highBid: 0, highBidder: null, eligible };
-  emit(c, 'auctionStarted', { propertyId: id, eligible, startBid: auctionStartBid(c.d, id) });
+  c.s.pending = { type: 'auction', propertyId: id, highBid: 0, highBidder: null, eligible, ...(seller ? { seller, floor } : {}) };
+  emit(c, 'auctionStarted', { propertyId: id, eligible, startBid: auctionFloor(c.d, { propertyId: id, floor }), ...(seller ? { seller } : {}) });
 }
 
 export function bid(c: Ctx, p: PlayerState, amount: number): void {
@@ -197,7 +206,7 @@ export function bid(c: Ctx, p: PlayerState, amount: number): void {
     fail('Your side already has the highest bid');
   }
   const { minIncrement } = c.d.economy.auction;
-  const min = pend.highBidder ? pend.highBid + minIncrement : auctionStartBid(c.d, pend.propertyId);
+  const min = pend.highBidder ? pend.highBid + minIncrement : auctionFloor(c.d, pend);
   if (!Number.isInteger(amount) || amount < min) fail(`Bid must be at least ${min}`);
   if (amount > p.cash) fail('Cannot bid more than your cash');
   pend.highBid = amount;
@@ -210,14 +219,27 @@ export function closeAuction(c: Ctx): void {
   if (pend?.type !== 'auction') fail('No auction running');
   c.s.pending = null;
   const winner = pend.highBidder ? getPlayer(c, pend.highBidder) : null;
-  if (!winner || winner.bankrupt || winner.cash < pend.highBid) {
+  const own = c.s.ownables[pend.propertyId];
+  // The seller may have left the game meanwhile: his land goes its own way.
+  if ((own.owner ?? undefined) !== pend.seller || !winner || winner.bankrupt || winner.cash < pend.highBid) {
     emit(c, 'auctionEnded', { propertyId: pend.propertyId, winner: null });
     return;
   }
   // Thánh săn sale pays less than the winning bid.
   const price = auctionPrice(c, winner, pend.highBid);
   winner.cash -= price;
-  c.s.ownables[pend.propertyId].owner = winner.id;
+  if (pend.seller) {
+    // Cưỡng chế: the owner gets what was really paid, after the bank's loan on a mortgaged tile.
+    const debt = own.mortgaged ? mortgageSplit(c, pend.propertyId, 1).toBank : 0;
+    const toSeller = Math.max(0, price - debt);
+    getPlayer(c, pend.seller).cash += toSeller;
+    own.mortgaged = false;
+    delete own.stamps;
+    own.owner = winner.id;
+    emit(c, 'auctionEnded', { propertyId: pend.propertyId, winner: winner.id, price, seller: pend.seller, toSeller, ...(price !== pend.highBid ? { bid: pend.highBid } : {}) });
+    return;
+  }
+  own.owner = winner.id;
   emit(c, 'auctionEnded', {
     propertyId: pend.propertyId,
     winner: winner.id,

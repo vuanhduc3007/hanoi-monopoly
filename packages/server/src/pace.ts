@@ -6,7 +6,7 @@ const TO_READ = ['cardDrawn', 'sicbo', 'sicboRolled', 'landRush'];
 /** Skills the board shows in another way; every other one is announced once the pieces stand (client: lib/skillSays.ts). */
 export const SHOWN_OTHERWISE = ['arrest', 'self_jail', 'host_sicbo', 'reroll', 'third_die', 'free_build', 'buyout', 'flash_sale', 'buy_mortgaged'];
 const announced = (e: GameEvent) =>
-  e.type === 'bailout' || e.type === 'revived' || (e.type === 'skillUsed' && !SHOWN_OTHERWISE.includes(String(e.skill)));
+  e.type === 'bailout' || e.type === 'revived' || e.type === 'vehicleUpgraded' || e.type === 'stallCleared' || (e.type === 'skillUsed' && !SHOWN_OTHERWISE.includes(String(e.skill)));
 
 /**
  * How long the boards take to play one update: the dice fall, then every piece that moved

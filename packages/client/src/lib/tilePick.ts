@@ -3,6 +3,7 @@ import {
   closeOffer,
   concertTicketOf,
   flashSalePrice,
+  forecloseOffer,
   listedRentOf,
   mortgageOffer,
   rentQuoteOf,
@@ -21,7 +22,7 @@ import {
 import { groupName, money, pct, sideName, t, tileName } from '../i18n/vi';
 import type { RoomView } from '../net/protocol';
 import { D } from './gameData';
-import { hotelLevel, isMyTurn, me, nameOf, ownedBySide, skillsOf } from './selectors';
+import { hotelLevel, isMyTurn, me, nameOf, ownedBySide, skillsOf, teammates } from './selectors';
 
 /** Choosing on the board for a skill. */
 export interface TilePick {
@@ -53,12 +54,12 @@ export interface TileChoice {
 /** Skills used on a tile, a side of the board or a colour group. */
 const TILE_SKILLS = [
   'travel', 'sail', 'flash_sale', 'solar_panel', 'concert', 'raise_rent', 'move_house', 'buyout', 'buy_mortgaged',
-  'free_build', 'flood', 'rent_multiplier', 'stroll', 'close_tile',
+  'free_build', 'flood', 'rent_multiplier', 'stroll', 'close_tile', 'foreclose', 'move_stall',
 ];
 export const picksTile = (skill: string): boolean => TILE_SKILLS.includes(skill);
 
 /** Skills that take the place of the roll: before it, and never from jail. */
-export const INSTEAD_OF_ROLL = ['travel', 'stroll', 'sail', 'tour', 'overtime', 'self_jail'];
+export const INSTEAD_OF_ROLL = ['travel', 'stroll', 'sail', 'tour', 'overtime', 'self_jail', 'gear_down'];
 
 /** May the viewer choose a tile for this skill at this moment? */
 export function canPick(room: RoomView, state: PublicState, skill: string): boolean {
@@ -128,6 +129,26 @@ export function tileChoices(state: PublicState, room: RoomView, self: PlayerStat
         return { tag: money(fine), say: t.act.pick.close(name(id), nameOf(room, state.ownables[id].owner), money(fine)) };
       });
       break;
+    case 'foreclose':
+      each((id) => {
+        const { block, floor } = forecloseOffer(state, self.id, id, D);
+        return block === null ? { tag: money(floor), say: t.act.pick.foreclose(name(id), nameOf(room, state.ownables[id].owner), money(floor)) } : null;
+      });
+      break;
+    case 'move_stall': {
+      const n = D.board.length;
+      const crowd = state.players.filter((p) => !p.bankrupt && !p.inJail && p.id !== self.id && !teammates(state, self.id, p.id));
+      for (const { position, name: tile } of D.board) {
+        if (position === self.stall?.position) continue;
+        // Coming towards it: at most one roll away.
+        const near = crowd.filter((p) => {
+          const ahead = (position - p.position + n) % n;
+          return ahead >= 1 && ahead <= 12;
+        }).length;
+        out.set(position, { tag: near ? `${near} 👤` : undefined, say: t.act.pick.stall(tile, near), how: { position } });
+      }
+      break;
+    }
     case 'flash_sale':
       each((id) => {
         if (whyCantFlashSale(state, self.id, id, D) !== null) return null;
@@ -230,12 +251,13 @@ function groupSaid(state: PublicState, self: PlayerState, group: string): string
 export function refusal(state: PublicState, self: PlayerState, pick: TilePick, pos: number): string {
   const tile = D.board[pos];
   const id = tile.ref;
-  let why: string | null = pick.skill === 'stroll' ? 'tooFar' : null;
+  let why: string | null = pick.skill === 'stroll' ? 'tooFar' : pick.skill === 'move_stall' ? 'here' : null;
   if (state.ownables[id]) {
     if (pick.skill === 'flash_sale') why = whyCantFlashSale(state, self.id, id, D);
     else if (pick.skill === 'solar_panel') why = whyCantSolar(state, id, D);
     else if (pick.skill === 'buyout') why = whyCantBuyout(state, self.id, id, D);
     else if (pick.skill === 'close_tile') why = closeOffer(state, self.id, id, D).block;
+    else if (pick.skill === 'foreclose') why = forecloseOffer(state, self.id, id, D).block;
     else if (pick.skill === 'raise_rent') why = whyCantRaise(state, self.id, id, D);
     else if (pick.skill === 'buy_mortgaged') {
       const offer = mortgageOffer(state, self.id, id, true, D);

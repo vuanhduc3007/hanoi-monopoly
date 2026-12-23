@@ -4,7 +4,7 @@ import { defaultData, type GameData } from './data';
  * Raise this by hand when an older page could not follow the game any more although the ids
  * below stayed the same: a new kind of decision, event or action it has to understand.
  */
-const PROTOCOL = 3;
+const PROTOCOL = 4;
 
 /**
  * What a page must have in common with its server: the messages they speak, and which

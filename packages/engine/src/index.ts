@@ -39,16 +39,26 @@ export {
   shuttleStopOf,
   sideOfTile,
   speculationOf,
+  idleTaxOf,
+  forecloseOffer,
+  whyCantMarket,
+  looseTilesOf,
+  marketChoicesOf,
+  beingSold,
+  paradePreview,
+  garageOf,
+  vehicleReach,
+  stallOf,
 } from './engine';
 export type { ProposeBlock } from './assets';
 export type { RewindBlock } from './timeRewind';
-export type { BuildBlock, ForceBuyBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer, RaiseBlock } from './engine';
+export type { BuildBlock, ForceBuyBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer, RaiseBlock, ForecloseBlock, Vehicle } from './engine';
 export type { CreateGameOptions, NewPlayer } from './engine';
 export { BOARDS, autoBoard, buildGameData, characterFor, dataFor, defaultData, extendedData, largeData, modeOverrides } from './data';
 export type { GameData, CardDef, CharacterDef, ModeOverride, OwnableDef, TableKind, TableSizeOverride, TileDef } from './data';
 export { gambleWorst, rollSicbo, sicboStake } from './sicbo';
 export { contributionShares } from './engine';
-export { auditAmount, auctionPrice, bailoutMax, cashOnBoard, flashSalePrice, salaryOnBoard } from './characters';
+export { auctionPrice, bailoutMax, cashOnBoard, flashSalePrice, salaryOnBoard } from './characters';
 export { charactersOf } from './roles';
 export { EFFECT_TYPES, perPlayer } from './cards';
 export * from './types';
@@ -58,4 +68,4 @@ export { gameVersion } from './version';
 export { publicView } from './view';
 export type { PublicState } from './view';
 export type { BotOptions } from './bot';
-export { auctionStartBid } from './movement';
+export { auctionFloor, auctionStartBid } from './movement';

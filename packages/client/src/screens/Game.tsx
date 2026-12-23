@@ -117,7 +117,8 @@ function SurrenderButton({ state, selfId }: { state: PublicState; selfId: string
   // Another decision of his is waiting (owing money is fine: the creditor takes everything).
   const busy =
     (!!pend && 'player' in pend && pend.player === selfId && pend.type !== 'liquidation') ||
-    (pend?.type === 'sicboBet' && (pend.host === selfId || pend.waiting.includes(selfId)));
+    (pend?.type === 'sicboBet' && (pend.host === selfId || pend.waiting.includes(selfId))) ||
+    (pend?.type === 'marketPick' && pend.waiting.includes(selfId));
   const mates = state.players.some((p) => p.id !== selfId && !p.bankrupt && p.team !== undefined && p.team === self.team);
   return (
     <>

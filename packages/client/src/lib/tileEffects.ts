@@ -33,6 +33,8 @@ export function tileEffects(state: PublicState, id: string): TileEffect[] {
     else if (e.type === 'flood' && sideOfTile(D, def.position) === e.side) {
       const change = ownedBySide(state, id, active.activator) ? ((e.ownBonus as number | undefined) ?? 0) : -(e.rate as number);
       if (change) out.push({ active, kind: 'rent', factor: 1 + change });
+    } else if (e.type === 'burn_luck') {
+      if (active.activator === own.owner && own.level < hotelLevel()) out.push({ active, kind: 'rent', factor: 1 + (e.rate as number) });
     } else if (e.type === 'rent_multiplier' && !active.exempt.includes(own.owner)) {
       const groups = (e.groups as string[] | undefined) ?? [];
       const hit = (e.properties as string[] | undefined)?.includes(id) || groups.some((g) => D.groups[g]?.properties.includes(id));
@@ -43,7 +45,7 @@ export function tileEffects(state: PublicState, id: string): TileEffect[] {
 }
 
 /** The same as plain values for the signs on the board. */
-export function tileSigns(state: PublicState, id: string): { rent?: number; blocked?: boolean; closed?: boolean; raises?: number; ticket?: number } {
+export function tileSigns(state: PublicState, id: string): { rent?: number; blocked?: boolean; closed?: boolean; raises?: number; ticket?: number; stamps?: number } {
   const own = state.ownables[id];
   if (!own) return {};
   const on = tileEffects(state, id);
@@ -57,5 +59,6 @@ export function tileSigns(state: PublicState, id: string): { rent?: number; bloc
     // A hotel's rent does not count them.
     raises: (own.level < hotelLevel() && owner?.rentBoosts?.[id]) || undefined,
     ticket: concert?.effect.ticket as number | undefined,
+    stamps: own.stamps,
   };
 }

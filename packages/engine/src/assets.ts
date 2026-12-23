@@ -19,6 +19,7 @@ import {
 } from './ctx';
 import { buildFreezeActive, unmortgageInterestRate } from './effects';
 import { execPay, payTask } from './money';
+import { tiedUp } from './market';
 import { skillOf } from './roles';
 import { type PlayerState, RuleError, type Trade, type TradeBundle } from './types';
 import { blockRewind } from './timeRewind';
@@ -456,6 +457,7 @@ function validateTrade(c: Ctx, t: Trade, toUnmortgage: string[]): void {
       if (!ownedBySide(c, id, giver.id)) fail(`${giver.id} does not own ${id}`);
       if (sideHasBuildings(c, def.group, giver.id) || worksLevel(c, id) > 0) fail(`Cannot trade ${id}: its group has buildings`);
       if (!canOwn(c, receiver, id)) fail(`${receiver.id} may not own ${id}`);
+      if (tiedUp(c, id)) fail(`Cannot trade ${id}: it is being sold`);
     }
     for (const card of b.jailCards) if (!sideCardHolder(c, giver, card)) fail(`${giver.id} lacks ${card}`);
   };

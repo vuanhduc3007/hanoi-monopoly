@@ -688,6 +688,59 @@ describe('eight seats and the 56-tile board', () => {
     h.clock.advance(D.config.timers.sicboBetSec * 1000 + 10);
     expect(h.ctl.state!.pending?.type ?? null).not.toBe('sicboBet');
   });
+
+  it('Bà trùm chợ’s market: everyone picks at once on one clock, then each buyer has a clock of their own', () => {
+    const h = started(3);
+    const s = h.ctl.state!;
+    const host = s.players[s.turn.current];
+    host.character = 'C34';
+    s.config.characters = true;
+    ['P12', 'P13', 'P14'].forEach((id, i) => (s.ownables[id].owner = s.players[i].id));
+    h.ctl.message(currentSession(h), 'action', { action: { type: 'useSkill' } });
+    const pick = h.ctl.state!.pending as { type: string; waiting: string[]; picks: { seller: string; chooser: string; options: string[] }[] };
+    expect(pick).toMatchObject({ type: 'marketPick' });
+    expect(pick.waiting).toHaveLength(3);
+    const T = D.config.timers;
+    // One picks late: the clock of the others does not start again.
+    h.clock.advance((T.marketPickSec - 1) * 1000);
+    const one = pick.picks[1];
+    h.ctl.message(h.ctl.seats.find((x) => x.id === one.chooser)!.sessionId, 'action', { action: { type: 'marketPick', seller: one.seller, propertyId: one.options[0] } });
+    expect((h.ctl.state!.pending as { waiting: string[] }).waiting).toHaveLength(2);
+    h.clock.advance(1100);
+    const first = h.ctl.state!.pending as { type: string; player: string };
+    expect(first.type).toBe('marketBuy');
+    // A buyer who says nothing buys nothing, and the next one has the full time.
+    h.clock.advance(T.marketBuySec * 1000 + 100);
+    const second = h.ctl.state!.pending as { type: string; player: string };
+    expect(second.type).toBe('marketBuy');
+    expect(second.player).not.toBe(first.player);
+    h.clock.advance((T.marketBuySec * 2) * 1000 + 200);
+    expect(h.ctl.state!.pending).toBeNull();
+    expect(['P12', 'P13', 'P14'].map((id) => h.ctl.state!.ownables[id].owner)).toEqual([null, null, null]);
+  });
+
+  it('the turn’s own clock stands still while the others are at the market', () => {
+    const h = started(3);
+    const s = h.ctl.state!;
+    const host = s.players[s.turn.current];
+    host.character = 'C34';
+    s.config.characters = true;
+    s.turn.phase = 'end';
+    ['P12', 'P13', 'P14'].forEach((id, i) => (s.ownables[id].owner = s.players[i].id));
+    const turn = s.turn.number;
+    const T = D.config.timers;
+    h.ctl.message(currentSession(h), 'action', { action: { type: 'useSkill' } });
+    const t0 = h.clock.now();
+    for (let i = 0; i < 200 && h.ctl.state!.pending; i++) {
+      const p = h.ctl.state!.pending;
+      if (p.type === 'marketBuy' && p.player === host.id) h.ctl.message(currentSession(h), 'action', { action: { type: 'marketBuy', propertyId: null } });
+      else h.clock.advance(500);
+    }
+    expect(h.clock.now() - t0).toBeGreaterThan(T.marketPickSec * 1000);
+    // At most the time he had to pick himself came off it.
+    h.clock.advance((T.turnSec - T.marketPickSec - 2) * 1000);
+    expect(h.ctl.state!.turn.number).toBe(turn);
+  });
 });
 
 describe('teams', () => {

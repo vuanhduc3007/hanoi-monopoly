@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { t } from '../i18n/vi';
-import { colorOf, currentPlayer, hotelLevel, ownerColorOf } from '../lib/selectors';
+import { colorOf, currentPlayer, hotelLevel, ownerColorOf, vehicleOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { store } from '../store';
 import { BoardScene, type Anchor, type BuildingView, type PieceView } from './boardScene';
@@ -124,6 +124,7 @@ export function Board3D({
       .map((p) => ({
         id: p.id,
         character: p.character,
+        variant: vehicleOf(state, p),
         color: colorOf(room, p.id),
         position: p.position,
         inJail: p.inJail,

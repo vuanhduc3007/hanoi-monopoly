@@ -168,6 +168,7 @@ Luật nền theo Monopoly cổ điển, đã chỉnh cho chơi online: tiền t
 - **Sốt đất** (`economy.landRush`; chủ phòng bật/tắt, mặc định bật): từ vòng 25 tiền thuê **đất đủ bộ** x2, rồi cứ 10 vòng lại thêm một nấc (x3, x4…), không có trần. Bàn 48 và 56 ô bắt đầu từ vòng 20 (khối `economy` của file bàn): đông người và nhiều tiền đệm hơn nên lâu phá sản hơn. Một vòng = mỗi người còn trong ván đi một lượt. Giữa bàn cờ luôn ghi vòng hiện tại, hệ số đang áp dụng và vòng tăng kế tiếp; lúc tăng có băng thông báo. Mục đích: ván đông người chắc chắn kết thúc.
   - **Đủ bộ** là nhóm màu đủ ô (chơi đội: cả đội gộp lại), hoặc bến xe / điện nước khi chủ có từ 2 ô cùng loại (`economy.landRushHeld`). Đất lẻ, kể cả ô đã xây sớm khi chưa đủ nhóm, giữ giá thường, rồi tăng theo chậm hơn 2 nấc, tức 20 vòng (`economy.landRushLoneLag`): không ai chịu giao dịch thì ván vẫn kết thúc.
   - **Thuế đầu cơ** (`economy.speculationTax`): khi đang Sốt đất, ai đã có một nhóm màu đủ bộ mà còn giữ đất lẻ của nhóm khác thì mỗi lần qua Hoàng thành nộp 10% giá in của từng ô lẻ, vào Quỹ khuyến học (Quỹ tắt thì nộp ngân hàng). Ô đang thế chấp vẫn tính; nhóm đã có nhà, bến xe, điện nước thì không. Chơi đội: nhóm đủ bộ tính cho cả đội, mỗi người nộp cho ô lẻ của mình.
+  - **Thuế đất bỏ hoang** (nội tại của Cán bộ thuế, C19; thay cho Thuế đầu cơ khi trong ván có nhân vật này): nhóm màu đã bán hết mà chưa bên nào đủ bộ là đất bỏ hoang. Mỗi lần chủ ô qua Hoàng thành, ô thêm một dấu đỏ (tối đa 3) và chủ nộp ngân hàng 10% giá in cho mỗi dấu, không quá tiền lương vừa nhận; đối thủ của Cán bộ thuế nộp thì người đó được trích 20%. Có người đủ bộ là hết dấu. Ô đủ 3 dấu bị **Cưỡng chế** được: đem đấu giá, tiền về tay chủ ô.
 
 ### 4.5 Rút thẻ
 
@@ -218,7 +219,7 @@ Chế độ Nhanh (chia đất đầu ván, 60 phút, tính tài sản) đã b�
 
 ## 5. Bộ thẻ
 
-Ba bộ thẻ, tổng 160 lá: Cơ hội (38, chủ yếu di chuyển), Cộng đồng (32, chủ yếu tiền), Hanoi Event (90, tác động cả bàn và thẻ của từng nhân vật). Ô rút: Cộng đồng 2, 33; Cơ hội 7, 22; Hanoi Event 17, 36 và khi tung đôi 3 lần. Mục 5.1–5.3 là 65 lá đầu tiên, mục 5.4 là các lá thêm sau.
+Ba bộ thẻ, tổng 170 lá: Cơ hội (38, chủ yếu di chuyển), Cộng đồng (32, chủ yếu tiền), Hanoi Event (100, tác động cả bàn và thẻ của từng nhân vật). Ô rút: Cộng đồng 2, 33; Cơ hội 7, 22; Hanoi Event 17, 36 và khi tung đôi 3 lần. Mục 5.1–5.3 là 65 lá đầu tiên, mục 5.4 là các lá thêm sau.
 
 - **Thẻ 🎭 chỉ vào bộ khi nhân vật của nó có trong ván** (`needsCharacter`). Không có nhân vật nào thì bộ còn 34 / 29 / 38 lá. Nhân vật phá sản giữa ván mà thẻ vẫn còn trong bộ thì dùng phương án dự phòng.
 - **Ít gặp lại lá cũ**: lá đã rút nằm dưới đáy bộ. Ván sau trong cùng phòng, các lá đã rút ở ván trước cũng bắt đầu từ đáy bộ.
@@ -420,10 +421,20 @@ Khi một người phải trả cho chính mình (ví dụ chủ Phố cổ ở 
 | EV88 | 🎭 Dời lịch diễn phút chót, hoàn tiền vé | J79 trả tổng 120, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
 | EV89 | 🎭 Đường bay mới kín chỗ | Tiếp viên hàng không nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
 | EV90 | 🎭 Chuyến bay hoãn, tiếp viên xin lỗi cả khoang | Tiếp viên hàng không trả tổng 100, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV91 | 🎭 Đội tuyển vô địch, cả phố đổ ra đường | Trưởng đoàn đi bão hồi kỹ năng ngay, đang sẵn thì nhận 80; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV92 | 🎭 Đi bão vượt đèn đỏ, cả đoàn bị phạt | Trưởng đoàn đi bão trả 80 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV93 | 🎭 Nhọ quá hóa may, trúng tờ vé số | Thánh Nhọ nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV94 | 🎭 Vừa rửa xe thì trời đổ mưa | Thánh Nhọ trả 60 vào Quỹ (và được 1 vía xui); dự phòng: người rút nhận 30 | ⚡ |
+| EV95 | 🎭 Nắng 40 độ, cả phố ngồi trà đá | Mỗi người trả Bà trà đá 20; dự phòng: mỗi người trả 20 vào Quỹ | ⚡ |
+| EV96 | 🎭 Phường ra quân dẹp vỉa hè | Bà trà đá trả 80 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
+| EV97 | 🎭 Chợ Tết đông nghịt khách | Bà trùm chợ nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV98 | 🎭 Bà trùm lì xì cả chợ lấy may | Bà trùm chợ trả tổng 100, chia đều cho các đối thủ (làm tròn lên hàng chục); dự phòng: người rút nhận 30 | ⚡ |
+| EV99 | 🎭 Clip độ xe triệu view, hãng tài trợ | Dân độ xe nhận 120 từ ngân hàng; dự phòng: Ngân hàng lì xì mỗi người 20 | ⚡ |
+| EV100 | 🎭 Đăng kiểm không qua, xe độ về nguyên bản | Dân độ xe trả 80 vào Quỹ; dự phòng: người rút nhận 30 | ⚡ |
 
 ## 6. Nhân vật
 
-Mỗi người chơi chọn 1 trong 30 nhân vật, gồm nội tại (+), có thể có điểm yếu (−), và một kỹ năng hồi lại sau vài lượt. Nhân vật cũng là quân cờ trên bàn. Chủ phòng có thể tắt hệ thống này (Cổ điển).
+Mỗi người chơi chọn 1 trong 35 nhân vật, gồm nội tại (+), có thể có điểm yếu (−), và một kỹ năng hồi lại sau vài lượt. Nhân vật cũng là quân cờ trên bàn. Chủ phòng có thể tắt hệ thống này (Cổ điển).
 
 Tám nhân vật đầu tiên, theo bản thiết kế gốc (con số hiện hành ở `data/characters.json`):
 
@@ -450,7 +461,7 @@ Tám nhân vật đầu tiên, theo bản thiết kế gốc (con số hiện h�
 - Bóc phốt và Tung tin quy hoạch hết hạn khi người dùng bắt đầu lượt kế tiếp, như thẻ ⏳.
 - Các con số là bản nháp; chỉnh theo tỉ lệ thắng từ công cụ mô phỏng (mục 7.4). Mục tiêu: mọi nhân vật có tỉ lệ thắng trong khoảng ±3 điểm phần trăm quanh mức trung bình.
 - Lương và tiền khởi đầu của nhân vật ghi theo mức gốc (lương 200, khởi đầu 1.500). Trong ván, chúng nhân theo bàn như mục 3.1: lương 280 thành 350 trên bàn 40 ô, 420 trên bàn 48 và 56 ô.
-- Nhân vật thêm sau (C09–C30) và các con số hiện hành: `data/characters.json`, lý do thiết kế trong `docs/decisions.md`. C21–C30 và các nhân vật vừa làm lại: mục 6.2. Kỹ năng nay hồi lại sau vài lượt thay vì 1 lần/ván.
+- Nhân vật thêm sau (C09–C35) và các con số hiện hành: `data/characters.json`, lý do thiết kế trong `docs/decisions.md`. C21–C35 và các nhân vật vừa làm lại: mục 6.2. Kỹ năng nay hồi lại sau vài lượt thay vì 1 lần/ván.
 - **Tiền khởi đầu là núm cân bằng**: mỗi nhân vật có tiền khởi đầu riêng theo loại bàn, kỹ năng và nội tại thì giữ số tròn, dễ nhớ. Trên 1.500 ghi là điểm mạnh, dưới 1.500 ghi là điểm yếu.
 - Đã chỉnh sau mô phỏng 10.000 ván (2026-11-09): Tài xế Grab giới hạn 3 lần ±1 mỗi ván (trước: không giới hạn, +11 điểm %); SVBK bắt đầu 1.400 (trước: 1.200, −5 đến −8 điểm %). Chi tiết: `docs/decisions.md`.
 
@@ -492,6 +503,11 @@ Con số trong hai bảng là của bàn 4 người. Bàn khác có số riêng,
 | C28 | Thuyền trưởng | Xây được trên bến xe, ga, sân bay của mình (bảng dưới) | **Ra khơi**: thay cho tung xúc xắc, tới thẳng một ô giao thông bất kỳ (qua Hoàng thành vẫn nhận lương) |
 | C29 | J79 | Ai tung đôi, kể cả mình, thì ngân hàng trả tiền bản quyền 15 | **Mở concert**: ở một ô đất của mình đến lượt kế, đối thủ đi qua hoặc dừng lại mua vé bằng 25% tiền thuê ô đó (ít nhất 30) |
 | C30 | Tiếp viên hàng không | Giữ Nội Bài thì đối thủ dừng ở ô sát bên được đưa ngay về sân bay. Tiền thuê sân bay cao hơn 50%. Mua ô này giảm 30%, ép mua lại với 150% giá gốc | **Bay nhanh**: tung xong thì tung thêm một viên, cộng vào số bước |
+| C31 | Trưởng đoàn đi bão | — | **Đi bão**: tung 1 xúc xắc, đoàn chạy từ ô mình đứng tới chỗ dừng (không quá Hoàng thành), cuốn theo đối thủ trên đường; mỗi người bị cuốn thì ngân hàng trả 40. Dừng ở đất mình thì họ trả tiền thuê, ô khác không mất gì |
+| C32 | Thánh Nhọ | Mỗi lần phải trả từ 10 trở lên hoặc bị bắt thì được 1 vía xui, giữ tối đa 5 | **Đốt vía**: mỗi vía được 25 và tiền thuê đất mình tăng 10% đến lượt kế |
+| C33 | Bà trà đá | Quán mở sẵn ở Văn Miếu: đối thủ dừng trong 2 ô quanh quán thì nhận 30 (thêm 5 mỗi ghế nhựa, tối đa 3 ghế), khách được 5; tối đa 3 khách mỗi vòng. Cảnh sát dừng đúng ô có quán thì dẹp quán tới lượt kế | **Dọn hàng**: dời quán tới ô bất kỳ, ghế đếm lại |
+| C34 | Bà trùm chợ | Mỗi ô bán được ở chợ, ngân hàng trả 20 | **Mở phiên chợ**: ai có đất lẻ phải bán 1 ô cho chợ theo giá niêm yết, người kế tiếp chọn ô nào; rồi mọi người lần lượt mua |
+| C35 | Dân độ xe | Xe lăn (vòng 1: 1 xúc xắc, trả nửa tiền thuê) → xe máy (vòng 5: 2) → xe hơi (vòng 10: 3, bỏ con thấp nhất) → xe đua (vòng 15: 3) | **Về số**: lượt này đi bằng xe đời cũ hơn |
 
 **Công trình** (giá mỗi cấp; tiền thuê điện, nước tính theo tổng xúc xắc)
 
@@ -626,8 +642,8 @@ Toàn bộ số liệu trong tài liệu này đã được xuất thành 5 file
 | --- | --- |
 | board.json | 40 ô, 8 nhóm màu (tên, màu), 22 BĐS, 4 giao thông, 2 tiện ích |
 | economy.json | Tiền khởi đầu, lương, thuế, phạt, thế chấp, bảng thuê giao thông/tiện ích, đấu giá |
-| cards.json | 38 Cơ hội, 32 Cộng đồng, 90 Hanoi Event, mỗi thẻ có `effect.type` có cấu trúc, thẻ nhân vật có `needsCharacter` |
-| characters.json | 30 nhân vật với passives, drawbacks, skill dạng dữ liệu, số riêng theo cỡ bàn (`byTableSize`) và cách chơi (`byMode`) |
+| cards.json | 38 Cơ hội, 32 Cộng đồng, 100 Hanoi Event, mỗi thẻ có `effect.type` có cấu trúc, thẻ nhân vật có `needsCharacter` |
+| characters.json | 35 nhân vật với passives, drawbacks, skill dạng dữ liệu, số riêng theo cỡ bàn (`byTableSize`) và cách chơi (`byMode`) |
 | config.json | Cấu hình phòng, đồng hồ, Quỹ khuyến học |
 
 **Lộ trình gợi ý cho Claude Code:**

@@ -1,5 +1,5 @@
 import { Component, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { landRush, landRushOn, sideOfTile, type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, landRushOn, sideOfTile, stallOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { cardName, describeCard, money, t, worksName } from '../i18n/vi';
 import { groupColor, sideLength, tileCell } from '../lib/board';
@@ -86,6 +86,11 @@ interface TileProps {
   closed?: boolean;
   /** Tăng giá phòng: how many times. */
   raises?: number;
+  /** Cán bộ thuế: red stamps on idle land. */
+  stamps?: number;
+  /** A tea stall stands here: whose, how it does, and her colour. */
+  stall?: string;
+  stallColor?: string;
   /** Sốt đất: what its rent is multiplied by. */
   rush?: number;
   /** A player row was clicked: whose piece stands here, and its colour. */
@@ -196,8 +201,18 @@ const Tile = memo(function Tile(x: TileProps) {
           <Works kind={art ?? ''} level={x.works} color={x.color} />
         </span>
       )}
-      {signs.length > 0 && (
+      {(signs.length > 0 || !!x.stamps || x.stall) && (
         <span className="tile-signs">
+          {!!x.stamps && (
+            <span className="tile-stamp" title={t.tile.stampSign(x.stamps)} aria-label={t.tile.stampSign(x.stamps)}>
+              {x.stamps}
+            </span>
+          )}
+          {x.stall && (
+            <span className="tile-stall" title={x.stall} aria-label={x.stall} style={{ borderColor: x.stallColor }}>
+              🍵
+            </span>
+          )}
           {signs.map(([icon, title]) => (
             <span key={icon} title={title}>
               {icon}
@@ -208,6 +223,12 @@ const Tile = memo(function Tile(x: TileProps) {
     </button>
   );
 });
+
+/** "Quán trà đá của An: …" for the sign and the tile's card. */
+export function stallSaid(state: PublicState, room: RoomView, host: string): string {
+  const stall = stallOf(state, host, D);
+  return stall ? t.tile.stall(nameOf(room, host), money(stall.takes), stall.seats, stall.reach) : '';
+}
 
 /** S4 — the tiles around the centre panel (40, 48 or 56). */
 export function Board({ state, room, onTile, choices, chosen }: Props) {
@@ -238,6 +259,7 @@ export function Board({ state, room, onTile, choices, chosen }: Props) {
       {D.board.map((tile) => {
         const own = state.ownables[tile.ref];
         const choice = choices?.get(tile.position);
+        const host = state.players.find((p) => p.stall?.position === tile.position && !p.bankrupt);
         const here = spotted?.position === tile.position ? spotted : undefined;
         return (
           <Tile
@@ -258,6 +280,8 @@ export function Board({ state, room, onTile, choices, chosen }: Props) {
             {...tileSigns(state, tile.ref)}
             rush={own?.owner && !own.mortgaged ? landRushOn(state, tile.ref, D) : undefined}
             flooded={floods.length > 0 && floods.includes(sideOfTile(D, tile.position))}
+            stall={host && stallSaid(state, room, host.id)}
+            stallColor={host && colorOf(room, host.id)}
             spot={here && nameOf(room, here.id)}
             spotColor={here && colorOf(room, here.id)}
           />

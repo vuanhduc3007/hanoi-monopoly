@@ -1,4 +1,4 @@
-import { charactersOf, salaryOf, type CharacterDef, type Effect, type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
+import { charactersOf, garageOf, salaryOf, type CharacterDef, type Effect, type PlayerState, type PublicState } from '@hanoi-monopoly/engine';
 import { charOf, D } from './gameData';
 import { t, type Who } from '../i18n/vi';
 import type { RoomView } from '../net/protocol';
@@ -56,10 +56,10 @@ export function isMyTurn(room: RoomView | null, state: PublicState | null): bool
   return !!state && !!room?.you && currentPlayer(state).id === room.you && state.status === 'playing';
 }
 
-/** Who the game waits for (null during auctions and Mở sòng — several players act at once). */
+/** Who the game waits for (null during auctions, Mở sòng and while a market is set up — several players act at once). */
 export function waitingFor(state: PublicState): string | null {
   if (state.status !== 'playing') return null;
-  if (state.pending) return state.pending.type === 'auction' || state.pending.type === 'sicboBet' ? null : state.pending.player;
+  if (state.pending) return 'player' in state.pending ? state.pending.player : null;
   return currentPlayer(state).id;
 }
 
@@ -156,3 +156,6 @@ export function builtUp(state: PublicState, id: string): boolean {
 export function ownedBy(state: PublicState, playerId: string): string[] {
   return Object.keys(state.ownables).filter((id) => state.ownables[id].owner === playerId);
 }
+
+/** Dân độ xe's vehicle as his piece shows it: the older one he took out for this roll, else his best. */
+export const vehicleOf = (state: PublicState, p: PlayerState): number | undefined => garageOf(state, p.id, D)?.next;

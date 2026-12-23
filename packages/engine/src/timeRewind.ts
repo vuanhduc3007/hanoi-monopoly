@@ -22,6 +22,16 @@ function holdings(c: Ctx): string {
     .join('|');
 }
 
+/** The red stamps on idle land: a pass through the start that is turned back leaves none. */
+function stampsNow(c: Ctx): Record<string, number> {
+  return Object.fromEntries(Object.entries(c.s.ownables).flatMap(([id, o]) => (o.stamps ? [[id, o.stamps]] : [])));
+}
+
+/** Everybody else's stall: a visit that is turned back leaves its seat free. */
+function stallsNow(c: Ctx, playerId: string): Record<string, NonNullable<PlayerState['stall']>> {
+  return Object.fromEntries(c.s.players.flatMap((q) => (q.stall && q.id !== playerId ? [[q.id, { ...q.stall }]] : [])));
+}
+
 /** Turn start of a player who may turn time back: remember where it began. */
 export function snapshotTurn(c: Ctx, p: PlayerState): void {
   delete c.s.turn.rewind;
@@ -38,10 +48,11 @@ export function snapshotTurn(c: Ctx, p: PlayerState): void {
       goPasses: p.goPasses,
       lapAdjustUsed: p.lapAdjustUsed,
       adjustUses: p.adjustUses,
+      ...(p.luck ? { luck: p.luck } : {}),
     };
   }
   if (canRewind && !p.inJail) {
-    c.s.turn.rewind = { player: p.id, holdings: holdings(c), flows: {}, fundPaid: 0, blocked: false };
+    c.s.turn.rewind = { player: p.id, holdings: holdings(c), flows: {}, fundPaid: 0, blocked: false, stamps: stampsNow(c), stalls: stallsNow(c, p.id) };
   }
 }
 
@@ -145,6 +156,13 @@ export function useRewind(c: Ctx, p: PlayerState): void {
   p.goPasses = start.goPasses ?? p.goPasses;
   p.lapAdjustUsed = start.lapAdjustUsed ?? p.lapAdjustUsed;
   p.adjustUses = start.adjustUses ?? p.adjustUses;
+  if (start.luck) p.luck = start.luck;
+  else delete p.luck;
+  for (const [id, own] of Object.entries(c.s.ownables)) {
+    if (r.stamps?.[id]) own.stamps = r.stamps[id];
+    else delete own.stamps;
+  }
+  for (const [id, stall] of Object.entries(r.stalls ?? {})) getPlayer(c, id).stall = stall;
   c.s.turn.phase = 'roll';
   c.s.turn.extraRoll = false;
   delete c.s.turn.rewind;

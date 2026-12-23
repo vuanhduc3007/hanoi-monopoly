@@ -14,6 +14,7 @@ function effectText(room: RoomView, { effect: e, activator }: Active): string {
   if (e.type === 'stream_fundraiser') return t.board.fundraiser(who, (e.rentShare as number | undefined) ?? 0);
   if (e.type === 'flood') return t.board.flood(sideName(e.side), e.rate as number, (e.ownBonus as number | undefined) ?? 0, who);
   if (e.type === 'close_tile') return t.board.closedTile(tileName(String(e.propertyId)));
+  if (e.type === 'burn_luck') return t.board.burnLuck(who, e.rate as number);
   if (e.type === 'promote') return t.board.promote(who);
   if (e.type === 'concert') return t.board.concert(tileName(e.propertyId as string), money(e.ticket as number), who);
   return describeEffect(e as never);

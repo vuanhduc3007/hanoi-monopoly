@@ -2044,6 +2044,35 @@ button.bet {
 .tile-right .tile-sale ~ .tile-signs {
   top: calc(var(--cell) * 0.3);
 }
+/* Among the signs: Thuế đất bỏ hoang's red stamp with how many there are, and the stall, ringed in her colour. */
+.tile-stamp,
+.tile-stall {
+  display: grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  border: 0.15em solid #b8312f;
+  border-radius: 50%;
+  background: #fffaf0;
+  line-height: 1;
+}
+.tile-stamp {
+  color: #b8312f;
+  font-weight: 800;
+  transform: rotate(-12deg);
+}
+.tile-stall {
+  width: 1.7em;
+  height: 1.7em;
+}
+.market-tile {
+  border-left-width: 8px;
+  text-align: left;
+}
+.market-full {
+  color: #2f6b2f;
+  font-weight: 700;
+}
 /* Dâng nước: the water stands halfway up the tile, behind the writing. */
 .tile-flooded .tile-name,
 .tile-flooded .tile-price {

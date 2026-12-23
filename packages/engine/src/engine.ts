@@ -32,7 +32,6 @@ import {
 } from './cards';
 import {
   adjustRule,
-  auditAmount,
   canOwn,
   flashSalePrice,
   onDoubles,
@@ -105,7 +104,11 @@ import {
 } from './movement';
 import { execRent, landRushFactor, landRushSteps, landRushStepsOn, listedRent, loneSteps, quoteRent, type RentQuote } from './rent';
 import { speculation } from './speculation';
-import { skillOf, skillsOf } from './roles';
+import { forecloseBlock, forecloseFloor, idleDue, idleRule, syncStamps, type ForecloseBlock } from './idleLand';
+import { buyAtMarket, looseTiles, marketBlock, marketChoices, openMarket, pickForMarket, settlePicks, tiedUp, timeoutPicks } from './market';
+import { openStall, paradeCrowd, paradeStop, runParade, stallTakes } from './street';
+import { drivenNow, shown, throwDice, throwEvent, upgradeVehicles, vehicleAt, vehicleOdds, vehiclesOf, type Vehicle } from './vehicle';
+import { skillOf, skillsOf, trait } from './roles';
 import { openSicbo, placeBet, resolveGamble, timeoutBet } from './sicbo';
 import { rollDice, rollDie, shuffle } from './rng';
 import { forceBuy, forceBuyBlock, forceBuyPrice, forceBuyRule, nextWorksCost, worksLevel, worksRule, type ForceBuyBlock } from './works';
@@ -219,6 +222,7 @@ export function createGame(opts: CreateGameOptions, data?: GameData): ActionResu
   const c: Ctx = { s, ev: [], d };
   emit(c, 'gameCreated', { seed: s.seed, config });
   openTeamWallets(c);
+  for (const p of s.players) openStall(c, p);
   startTurn(c);
   syncTeamCash(c);
   return { state: s, events: c.ev };
@@ -287,14 +291,17 @@ export function applyActionInPlace(s: GameState, action: Action, data?: GameData
   const c: Ctx = { s, ev: [], d: data ?? dataFor(s.config.board) };
   if (s.status === 'over') fail('Game is over');
   dispatch(c, action);
+  settlePicks(c);
   syncTeamCash(c);
   run(c);
   // A team that agreed to surrender leaves as soon as none of its members is mid-decision.
   if (checkTeamSurrender(c)) {
+    settlePicks(c);
     syncTeamCash(c);
     run(c);
   }
   syncRedeem(c);
+  syncStamps(c);
   return { state: s, events: c.ev };
 }
 
@@ -343,7 +350,7 @@ function execTask(c: Ctx, t: Task): void {
     case 'offerBuy':
       return execOfferBuy(c, getPlayer(c, t.player), t.propertyId);
     case 'auction':
-      return execAuction(c, t.propertyId);
+      return execAuction(c, t.propertyId, t.seller, t.floor);
     case 'gain':
       return execGain(c, getPlayer(c, t.player), t.amount, t.reason);
     case 'inheritMortgage':
@@ -398,6 +405,7 @@ function nextRound(c: Ctx): void {
   c.s.turn.round += 1;
   const factor = landRushFactor(c);
   if (factor !== before) emit(c, 'landRush', { factor, round: c.s.turn.round });
+  upgradeVehicles(c);
 }
 
 // ---------------------------------------------------------------- rolling
@@ -414,11 +422,20 @@ function requireFree(c: Ctx): void {
 function doRoll(c: Ctx, p: PlayerState): void {
   if (c.s.turn.phase !== 'roll') fail('Cannot roll now');
   const context = p.inJail ? 'jail' : 'normal';
-  const count = context === 'normal' && singleDieActive(c, p) ? 1 : 2;
-  const dice = rollDice(c.s, count);
-  c.s.turn.dice = dice;
-  emit(c, 'diceRolled', { player: p.id, dice, purpose: context });
-  settleRoll(c, p, { type: 'postRoll', player: p.id, dice, context });
+  // Bãi giữ xe: everybody throws two dice, whatever they drive.
+  const vehicle = context === 'normal' ? drivenNow(c, p) : -1;
+  const t = context === 'normal' ? throwDice(c, p, vehicle) : { dice: rollDice(c.s, 2) };
+  delete p.gear;
+  c.s.turn.dice = shown(t);
+  emit(c, 'diceRolled', { player: p.id, ...throwEvent(t), purpose: context, ...(vehicle >= 0 ? { vehicle } : {}) });
+  settleRoll(c, p, {
+    type: 'postRoll',
+    player: p.id,
+    dice: t.dice,
+    context,
+    ...(t.extra === undefined ? {} : { extra: t.extra }),
+    ...(vehicle >= 0 ? { vehicle } : {}),
+  });
 }
 
 type PostRoll = Extract<Pending, { type: 'postRoll' }>;
@@ -493,11 +510,13 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
     case 'reroll': {
       const pr = requirePostRoll(c, p);
       useUpSkill(c, p, sk.type);
-      const dice = rollDice(c.s, pr.dice.length);
-      c.s.turn.dice = pr.extra === undefined ? dice : [...dice, pr.extra];
+      // A vehicle throws all its dice again; Bay nhanh's third die stays as it fell.
+      const again = pr.vehicle === undefined ? { dice: rollDice(c.s, pr.dice.length) } : throwDice(c, p, pr.vehicle);
+      const t = { ...(pr.extra === undefined ? {} : { extra: pr.extra }), ...again };
+      c.s.turn.dice = shown(t);
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
-      emit(c, 'diceRolled', { player: p.id, dice, purpose: 'reroll', ...(pr.extra === undefined ? {} : { extra: pr.extra }) });
-      return settleRoll(c, p, { ...pr, dice });
+      emit(c, 'diceRolled', { player: p.id, ...throwEvent(t), purpose: 'reroll', ...(pr.vehicle === undefined ? {} : { vehicle: pr.vehicle }) });
+      return settleRoll(c, p, { ...pr, dice: t.dice, ...(t.extra === undefined ? {} : { extra: t.extra }) });
     }
     case 'third_die': {
       // Bay nhanh: having seen the roll, one more die on top.
@@ -572,18 +591,70 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       pushFront(c, payTask(owner, { kind: 'player', id: p.id }, fine, 'other', 'closeTile'));
       return;
     }
-    case 'tax_audit': {
-      // Truy thu: an opponent hands over a share of his cash.
+    case 'foreclose': {
+      // Cưỡng chế: an idle tile with every stamp is auctioned; the money is its owner's.
       requireTurn(c, p.id);
       requireFree(c);
-      const target = requireOpponent(c, p, a.target);
-      const amount = auditAmount(sk, target.cash);
-      if (amount <= 0) fail('Nothing to collect');
+      const id = a.propertyId;
+      const why = id ? forecloseBlock(c, p, id) : 'notOpponent';
+      if (why) fail(`Cannot foreclose: ${why}`);
+      const seller = c.s.ownables[id!].owner!;
+      const floor = forecloseFloor(c, sk, id!);
       useUpSkill(c, p, sk.type);
-      target.cash -= amount;
-      p.cash += amount;
-      emit(c, 'skillUsed', { player: p.id, skill: sk.type, target: target.id, amount });
-      emit(c, 'payment', { from: target.id, to: { kind: 'player', id: p.id }, amount, kind: 'other', reason: 'taxAudit' });
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, propertyId: id, target: seller, amount: floor });
+      pushFront(c, { t: 'auction', propertyId: id!, seller, floor });
+      return;
+    }
+    case 'market':
+      requireTurn(c, p.id);
+      requireFree(c);
+      if (marketBlock(c)) fail('Not enough loose land for a market');
+      useUpSkill(c, p, sk.type);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type });
+      openMarket(c, p);
+      return;
+    case 'parade': {
+      requireTurn(c, p.id);
+      requireFree(c);
+      if (p.inJail) fail('Not from jail');
+      useUpSkill(c, p, sk.type);
+      runParade(c, p, sk, rollDie(c.s));
+      return;
+    }
+    case 'burn_luck': {
+      // Đốt vía: money from the bank for each, and dearer rents until his next turn.
+      requireTurn(c, p.id);
+      requireFree(c);
+      const luck = p.luck ?? 0;
+      if (luck === 0) fail('No bad luck to burn');
+      useUpSkill(c, p, sk.type);
+      delete p.luck;
+      const amount = luck * (sk.cash as number);
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, luck, amount });
+      gain(c, p, amount, 'burnLuck');
+      goOnAir(c, role.id, p, { type: 'burn_luck', rate: Math.round(luck * (sk.rentRate as number) * 100) / 100 });
+      return;
+    }
+    case 'move_stall': {
+      requireTurn(c, p.id);
+      requireFree(c);
+      const to = a.position;
+      if (!p.stall || to === undefined || !c.d.board[to] || to === p.stall.position) fail('Choose another tile');
+      const from = p.stall.position;
+      useUpSkill(c, p, sk.type);
+      p.stall = { position: to, chairs: 0, guests: p.stall.guests };
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, position: to, was: from });
+      return;
+    }
+    case 'gear_down': {
+      // Về số: an older vehicle for the next roll.
+      requireInsteadOfRoll(c, p);
+      const best = vehicleAt(c, p);
+      if (!Number.isInteger(a.stage) || a.stage! < 0 || a.stage! >= best) fail('Choose an older vehicle');
+      if (singleDieActive(c, p)) fail('Every vehicle rolls one die now');
+      useUpSkill(c, p, sk.type);
+      p.gear = a.stage;
+      emit(c, 'skillUsed', { player: p.id, skill: sk.type, stage: a.stage });
       return;
     }
     case 'block_rent': {
@@ -627,14 +698,17 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       // Tăng ca: a first roll whose stop costs nothing, then the turn's own roll.
       requireInsteadOfRoll(c, p);
       useUpSkill(c, p, sk.type);
-      const dice = rollDice(c.s, singleDieActive(c, p) ? 1 : 2);
-      c.s.turn.dice = dice;
+      const vehicle = drivenNow(c, p);
+      const t = throwDice(c, p, vehicle);
+      delete p.gear;
+      const { dice } = t;
+      c.s.turn.dice = shown(t);
       c.s.turn.extraRoll = true;
       c.s.turn.phase = 'end'; // until afterRoll gives the roll back
       emit(c, 'skillUsed', { player: p.id, skill: sk.type });
-      emit(c, 'diceRolled', { player: p.id, dice, purpose: 'overtime' });
+      emit(c, 'diceRolled', { player: p.id, ...throwEvent(t), purpose: 'overtime', ...(vehicle >= 0 ? { vehicle } : {}) });
       if (dice.length === 2 && dice[0] === dice[1]) onDoubles(c);
-      const steps = dice.reduce((x, y) => x + y, 0);
+      const steps = shown(t).reduce((x, y) => x + y, 0);
       pushFront(c, { t: 'move', player: p.id, steps, ctx: { freeStop: true } }, { t: 'afterRoll', player: p.id });
       return;
     }
@@ -1126,6 +1200,10 @@ function dispatch(c: Ctx, a: Action): void {
     }
     case 'jailChoice':
       return chooseJail(c, getPlayer(c, a.player), a.go === true);
+    case 'marketPick':
+      return pickForMarket(c, getPlayer(c, a.player), a.seller, a.propertyId);
+    case 'marketBuy':
+      return buyAtMarket(c, getPlayer(c, a.player), a.propertyId);
     case 'payDebt': {
       const pend = c.s.pending;
       if (pend?.type !== 'liquidation' || pend.player !== a.player) fail('No debt to pay');
@@ -1192,6 +1270,10 @@ function timeout(c: Ctx): void {
       return resolveGamble(c, getPlayer(c, pend.player), null);
     case 'sicboBet':
       return timeoutBet(c);
+    case 'marketPick':
+      return timeoutPicks(c);
+    case 'marketBuy':
+      return buyAtMarket(c, getPlayer(c, pend.player), null);
   }
 }
 
@@ -1495,4 +1577,81 @@ export function portalTargetsFor(state: StateLike, playerId: PlayerId, data?: Ga
   return portalTargets(c, getPlayer(c, playerId)).map((q) => q.id);
 }
 
+/** Cán bộ thuế is in the game: what this player's idle land costs at the next pass (at most the salary), or null without him. */
+export function idleTaxOf(state: StateLike, playerId: PlayerId, data?: GameData): { tiles: { id: string; stamps: number; amount: number }[]; amount: number; rising: boolean } | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const rule = idleRule(c);
+  if (!rule) return null;
+  const p = getPlayer(c, playerId);
+  const due = idleDue(c, p);
+  const salary = salaryFor(c, p);
+  // `rising`: the pass after that costs more still.
+  const rising = due.amount < salary && due.tiles.some((t) => t.stamps < (rule.maxStamps as number));
+  return { tiles: due.tiles, amount: Math.min(due.amount, salary), rising };
+}
+
+/** Cưỡng chế on `propertyId`: why not, or null, and the lowest bid. */
+export function forecloseOffer(state: StateLike, playerId: PlayerId, propertyId: string, data?: GameData): { block: ForecloseBlock | null; floor: number } {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const p = getPlayer(c, playerId);
+  const sk = skillOf(c, p, 'foreclose');
+  return { block: forecloseBlock(c, p, propertyId), floor: sk ? forecloseFloor(c, sk, propertyId) : 0 };
+}
+
+/** Mở phiên chợ: why not now, or null. */
+export function whyCantMarket(state: StateLike, data?: GameData): 'sellers' | null {
+  return marketBlock({ s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) });
+}
+
+/** The loose land of this player: what a market could make him sell. */
+export function looseTilesOf(state: StateLike, playerId: PlayerId, data?: GameData): string[] {
+  return getPlayer({ s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) }, playerId).bankrupt
+    ? []
+    : looseTiles({ s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) }, playerId);
+}
+
+/** The tiles of the stall this player may buy when his turn comes. */
+export function marketChoicesOf(state: StateLike, playerId: PlayerId, data?: GameData): string[] {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  return state.pending?.type === 'marketBuy' ? marketChoices(c, getPlayer(c, playerId), state.pending.stall) : [];
+}
+
+/** Đi bão: for each face of the die, where the parade would stop and who would be taken along. */
+export function paradePreview(state: StateLike, playerId: PlayerId, data?: GameData): { die: number; stop: number; swept: PlayerId[] }[] {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const p = getPlayer(c, playerId);
+  return [1, 2, 3, 4, 5, 6].map((die) => ({ die, stop: paradeStop(c, p.position, die), swept: paradeCrowd(c, p, die).map((q) => q.id) }));
+}
+
+/** May not change hands just now: it is on its way to the market or under the hammer. */
+export function beingSold(state: StateLike, id: string, data?: GameData): boolean {
+  return tiedUp({ s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) }, id);
+}
+
+/** Dân độ xe's garage: every vehicle, the best he has, the one his next roll is made with, and whether a card has everybody roll one die; null for anybody else. */
+export function garageOf(state: StateLike, playerId: PlayerId, data?: GameData): { stages: Vehicle[]; best: number; next: number; oneDie: boolean } | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const p = getPlayer(c, playerId);
+  const stages = vehiclesOf(c, p);
+  return stages.length ? { stages, best: vehicleAt(c, p), next: drivenNow(c, p), oneDie: singleDieActive(c, p) } : null;
+}
+
+/** The tiles a roll with this vehicle can reach from where he stands: board index → chance. */
+export function vehicleReach(state: StateLike, playerId: PlayerId, stage: number, data?: GameData): Map<number, number> {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const p = getPlayer(c, playerId);
+  const n = c.d.board.length;
+  return new Map([...vehicleOdds(vehiclesOf(c, p)[stage])].map(([steps, chance]) => [(p.position + steps) % n, chance]));
+}
+
+/** Bà trà đá's stall: what the next guest brings and how many more may come before her next turn; null without one. */
+export function stallOf(state: StateLike, playerId: PlayerId, data?: GameData): { takes: number; seats: number; reach: number } | null {
+  const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
+  const p = getPlayer(c, playerId);
+  const t = p.stall && trait(c, p, 'tea_stall');
+  if (!t || !p.stall) return null;
+  return { takes: stallTakes(t, p.stall.chairs), seats: p.stall.shut ? 0 : (t.maxGuests as number) - p.stall.guests, reach: t.reach as number };
+}
+
+export type { ForecloseBlock, Vehicle };
 export type { BuildBlock, ForceBuyBlock, MortgageBuyBlock, MoveHouseBlock, LoanOffer };

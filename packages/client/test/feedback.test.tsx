@@ -161,7 +161,7 @@ describe('the skill banner', () => {
   });
 
   it('every skill has words, or is shown in another way; a new one still gets a line', () => {
-    const more = { target: 'u3', propertyId: 'P05', from: 'P03', to: 60, amount: 50, group: 'brown', side: 1, position: 5, raises: 1, cardId: 'EV01' };
+    const more = { target: 'u3', propertyId: 'P05', from: 'P03', to: 60, amount: 50, group: 'brown', side: 1, position: 5, raises: 1, cardId: 'EV01', luck: 2, stage: 0, die: 4, swept: ['u3'] };
     const skills = Object.values(D.characters).flatMap((c) => [c.skill, ...(c.extraSkill ? [c.extraSkill] : [])]);
     for (const skill of skills) {
       const type = skill.type as string;

@@ -137,7 +137,7 @@ function at<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T 
 
 // ---------------------------------------------------------------- characters
 
-type Accessory = (head: THREE.Vector3) => THREE.Object3D[];
+type Accessory = (head: THREE.Vector3, variant?: number) => THREE.Object3D[];
 
 const ACCESSORIES: Record<string, Accessory> = {
   // Thiếu gia Vin: gold crown.
@@ -381,7 +381,69 @@ const ACCESSORIES: Record<string, Accessory> = {
       at(plane, h.x + 0.34, h.y + 0.12, h.z + 0.08),
     ];
   },
+  // Trưởng đoàn đi bão: a red headband and a big flag with a yellow star.
+  C31: (h) => [
+    at(inked(new THREE.CylinderGeometry(0.176, 0.176, 0.05, 14), COLORS.red), h.x, h.y + 0.07, h.z),
+    at(inked(new THREE.CylinderGeometry(0.016, 0.016, 0.86, 6), COLORS.brown), h.x + 0.3, h.y - 0.06, h.z + 0.06),
+    at(inked(new THREE.BoxGeometry(0.36, 0.24, 0.015), COLORS.red), h.x + 0.49, h.y + 0.26, h.z + 0.06),
+    at(inked(new THREE.OctahedronGeometry(0.06), COLORS.gold), h.x + 0.49, h.y + 0.26, h.z + 0.075),
+  ],
+  // Thánh Nhọ: a dark cloud right over his head, with its own bolt.
+  C32: (h) => [
+    ...[[-0.13, 0, 0.09], [0, 0.04, 0.12], [0.13, 0, 0.09]].map(([x, y, r]) => at(inked(new THREE.SphereGeometry(r, 10, 8), 0x4a4f60), h.x + x, h.y + 0.38 + y, h.z)),
+    at(inked(new THREE.ConeGeometry(0.035, 0.14, 4), COLORS.gold), h.x + 0.04, h.y + 0.24, h.z + 0.05).rotateZ(Math.PI),
+    ...[-0.13, 0.15].map((x) => at(inked(new THREE.CylinderGeometry(0.01, 0.01, 0.08, 5), COLORS.sky), h.x + x, h.y + 0.22, h.z + 0.04)),
+  ],
+  // Bà trà đá: a cone hat, and a stool with a glass of iced tea beside her.
+  C33: (h) => [
+    at(inked(new THREE.ConeGeometry(0.27, 0.17, 18), 0xe8d6a4), h.x, h.y + 0.19, h.z),
+    at(inked(new THREE.CylinderGeometry(0.11, 0.13, 0.16, 8), COLORS.red), h.x + 0.32, 0.12, h.z + 0.12),
+    at(inked(new THREE.CylinderGeometry(0.055, 0.04, 0.13, 10), COLORS.gold), h.x + 0.32, 0.27, h.z + 0.12),
+  ],
+  // Bà trùm chợ: a bun, gold earrings and a full basket.
+  C34: (h) => [
+    at(inked(new THREE.SphereGeometry(0.18, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), COLORS.ink), h.x, h.y + 0.01, h.z - 0.02),
+    at(inked(new THREE.SphereGeometry(0.075, 10, 8), COLORS.ink), h.x, h.y + 0.22, h.z - 0.03),
+    ...[-0.17, 0.17].map((x) => at(inked(new THREE.SphereGeometry(0.03, 8, 6), COLORS.gold), h.x + x, h.y - 0.05, h.z + 0.02)),
+    at(inked(new THREE.CylinderGeometry(0.15, 0.1, 0.12, 12), 0xb98a4a), h.x + 0.3, h.y - 0.3, h.z + 0.12),
+    ...[[-0.05, COLORS.red], [0.05, COLORS.green]].map(([x, color]) => at(inked(new THREE.SphereGeometry(0.06, 8, 6), color), h.x + 0.3 + x, h.y - 0.22, h.z + 0.12)),
+  ],
+  // Dân độ xe: a helmet, and whatever he drives now.
+  C35: (h, variant = 3) => [
+    at(inked(new THREE.SphereGeometry(0.19, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), variant === 0 ? 0xffffff : COLORS.red), h.x, h.y + 0.02, h.z),
+    ...ride(variant),
+  ],
 };
+
+/** The vehicle under Dân độ xe: xe lăn, xe máy, xe hơi, xe đua. It faces right, along the board's edge. */
+function ride(variant: number): THREE.Object3D[] {
+  const wheel = (x: number, r: number, z: number) => at(inked(new THREE.CylinderGeometry(r, r, 0.05, 14), COLORS.ink), x, r, z).rotateX(Math.PI / 2);
+  const box = (w: number, hh: number, d: number, color: number, x: number, y: number, z = 0) => at(inked(new THREE.BoxGeometry(w, hh, d), color), x, y, z);
+  if (variant === 0)
+    return [
+      ...[-0.27, 0.27].map((z) => wheel(-0.04, 0.24, z)),
+      ...[-0.2, 0.2].map((z) => wheel(0.3, 0.07, z)),
+      box(0.06, 0.42, 0.44, COLORS.indigo, -0.28, 0.46),
+      box(0.36, 0.09, 0.1, 0xffffff, 0.3, 0.3, 0.12), // the leg in plaster
+    ];
+  if (variant === 1)
+    return [
+      wheel(-0.34, 0.14, 0.12),
+      wheel(0.36, 0.14, 0.12),
+      box(0.62, 0.12, 0.14, COLORS.red, 0, 0.26, 0.14),
+      at(inked(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 6), COLORS.ink), 0.33, 0.42, 0.14).rotateZ(0.25),
+      box(0.05, 0.03, 0.3, COLORS.ink, 0.29, 0.6, 0.14),
+    ];
+  const race = variant === 3;
+  const y = race ? 0.17 : 0.2;
+  return [
+    ...[-0.29, 0.29].flatMap((x) => [-0.26, 0.26].map((z) => wheel(x, 0.12, z))),
+    box(race ? 0.96 : 0.84, race ? 0.13 : 0.2, 0.44, race ? COLORS.red : COLORS.indigo, 0.02, y),
+    ...(race
+      ? [box(0.05, 0.2, 0.05, COLORS.ink, -0.42, 0.33), box(0.12, 0.03, 0.5, COLORS.ink, -0.42, 0.44), box(0.97, 0.02, 0.1, 0xffffff, 0.02, 0.245)]
+      : [box(0.04, 0.16, 0.4, 0xbfd6e3, 0.27, 0.37), box(0.03, 0.05, 0.3, COLORS.gold, 0.44, 0.22)]),
+  ];
+}
 
 const BODY_COLORS: Record<string, number> = {
   C01: COLORS.gold,
@@ -414,15 +476,20 @@ const BODY_COLORS: Record<string, number> = {
   C28: 0x1f3f5f,
   C29: 0x3b2352,
   C30: 0x2f6c8f,
+  C31: 0xb8312f,
+  C32: 0x6d6f7d,
+  C33: 0x7fa886,
+  C34: 0x8c4a6b,
+  C35: 0x3b3f46,
 };
 
 export const CHARACTER_MODEL_IDS = Object.keys(ACCESSORIES);
 
 /**
  * A pawn-like figure: player-coloured base ring, robe in the character's
- * colour, head, and the character's accessory. Origin at the feet.
+ * colour, head, and the character's accessory (`variant`: which one, of Dân độ xe's vehicles). Origin at the feet.
  */
-export function makeCharacter(character: string | null, playerColor: string): THREE.Group {
+export function makeCharacter(character: string | null, playerColor: string, variant?: number): THREE.Group {
   const g = new THREE.Group();
   g.name = `character:${character ?? 'none'}`;
   g.add(at(inked(new THREE.CylinderGeometry(0.34, 0.38, 0.08, 20), playerColor, 0.04), 0, 0.04, 0));
@@ -434,7 +501,7 @@ export function makeCharacter(character: string | null, playerColor: string): TH
   // Eyes face +z (towards the tilted camera).
   for (const x of [-0.06, 0.06]) g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4), toon(COLORS.ink)), x, head.y + 0.01, head.z + 0.155));
   const acc = character ? ACCESSORIES[character] : undefined;
-  if (acc) g.add(...acc(head));
+  if (acc) g.add(...acc(head, variant));
   return g;
 }
 

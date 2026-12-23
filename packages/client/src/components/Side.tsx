@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { charactersOf, landRush, netWorth, speculationOf, type PublicState } from '@hanoi-monopoly/engine';
+import { charactersOf, garageOf, idleTaxOf, landRush, netWorth, speculationOf, stallOf, type PublicState } from '@hanoi-monopoly/engine';
 import { charNames, formatEvent, money, t, tileName } from '../i18n/vi';
-import { colorOf, currentPlayer, nameOf, salaryRise, who } from '../lib/selectors';
+import { colorOf, currentPlayer, nameOf, salaryRise, traitOf, vehicleOf, who } from '../lib/selectors';
 import { D } from '../lib/gameData';
 import { teamName } from '../i18n/vi';
 import { TEAM_COLORS } from '../lib/board';
@@ -62,7 +62,7 @@ export function PlayerList({ state: latest, room }: { state: PublicState; room: 
             onClick={() => !p.bankrupt && spotlight(p.id, p.position)}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !p.bankrupt && spotlight(p.id, p.position)}
           >
-            <Token character={p.character} second={p.second?.character} name={nameOf(room, p.id)} color={colorOf(room, p.id)} size={34} />
+            <Token character={p.character} second={p.second?.character} variant={vehicleOf(state, p)} name={nameOf(room, p.id)} color={colorOf(room, p.id)} size={34} />
             <div className="player-main">
               <div className="player-name">
                 <span className="pname" title={nameOf(room, p.id)}>
@@ -119,11 +119,29 @@ function Extras({ state, player }: { state: PublicState; player: PublicState['pl
   if (player.bankrupt) return null;
   const rise = salaryRise(state, player);
   const tax = speculationOf(state, player.id, D);
+  const idle = idleTaxOf(state, player.id, D);
+  const garage = garageOf(state, player.id, D);
+  const luck = traitOf(player, 'bad_luck');
+  const stall = stallOf(state, player.id, D);
   const start = landRush(state, D)?.next.round ?? Infinity;
   const told = tax.amount > 0 && (tax.now || start - state.turn.round <= SPECULATION_NOTICE);
   return (
     <>
       {rise && <div className="muted player-extra">{t.board.salaryUp(money(rise.salary), rise.up ? money(rise.up) : '')}</div>}
+      {!!idle?.amount && (
+        <div className="muted player-extra" title={idle.tiles.map((x) => tileName(x.id)).join(', ')}>
+          {t.board.idleTax(money(idle.amount), idle.tiles.length)}
+        </div>
+      )}
+      {garage && (
+        <div className="muted player-extra">
+          {t.board.vehicle(garage.best, garage.stages[garage.best + 1]?.fromRound)}
+        </div>
+      )}
+      {luck && <div className="muted player-extra">{t.board.luck(player.luck ?? 0, luck.max as number)}</div>}
+      {stall && player.stall && (
+        <div className="muted player-extra">{t.board.stall(D.board[player.stall.position].name, player.stall.chairs, stall.seats)}</div>
+      )}
       {told && (
         <div className="muted player-extra" title={tax.tiles.map(tileName).join(', ')}>
           {tax.now

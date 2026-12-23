@@ -1900,6 +1900,162 @@
       },
       "kind": "instant",
       "needsCharacter": "C30"
+    },
+    {
+      "id": "EV91",
+      "name": "Đội tuyển vô địch, cả phố đổ ra đường",
+      "effect": {
+        "type": "character_skill_ready",
+        "character": "C31",
+        "orGain": 80,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C31"
+    },
+    {
+      "id": "EV92",
+      "name": "Đi bão vượt đèn đỏ, cả đoàn bị phạt",
+      "effect": {
+        "type": "character_pays",
+        "character": "C31",
+        "amount": 80,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C31"
+    },
+    {
+      "id": "EV93",
+      "name": "Nhọ quá hóa may, trúng tờ vé số",
+      "effect": {
+        "type": "character_gain",
+        "character": "C32",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C32"
+    },
+    {
+      "id": "EV94",
+      "name": "Vừa rửa xe thì trời đổ mưa",
+      "effect": {
+        "type": "character_pays",
+        "character": "C32",
+        "amount": 60,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C32"
+    },
+    {
+      "id": "EV95",
+      "name": "Nắng 40 độ, cả phố ngồi trà đá",
+      "effect": {
+        "type": "all_pay_character",
+        "character": "C33",
+        "amount": 20,
+        "fallback": {
+          "type": "all_pay",
+          "amount": 20,
+          "to": "fund"
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C33"
+    },
+    {
+      "id": "EV96",
+      "name": "Phường ra quân dẹp vỉa hè",
+      "effect": {
+        "type": "character_pays",
+        "character": "C33",
+        "amount": 80,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C33"
+    },
+    {
+      "id": "EV97",
+      "name": "Chợ Tết đông nghịt khách",
+      "effect": {
+        "type": "character_gain",
+        "character": "C34",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C34"
+    },
+    {
+      "id": "EV98",
+      "name": "Bà trùm lì xì cả chợ lấy may",
+      "effect": {
+        "type": "character_pays_each",
+        "character": "C34",
+        "total": 100,
+        "roundTo": 10,
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C34"
+    },
+    {
+      "id": "EV99",
+      "name": "Clip độ xe triệu view, hãng tài trợ",
+      "effect": {
+        "type": "character_gain",
+        "character": "C35",
+        "amount": 120,
+        "fallback": {
+          "type": "bank_pays_all",
+          "amount": 20
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C35"
+    },
+    {
+      "id": "EV100",
+      "name": "Đăng kiểm không qua, xe độ về nguyên bản",
+      "effect": {
+        "type": "character_pays",
+        "character": "C35",
+        "amount": 80,
+        "to": "fund",
+        "fallback": {
+          "type": "drawer_gain",
+          "amount": 30
+        }
+      },
+      "kind": "instant",
+      "needsCharacter": "C35"
     }
   ]
 }

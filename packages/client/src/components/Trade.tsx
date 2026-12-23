@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { speculationOf, tradeSuggestions, whyCantPropose, type PlayerState, type PublicState, type Trade as TradeT, type TradeBundle } from '@hanoi-monopoly/engine';
+import { beingSold, idleTaxOf, speculationOf, tradeSuggestions, whyCantPropose, type PlayerState, type PublicState, type Trade as TradeT, type TradeBundle } from '@hanoi-monopoly/engine';
 import { groupName, money, t, teamName, tileName } from '../i18n/vi';
 import { D } from '../lib/gameData';
 import { tradePreview } from '../lib/tradePreview';
@@ -118,6 +118,7 @@ export function Trade({
   // What is sent is exactly what is ticked on screen.
   const offer = visibleBundle(state, self.id, give);
   const request = other ? visibleBundle(state, other.id, get) : fill();
+  const selling = soldNow(state, offer, request);
   const empty = (b: TradeBundle) => !b.cash && !b.properties.length && !b.jailCards.length;
 
   const send = () => {
@@ -136,7 +137,8 @@ export function Trade({
     setReplaces(undefined);
   };
   const hoard = speculationOf(state, self.id, D);
-  const suggestions = tips ? tradeSuggestions(state, self.id, D) : [];
+  const idle = idleTaxOf(state, self.id, D);
+  const suggestions = tips ? tradeSuggestions(state, self.id, D).filter((sg) => !soldNow(state, sg.offer, sg.request).length) : [];
   // Against offer spam: one waiting offer per partner, a few per turn.
   const block = partner ? whyCantPropose(state, self.id, partner.to, D, !!countering) : null;
 
@@ -144,6 +146,7 @@ export function Trade({
     <Modal title={t.trade.title} onClose={onClose} wide>
       <Coach state={state} room={room} scope="trade" />
       {team && <p className="muted">{t.trade.teamHint}</p>}
+      {!!idle?.amount && <p className="table-note">{t.trade.idleTax(idle.tiles.map((x) => tileName(x.id)).join(', '), money(idle.amount), idle.rising)}</p>}
       {hoard.now && hoard.amount > 0 && (
         <p className="table-note">{t.trade.speculation(hoard.tiles.map(tileName).join(', '), money(hoard.amount))}</p>
       )}
@@ -250,7 +253,8 @@ export function Trade({
           )}
           <p className="muted">{t.trade.expires}</p>
           {block && <p className="trade-warn">{t.trade.limit[block](partner ? partner.label : '', D.config.tradeLimits?.perPartnerPerTurn ?? 0)}</p>}
-          <button className="primary" disabled={!partner || !other || !!block || (empty(offer) && empty(request))} onClick={send}>
+          {selling.length > 0 && <p className="trade-warn">{t.trade.waitSelling(selling.map(tileName).join(', '))}</p>}
+          <button className="primary" disabled={!partner || !other || !!block || selling.length > 0 || (empty(offer) && empty(request))} onClick={send}>
             {countering ? t.trade.sendCounter : t.trade.send}
           </button>
         </>
@@ -294,11 +298,12 @@ function Column(props: {
               <input
                 type="checkbox"
                 checked={bundle.properties.includes(id)}
-                disabled={builtUp(state, id) && !bundle.properties.includes(id)}
+                disabled={(builtUp(state, id) || beingSold(state, id, D)) && !bundle.properties.includes(id)}
                 onChange={() => toggle(id)}
               />
               {tileName(id)}
               {builtUp(state, id) && <span className="muted"> ({t.trade.built})</span>}
+              {beingSold(state, id, D) && <span className="muted"> ({t.trade.selling})</span>}
               {tag(id) && <span className="muted"> · {tag(id)}</span>}
               {own.mortgaged && <span className="muted"> ({t.tile.mortgaged})</span>}
               {own.mortgaged && props.unmortgage && bundle.properties.includes(id) && (
@@ -357,6 +362,9 @@ export function bundleText(b: TradeBundle): string {
   );
 }
 
+/** Tiles of a deal that the engine will not let change hands just now. */
+const soldNow = (state: PublicState, ...deal: { properties: string[] }[]) => deal.flatMap((b) => b.properties).filter((id) => beingSold(state, id, D));
+
 function Summary({ trade }: { trade: TradeT }) {
   return (
     <span>
@@ -396,6 +404,7 @@ function Incoming({ trade, state, room, onCounter }: { trade: TradeT; state: Pub
   const self = me(room, state)!;
   const mortgaged = trade.offer.properties.filter((id) => state.ownables[id].mortgaged);
   const [unmortgage, setUnmortgage] = useState<string[]>([]);
+  const selling = soldNow(state, trade.offer, trade.request);
   return (
     <div className="trade-offer incoming">
       <div>
@@ -413,8 +422,9 @@ function Incoming({ trade, state, room, onCounter }: { trade: TradeT; state: Pub
           {t.trade.unmortgageNow} {tileName(id)} ({money(unmortgageCost(state, self.id, id))})
         </label>
       ))}
+      {selling.length > 0 && <p className="trade-warn">{t.trade.waitSelling(selling.map(tileName).join(', '))}</p>}
       <div className="buttons">
-        <button className="primary" onClick={() => act({ type: 'respondTrade', tradeId: trade.id, accept: true, unmortgage })}>
+        <button className="primary" disabled={selling.length > 0} onClick={() => act({ type: 'respondTrade', tradeId: trade.id, accept: true, unmortgage })}>
           {t.trade.accept}
         </button>
         <button onClick={onCounter}>{t.trade.counter}</button>

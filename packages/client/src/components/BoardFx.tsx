@@ -394,6 +394,13 @@ export function moneyReason(events: GameEvent[], player: string, mates: string[]
         break;
       case 'auctionEnded':
         if (his(e.winner)) consider(amount, t.money.bought(tileName(e.propertyId as string)));
+        else if (his(e.seller)) consider(e.toSeller as number, t.money.foreclosed(tileName(e.propertyId as string)));
+        break;
+      case 'marketSold':
+        if (his(e.player)) consider(amount, t.money.marketSold(tileName(e.propertyId as string)));
+        break;
+      case 'marketBought':
+        if (his(e.player)) consider(amount, t.money.bought(tileName(e.propertyId as string)));
         break;
       case 'forceBought':
         if (his(e.player)) consider(amount, t.money.bought(tileName(e.propertyId as string)));
@@ -604,7 +611,7 @@ export function SicboResult({ room }: { room: RoomView }) {
 /** "Lan tung 3 + 4 = 7" in big type once the dice have landed (no misreading the 3D dice). */
 export function DiceResult({ room }: { room: RoomView }) {
   const game = useStore((s) => s.game);
-  const [shown, setShown] = useState<{ player: string; dice: number[]; at: number } | null>(null);
+  const [shown, setShown] = useState<{ player: string; dice: number[]; at: number; doubles: boolean; dropped?: number } | null>(null);
   const landing = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => {
     const roll = movementRoll(game?.events ?? []);
@@ -614,7 +621,11 @@ export function DiceResult({ room }: { room: RoomView }) {
     // the two are thrown again after it (`extra`).
     const thrown = roll.extra === undefined ? (roll.dice as number[]) : [...(roll.dice as number[]), roll.extra as number];
     const dice = (roll.purpose === 'thirdDie' ? game?.state.turn.dice : null) ?? thrown;
-    const show = () => setShown({ player: roll.player as string, dice, at: Date.now() });
+    // Xe đua: the first two of its three dice make the double.
+    const pair = roll.vehicle === undefined ? dice : (roll.dice as number[]);
+    // A lone die and Bay nhanh's are no double either.
+    const doubles = roll.purpose !== 'thirdDie' && pair.length === 2 && pair[0] === pair[1];
+    const show = () => setShown({ player: roll.player as string, dice, at: Date.now(), doubles, dropped: roll.dropped as number | undefined });
     landing.current = setTimeout(show, store.get().board3d ? DICE_MS : 0);
   }, [game]);
   useEffect(() => () => clearTimeout(landing.current), []);
@@ -625,11 +636,13 @@ export function DiceResult({ room }: { room: RoomView }) {
   }, [shown?.at]);
   if (!shown) return null;
   const sum = shown.dice.reduce((a, b) => a + b, 0);
-  const doubles = shown.dice.length === 2 && shown.dice[0] === shown.dice[1];
   return (
     <div className="dice-result" key={shown.at} role="status">
-      <span>{t.diceResult(nameOf(room, shown.player), shown.dice, sum)}</span>
-      {doubles && <strong>{t.doubles}</strong>}
+      <span>
+        {t.diceResult(nameOf(room, shown.player), shown.dice, sum)}
+        {shown.dropped !== undefined && ` ${t.diceDropped(shown.dropped)}`}
+      </span>
+      {shown.doubles && <strong>{t.doubles}</strong>}
     </div>
   );
 }

@@ -56,12 +56,12 @@ describe('setting up', () => {
   it('numbers meant for Song nhân vật apply only there', () => {
     const d: GameData = {
       ...D,
-      characters: { ...D.characters, C19: { ...D.characters.C19, byMode: [{ dual: true, skill: { cooldownRounds: 99 } }] } },
+      characters: { ...D.characters, C18: { ...D.characters.C18, byMode: [{ dual: true, skill: { cooldownRounds: 99 } }] } },
     };
-    expect(characterFor(d, 'C19', 2, { dual: true }).skill.cooldownRounds).toBe(99);
-    expect(characterFor(d, 'C19', 2, {}).skill.cooldownRounds).toBe(D.characters.C19.skill.cooldownRounds);
-    const g = dual([['C19', 'C05'], ['C01', 'C02']], {}, d).setCurrent('p1');
-    g.do({ type: 'useSkill', player: 'p1', skill: 'tax_audit', target: 'p2' });
+    expect(characterFor(d, 'C18', 2, { dual: true }).skill.cooldownRounds).toBe(99);
+    expect(characterFor(d, 'C18', 2, {}).skill.cooldownRounds).toBe(D.characters.C18.skill.cooldownRounds);
+    const g = dual([['C18', 'C05'], ['C01', 'C02']], {}, d).setCurrent('p1');
+    g.do({ type: 'useSkill', player: 'p1', skill: 'stream_fundraiser' });
     expect(g.p('p1').skillCooldown).toBe(99);
   });
 });
@@ -114,40 +114,40 @@ describe('traits of both characters', () => {
 });
 
 describe('two skills', () => {
-  const audit = { type: 'useSkill', player: 'p1', skill: 'tax_audit', target: 'p2' } as const;
+  const stream = { type: 'useSkill', player: 'p1', skill: 'stream_fundraiser' } as const;
   const block = { type: 'useSkill', player: 'p1', skill: 'block_rent', target: 'p2' } as const;
 
   it('each is used and recharges on its own', () => {
-    const g = dual([['C19', 'C04'], ['C01', 'C02']]).setCurrent('p1');
+    const g = dual([['C18', 'C04'], ['C01', 'C02']]).setCurrent('p1');
     g.do(block);
     expect(g.p('p1').second).toMatchObject({ skillUsed: true, skillCooldown: D.characters.C04.skill.cooldownRounds });
     expect(g.p('p1').skillUsed).toBe(false);
     expect(() => g.do(block)).toThrow(RuleError);
-    g.do(audit);
-    expect(g.p('p1')).toMatchObject({ skillUsed: true, skillCooldown: D.characters.C19.skill.cooldownRounds });
+    g.do(stream);
+    expect(g.p('p1')).toMatchObject({ skillUsed: true, skillCooldown: D.characters.C18.skill.cooldownRounds });
     // Back after their own number of turns, each announced by its type.
     const ready: string[] = [];
-    for (let i = 0; i < Math.max(D.characters.C04.skill.cooldownRounds, D.characters.C19.skill.cooldownRounds); i++) {
+    for (let i = 0; i < Math.max(D.characters.C04.skill.cooldownRounds, D.characters.C18.skill.cooldownRounds); i++) {
       for (const id of ['p1', 'p2']) {
         g.setCurrent(id);
         g.s.turn.phase = 'end';
         for (const e of g.do({ type: 'endTurn', player: id })) if (e.type === 'skillReady' && e.player === 'p1') ready.push(e.skill as string);
       }
     }
-    expect(ready).toEqual(['block_rent', 'tax_audit']);
+    expect(ready.sort()).toEqual(['block_rent', 'stream_fundraiser']);
     expect(g.p('p1').skillUsed || g.p('p1').second!.skillUsed).toBe(false);
   });
 
   it('the player says which one; nothing said means the first character’s; never somebody else’s', () => {
-    const g = dual([['C19', 'C04'], ['C01', 'C02']]).setCurrent('p1');
+    const g = dual([['C18', 'C04'], ['C01', 'C02']]).setCurrent('p1');
     expect(() => g.do({ type: 'useSkill', player: 'p1', skill: 'buyout', propertyId: 'P01' })).toThrow(/No such skill/);
     g.do({ type: 'useSkill', player: 'p1', target: 'p2' });
-    expect(has(g.events, 'skillUsed', { skill: 'tax_audit' })).toBe(true);
+    expect(has(g.events, 'skillUsed', { skill: 'stream_fundraiser' })).toBe(true);
     expect(() => G.create([null, null]).setCurrent('p1').do({ type: 'useSkill', player: 'p1' })).toThrow(/No such skill/);
   });
 
   it('an effect belongs to the character whose skill made it', () => {
-    const g = dual([['C19', 'C04'], ['C01', 'C02']]).setCurrent('p1');
+    const g = dual([['C18', 'C04'], ['C01', 'C02']]).setCurrent('p1');
     g.do(block);
     expect(g.s.activeEffects.map((e) => e.source)).toEqual([{ kind: 'skill', character: 'C04' }]);
   });

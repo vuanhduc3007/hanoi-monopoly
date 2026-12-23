@@ -1,4 +1,4 @@
-import { concertSellsOn, landRush, landRushOn, speculationOf, landRushLone, ownerRentFactorOf, powerPairOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
+import { concertSellsOn, idleTaxOf, landRush, landRushOn, speculationOf, landRushLone, ownerRentFactorOf, powerPairOf, salaryOf, taxOf, worksOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { money, pct, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
@@ -6,6 +6,7 @@ import { forSale, hotelLevel, me, nameOf, ownedBy, skillsOf, traitOf, unmortgage
 import type { RoomView } from '../net/protocol';
 import { SIGN, tileEffects } from '../lib/tileEffects';
 import { sourceName, untilText } from './ActiveEffects';
+import { stallSaid } from './Board';
 import { Modal } from './Modal';
 import { ForceBuy, MortgageBuy } from './MortgageBuy';
 import { TeamTag } from './TeamTag';
@@ -67,6 +68,8 @@ export function TileDetail({
   const houses = own?.level ? here : rush;
   const held2 = D.economy.landRushHeld ?? 1;
   const hoarder = own?.owner ? speculationOf(state, own.owner, D) : null;
+  const idle = own?.owner ? idleTaxOf(state, own.owner, D)?.tiles.find((x) => x.id === tile.ref) : undefined;
+  const stallHost = state.players.find((p) => p.stall?.position === pos && !p.bankrupt);
   const hoarded = !!def?.group && !!hoarder?.now && hoarder.tiles.includes(tile.ref);
   // …and what the owner's characters add (Chủ trọ's groups, Tăng giá phòng but not on a hotel,
   // Tiếp viên's airport, Tù nhân while he is in jail…).
@@ -97,6 +100,7 @@ export function TileDetail({
           {(tile.ref === 'GO' || tile.ref === 'PARK') && <p className="muted">{t.tile.heritage}</p>}
         </>
       )}
+      {stallHost && <p>🍵 {stallSaid(state, room, stallHost.id)}</p>}
       {def && (
         <table className="detail">
           <tbody>
@@ -116,6 +120,13 @@ export function TileDetail({
                 <td colSpan={2} className="tile-rush">
                   🔥 {t.tile.landRush(rush)}
                   {own.owner && <> · {here > 1 ? t.tile.landRushOn(here) : t.tile.landRushLone}</>}
+                </td>
+              </tr>
+            )}
+            {idle && (
+              <tr>
+                <td colSpan={2} className="tile-rush">
+                  🟥 {t.tile.idle(own.stamps ?? 0, money(idle.amount))}
                 </td>
               </tr>
             )}

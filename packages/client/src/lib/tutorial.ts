@@ -5,7 +5,7 @@
  * applies and has not been seen yet; the texts live in i18n/vi.ts.
  */
 import type { GameEvent, PlayerState, PublicState } from '@hanoi-monopoly/engine';
-import { charactersOf, landRush, mortgageOffer, salaryOf, speculationOf, whyCantBuild } from '@hanoi-monopoly/engine';
+import { auctionFloor, charactersOf, idleTaxOf, landRush, mortgageOffer, salaryOf, speculationOf, whyCantBuild } from '@hanoi-monopoly/engine';
 import { D } from './gameData';
 import { forSale, hotelLevel, offersFor, ownedBySide, sideTiles, unmortgageCost } from './selectors';
 
@@ -86,7 +86,7 @@ export const TIPS: Tip[] = [
     target: 'auction',
     when: (c) => {
       const p = c.state.pending;
-      return p?.type === 'auction' && p.eligible.includes(c.self.id) ? { tile: p.propertyId } : null;
+      return p?.type === 'auction' && p.eligible.includes(c.self.id) ? { tile: p.propertyId, ...(p.seller ? { seller: c.name(p.seller), floor: auctionFloor(D, p) } : {}) } : null;
     },
   },
   {
@@ -211,7 +211,25 @@ export const TIPS: Tip[] = [
         factor: rush.factor > 1 ? rush.factor : rush.next.factor,
         round: rush.next.round,
         every: D.economy.landRush!.everyRounds,
+        idle: !!idleTaxOf(c.state, c.self.id, D),
       };
+    },
+  },
+  {
+    id: 'idleTax',
+    scope: 'game',
+    target: 'trade',
+    when: (c) => {
+      const due = idleTaxOf(c.state, c.self.id, D);
+      return due?.amount ? { count: due.tiles.length, amount: due.amount, rising: due.rising } : null;
+    },
+  },
+  {
+    id: 'market',
+    scope: 'game',
+    when: (c) => {
+      const p = c.state.pending;
+      return p?.type === 'marketPick' && p.waiting.includes(c.self.id) ? { host: c.name(p.host) } : null;
     },
   },
   {

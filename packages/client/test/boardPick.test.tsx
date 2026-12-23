@@ -73,6 +73,12 @@ function table(character: string, teams = false): GameState {
   s.ownables.P15.mortgaged = true;
   s.ownables.P09.mortgaged = true;
   s.ownables.P12.solar = 'u4';
+  if (character === 'C19') {
+    // Orange is idle land: all sold, nobody holds it whole.
+    give('u4', 0, 'P11');
+    s.ownables.P10.stamps = 3;
+    s.ownables.P11.stamps = 1;
+  }
   s.players[0].position = 3;
   s.players[0].cash = character === 'C01' ? 700 : 260; // Mua đứt is dear; otherwise some prices are out of reach
   return s;
@@ -106,8 +112,8 @@ afterEach(() => {
 });
 
 describe('which tiles are lit', () => {
-  it('fourteen skills are chosen on the board', () => {
-    expect(new Set(pickers.map(([, s]) => s)).size).toBe(14);
+  it('sixteen skills are chosen on the board', () => {
+    expect(new Set(pickers.map(([, s]) => s)).size).toBe(16);
   });
 
   for (const teams of [false, true]) {
@@ -135,7 +141,7 @@ describe('which tiles are lit', () => {
         return lit;
       };
       const ref = (pos: number) => D.board[pos].ref;
-      if (['travel', 'sail', 'stroll'].includes(skill)) check({ skill }, (position) => ({ position }));
+      if (['travel', 'sail', 'stroll', 'move_stall'].includes(skill)) check({ skill }, (position) => ({ position }));
       else if (skill === 'flood') expect(tileChoices(view, room(4), self, { skill }).size).toBe(D.board.length);
       else if (skill === 'rent_multiplier') check({ skill }, (pos) => (D.ownables[ref(pos)]?.group ? { group: D.ownables[ref(pos)].group } : null));
       else if (skill === 'move_house') {

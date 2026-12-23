@@ -49,7 +49,9 @@
     "hostAwaySec": 20,
     "sicboBetSec": 10,
     "gambleSec": 15,
-    "drawRevealSec": 1.2
+    "drawRevealSec": 1.2,
+    "marketPickSec": 15,
+    "marketBuySec": 10
   },
   "animation": {
     "diceMs": 1100,

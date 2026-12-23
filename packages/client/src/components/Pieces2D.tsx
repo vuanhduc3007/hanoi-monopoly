@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { t } from '../i18n/vi';
-import { colorOf, currentPlayer, nameOf } from '../lib/selectors';
+import { colorOf, currentPlayer, nameOf, vehicleOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { store } from '../store';
 import { ARREST_MS, PULL_MS, planFromEvents, stepMs, type Step } from '../three/path';
@@ -164,7 +164,7 @@ export function Pieces2D({ state, room }: { state: PublicState; room: RoomView }
             }`}
             style={style}
           >
-            <Token character={p.character} name={nameOf(room, p.id)} color={colorOf(room, p.id)} size={size} />
+            <Token character={p.character} variant={vehicleOf(state, p)} name={nameOf(room, p.id)} color={colorOf(room, p.id)} size={size} />
             {me && <span className="piece-you">{t.you.toUpperCase()}</span>}
           </div>
         );

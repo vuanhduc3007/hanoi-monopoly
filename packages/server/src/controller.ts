@@ -8,7 +8,7 @@ import {
   type Action,
   actorOf,
   applyAction,
-  auctionStartBid,
+  auctionFloor,
   autoBoard,
   type BoardId,
   botActionFor,
@@ -232,6 +232,8 @@ export class GameController {
   private abandonTimer: Timer | null = null;
   private turnNumber = 0;
   private turnStartedAt = 0;
+  /** Since when the turn waits for somebody else (a market, an auction, another player's rent). */
+  private othersSince: number | null = null;
   /** Whose turn `turnNumber` is (for AFK accounting). */
   private turnPlayer: string | null = null;
   /** That player did something by hand during the turn. */
@@ -1040,6 +1042,12 @@ export class GameController {
     const pend = s.pending;
     const t = this.timers;
     const a = this.d.economy.auction;
+    // The turn's own clock does not run while the others decide.
+    if (this.othersDecide()) this.othersSince ??= this.clock.now();
+    else if (this.othersSince !== null) {
+      this.turnStartedAt += this.clock.now() - Math.max(this.othersSince, this.turnStartedAt);
+      this.othersSince = null;
+    }
     if (pend?.type === 'auction') {
       const bid = `auction:${pend.propertyId}:${pend.highBid}:${pend.highBidder}`;
       const open = this.mayBeRaised(pend);
@@ -1065,6 +1073,8 @@ export class GameController {
         payTax: ['rent', t.payRentSec ?? t.buyDecisionSec],
         gamble: ['decision', t.gambleSec ?? t.buyDecisionSec],
         sicboBet: ['decision', t.sicboBetSec ?? t.buyDecisionSec],
+        marketPick: ['decision', t.marketPickSec ?? t.buyDecisionSec],
+        marketBuy: ['decision', t.marketBuySec ?? t.buyDecisionSec],
       };
       const [k, sec] = byType[pend.type] ?? ['decision', t.buyDecisionSec];
       kind = k;
@@ -1086,10 +1096,20 @@ export class GameController {
     this.setDecision(key, kind, ms, () => this.onDecisionTimeout());
   }
 
+  /** The game waits for somebody who is not the player whose turn it is. */
+  private othersDecide(): boolean {
+    const s = this.state!;
+    const pend = s.pending;
+    if (!pend) return false;
+    const now = s.players[s.turn.current].id;
+    if (pend.type === 'auction') return true;
+    return 'waiting' in pend ? pend.waiting.some((id) => id !== now) : pend.player !== now;
+  }
+
   /** Someone besides the leader may still bid: a person with the money who has not passed, a computer that wants to. */
   private mayBeRaised(pend: Extract<GameState['pending'], { type: 'auction' }>): boolean {
     const s = this.state!;
-    const min = pend.highBidder ? pend.highBid + this.d.economy.auction.minIncrement : auctionStartBid(this.d, pend.propertyId);
+    const min = pend.highBidder ? pend.highBid + this.d.economy.auction.minIncrement : auctionFloor(this.d, pend);
     const leader = s.players.find((p) => p.id === pend.highBidder);
     return this.seats.some((seat) => {
       const p = s.players.find((x) => x.id === seat.id)!;
@@ -1143,7 +1163,7 @@ export class GameController {
     const people = this.people();
     if (people.length !== 1 || people[0].control !== 'human') return false;
     const pend = this.phase === 'playing' ? this.state?.pending : null;
-    if (pend?.type === 'sicboBet') return pend.waiting.includes(people[0].id);
+    if (pend?.type === 'sicboBet' || pend?.type === 'marketPick') return pend.waiting.includes(people[0].id);
     return actor === people[0].id;
   }
 

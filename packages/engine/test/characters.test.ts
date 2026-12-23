@@ -38,10 +38,12 @@ describe('character data', () => {
       'auction_discount', 'flash_sale', 'rent_bonus_groups', 'raise_rent', 'move_house',
       'loan_shark', 'forced_loan', 'portal',
       // C18–C20: test/characters4.test.ts
-      'opponent_go_donation', 'stream_fundraiser', 'tax_share', 'tax_multiplier', 'tax_audit', 'rewind', 'revive',
+      'opponent_go_donation', 'stream_fundraiser', 'rewind', 'revive',
       // C12 / C16 reworked, C21–C30: test/characters5.test.ts
       'build_fee', 'debtor_rent', 'jail_bounty', 'jail_choice', 'arrest', 'salary_growth', 'tour', 'rent_discount_kinds', 'overtime',
       'jail_rent_bonus', 'jail_wage', 'self_jail', 'tile_works', 'forced_purchase', 'power_pair', 'solar_panel', 'flood',
+      // C19 reworked, C31–C35: test/characters6.test.ts
+      'idle_tax', 'foreclose', 'parade', 'bad_luck', 'burn_luck', 'tea_stall', 'move_stall', 'stall_fee', 'market', 'vehicle', 'gear_down',
       'show_fee', 'promote', 'sail', 'doubles_royalty', 'concert', 'airport_shuttle', 'rent_bonus_properties', 'third_die',
     ]);
     for (const ch of Object.values(D.characters)) {
@@ -61,7 +63,9 @@ describe('character data', () => {
       const g = G.create([id, id === 'C08' ? 'C05' : 'C08']).setCurrent('p1');
       const [salary, tax] = [salaryOf(g.s, 'p1', g.d), taxOf(g.s, 'p1', 'TAX1', g.d)];
       // One step short of GO: passes it and stops on the tax tile.
-      g.at('p1', 39).roll('p1', 2, 3);
+      // Dân độ xe begins with one die.
+      if (id === 'C35') g.at('p1', 39).roll('p1', 5);
+      else g.at('p1', 39).roll('p1', 2, 3);
       while (g.s.pending?.type === 'postRoll') g.do({ type: 'confirmRoll', player: 'p1' });
       if (g.s.pending?.type === 'gamble') g.do({ type: 'gamble', player: 'p1', pick: null });
       const passed = g.events.filter((e) => e.type === 'salary').reduce((m, e) => m + (e.amount as number), 0);

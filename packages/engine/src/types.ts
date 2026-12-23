@@ -68,11 +68,18 @@ export interface PlayerState {
     goPasses?: number;
     lapAdjustUsed?: boolean;
     adjustUses?: number;
+    luck?: number;
   };
   /** Đại Ái Tiên Tôn's Xuân Thu Thiền already used (once a game). */
   reviveUsed?: boolean;
   /** Chủ trọ's Tăng giá phòng: raises per property (they count while this player owns it). */
   rentBoosts?: Record<string, number>;
+  /** Thánh Nhọ: vía gathered and not burnt yet. */
+  luck?: number;
+  /** Dân độ xe: the older vehicle (index of `stages`) his next roll is made with. */
+  gear?: number;
+  /** Bà trà đá's stall: board index, extra chairs, guests since her last turn; shut until her next one. */
+  stall?: { position: number; chairs: number; guests: number; shut?: true };
 }
 
 export interface Debt {
@@ -96,6 +103,8 @@ export interface OwnableState {
   works?: number;
   /** Phú thợ điện's solar panel: a share of every rent paid here is his until the game ends (onRentPaid). */
   solar?: PlayerId;
+  /** Cán bộ thuế: red stamps on idle land. */
+  stamps?: number;
 }
 
 /** Card / character effect description, straight from JSON. */
@@ -164,7 +173,8 @@ export type Task =
   | { t: 'goToJail'; player: PlayerId; asked?: true }
   | { t: 'leaveJail'; player: PlayerId; how?: string }
   | { t: 'offerBuy'; player: PlayerId; propertyId: string }
-  | { t: 'auction'; propertyId: string }
+  /** `seller`: a forced sale (Cưỡng chế) from `floor` up; without, the bank sells. */
+  | { t: 'auction'; propertyId: string; seller?: PlayerId; floor?: number }
   | { t: 'gain'; player: PlayerId; amount: number; reason: string }
   | { t: 'inheritMortgage'; player: PlayerId; propertyId: string }
   | { t: 'afterRoll'; player: PlayerId };
@@ -177,9 +187,12 @@ export type Pending =
       highBid: number;
       highBidder: PlayerId | null;
       eligible: PlayerId[];
+      /** Cưỡng chế: whose tile it is (the money is his) and the lowest first bid. */
+      seller?: PlayerId;
+      floor?: number;
     }
-  /** `extra`: Bay nhanh's third die, already rolled. */
-  | { type: 'postRoll'; player: PlayerId; dice: number[]; context: 'normal' | 'jail'; extra?: number }
+  /** `extra`: a third die on top of the two (Bay nhanh, xe đua); `vehicle`: what Dân độ xe rolled with. */
+  | { type: 'postRoll'; player: PlayerId; dice: number[]; context: 'normal' | 'jail'; extra?: number; vehicle?: number }
   | { type: 'chooseCard'; player: PlayerId; deck: DeckName; options: string[] }
   /**
    * Landed on someone's property: the payer presses "Trả tiền" (or uses Ăn vạ when `discount`,
@@ -195,6 +208,18 @@ export type Pending =
   | { type: 'eventCancel'; player: PlayerId; drawer: PlayerId; cardId: string }
   | { type: 'liquidation'; player: PlayerId; task: PayTask }
   | { type: 'inheritMortgage'; player: PlayerId; propertyId: string }
+  /**
+   * Bà trùm chợ's market being set up: `chooser` picks which of `options` the seller gives up.
+   * Everybody at the same time; the tiles are sold once `waiting` is empty.
+   */
+  | {
+      type: 'marketPick';
+      host: PlayerId;
+      picks: { seller: PlayerId; chooser: PlayerId; options: string[]; tile: string | null }[];
+      waiting: PlayerId[];
+    }
+  /** The market is open: `player` buys one tile of the stall or none, then the rest of the `line`. */
+  | { type: 'marketBuy'; host: PlayerId; player: PlayerId; stall: { id: string; from: PlayerId }[]; line: PlayerId[] }
   /** Con bạc: bet on this tax / fine / card payment (Liều ăn nhiều)? */
   | { type: 'gamble'; player: PlayerId; task: PayTask }
   /** Con bạc's Mở sòng: every opponent bets at the same time; the dice roll once `waiting` is empty. */
@@ -260,6 +285,10 @@ export interface GameState {
       fundPaid: number;
       blocked: boolean;
       promoted?: ActiveEffect[];
+      /** Red stamps on idle land when the turn began. */
+      stamps?: Record<string, number>;
+      /** The other players' stalls when the turn began. */
+      stalls?: Record<PlayerId, NonNullable<PlayerState['stall']>>;
     };
   };
   ownables: Record<string, OwnableState>;
@@ -334,7 +363,13 @@ export type Action =
       from?: string;
       /** Dâng nước: side of the board (0 starts at Hoàng thành). */
       side?: number;
+      /** Về số: index of the vehicle to roll with. */
+      stage?: number;
     }
+  /** Phiên chợ: which tile `seller` has to sell. */
+  | { type: 'marketPick'; player: PlayerId; seller: PlayerId; propertyId: string }
+  /** Phiên chợ: the tile he buys, or null for none. */
+  | { type: 'marketBuy'; player: PlayerId; propertyId: string | null }
   /** Ép mua lại: buy the tile a character has a claim on from an opponent (`forced_purchase`). */
   | { type: 'forceBuy'; player: PlayerId; propertyId: string }
   /** Short of cash for a debt: borrow the shortfall from Tín dụng đen. */

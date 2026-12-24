@@ -3,6 +3,8 @@ import {
   applyActionInPlace,
   botAction,
   botActionFor,
+  characterFor,
+  defaultData,
   concertTicketOf,
   createGame,
   forceBuyOffer,
@@ -292,6 +294,14 @@ describe('C22 Hướng dẫn viên du lịch', () => {
     }
   });
 
+  it('salary_growth: 20 more each time past the start, at every table size and in every mode', () => {
+    for (const n of [2, 3, 4, 5, 6, 7, 8])
+      for (const table of [{}, { teams: true }, { dual: true }]) {
+        const t = [...characterFor(defaultData, 'C22', n, table).passives].find((x) => x.type === 'salary_growth');
+        expect(t?.step, `${n} ${JSON.stringify(table)}`).toBe(20);
+      }
+  });
+
   it('tour: instead of rolling, straight to the start for the salary; opponents on the way buy a ticket', () => {
     const ticket = num(CH.C22.skill.ticket);
     const g = G.create(['C22', null, null, null]);
@@ -323,6 +333,16 @@ describe('C23 Kỹ thuật viên', () => {
     expect(g.s.turn.phase).toBe('roll');
     g.roll('p1', 2, 3);
     expect(g.p('p1').position).toBe(8);
+  });
+
+  it('overtime: rests for several of his own turns at every table, never every other turn', () => {
+    for (const n of [2, 3, 4, 5, 6, 7, 8])
+      for (const table of [{}, { teams: true }, { dual: true }]) {
+        expect(num(characterFor(defaultData, 'C23', n, table).skill.cooldownRounds), `${n} ${JSON.stringify(table)}`).toBeGreaterThanOrEqual(5);
+      }
+    const g = G.createWith(withCharacter('C23', { byTableSize: defaultData.characters.C23.byTableSize }), ['C23', null]);
+    g.setCurrent('p1').at('p1', 0).rig(1, 2).do({ type: 'useSkill', player: 'p1' });
+    expect(g.p('p1').skillCooldown).toBe(num(characterFor(defaultData, 'C23', 2).skill.cooldownRounds));
   });
 
   it('overtime: no tax, card or jail at that stop; unowned land may be bought, Văn Miếu still pays', () => {

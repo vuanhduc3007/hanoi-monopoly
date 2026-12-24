@@ -391,6 +391,7 @@ export function proposeTrade(
     tc.counts[key] = (tc.counts[key] ?? 0) + 1;
     c.s.tradeCounts = tc;
   }
+  c.s.offerRounds = { ...(c.s.offerRounds ?? {}), [`${sideKey(c, from.id)}>${sideKey(c, to.id)}`]: c.s.turn.round };
   // Only a valid counter-offer takes the old offer's place.
   if (old) {
     c.s.trades = c.s.trades.filter((x) => x.id !== old.id);
@@ -407,7 +408,7 @@ export function proposeTrade(
 export type ProposeBlock = 'open' | 'tooMany';
 
 /** A player's side: his team in team games, himself otherwise. */
-function sideKey(c: Ctx, id: string): string {
+export function sideKey(c: Ctx, id: string): string {
   const team = c.s.players.find((p) => p.id === id)?.team;
   return team !== undefined ? `t${team}` : id;
 }
@@ -502,14 +503,14 @@ function moveBundle(c: Ctx, giver: PlayerState, receiver: PlayerState, b: TradeB
   }
 }
 
-export function respondTrade(c: Ctx, p: PlayerState, tradeId: string, accept: boolean, toUnmortgage: string[] = []) {
+export function respondTrade(c: Ctx, p: PlayerState, tradeId: string, accept: boolean, toUnmortgage: string[] = [], reason?: string) {
   const offered = c.s.trades.find((x) => x.id === tradeId);
   if (!offered) fail('Unknown trade');
   // An offer to a team: any living member answers it for the team.
   if (offered.to !== p.id && !teammates(c, offered.to, p.id)) fail('Not your trade to answer');
   c.s.trades = c.s.trades.filter((x) => x.id !== tradeId);
   if (!accept) {
-    emit(c, 'tradeRejected', { tradeId, player: p.id });
+    emit(c, 'tradeRejected', { tradeId, player: p.id, from: offered.from, ...(reason ? { reason } : {}) });
     return;
   }
   const t: Trade = { ...offered, to: p.id };

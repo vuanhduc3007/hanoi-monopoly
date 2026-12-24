@@ -2,7 +2,7 @@ import type { GameData, GameEvent } from '@hanoi-monopoly/engine';
 
 const MOVEMENT_ROLLS = ['normal', 'jail', 'reroll', 'overtime', 'thirdDie'];
 /** Announcements in the middle of the board that people want to read. */
-const TO_READ = ['cardDrawn', 'sicbo', 'sicboRolled', 'landRush'];
+const TO_READ = ['cardDrawn', 'sicbo', 'sicboRolled', 'landRush', 'groupCompleted'];
 /** Skills the board shows in another way; every other one is announced once the pieces stand (client: lib/skillSays.ts). */
 export const SHOWN_OTHERWISE = ['arrest', 'self_jail', 'host_sicbo', 'reroll', 'third_die', 'free_build', 'buyout', 'flash_sale', 'buy_mortgaged'];
 const announced = (e: GameEvent) =>

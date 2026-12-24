@@ -53,7 +53,7 @@ export function Lobby({ room }: { room: RoomView }) {
         </span>
         {seat.id === room.you && <span className="tag">{t.you}</span>}
         {seat.host && <span className="tag">{t.host}</span>}
-        {seat.bot && <span className="tag tag-bot">{t.computer}</span>}
+        {seat.bot && <span className="tag tag-bot">{t.level.tag(s.botLevel ?? 'normal')}</span>}
         {!seat.connected && <span className="tag">{t.board.disconnected}</span>}
         {seat.learner && (
           <span className="tag tag-learner" title={t.tutorial.learnerTitle}>
@@ -163,6 +163,17 @@ export function Lobby({ room }: { room: RoomView }) {
             </Setting>
           )}
           {s.characters && s.draft === 'random' && <p className="muted setting-hint">{t.lobby.draftHint}</p>}
+          {room.seats.some((x) => x.bot) && (
+            <>
+              <Setting label={t.level.label}>
+                <select disabled={!host} value={s.botLevel ?? 'normal'} onChange={(e) => set({ botLevel: e.target.value })}>
+                  <option value="gentle">{t.level.gentle}</option>
+                  <option value="normal">{t.level.normal}</option>
+                </select>
+              </Setting>
+              <p className="muted setting-hint">{t.level.hint}</p>
+            </>
+          )}
           {(['characters', 'scholarshipFund', 'buildingLimit', 'landRush', 'allowSpectators'] as const).map((k) => (
             <Fragment key={k}>
               <Setting label={t.lobby[k]}>

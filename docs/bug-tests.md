@@ -204,6 +204,9 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Giao dịch vẫn cho bấm Chấp nhận, Gửi với ô đang bán ở chợ hay đấu giá, rồi báo lỗi tiếng Anh | `newcharacters6` (client) — *a tile being sold cannot be traded, and the panel says so* |
 | Về số vẫn dùng được khi Tắc đường (xe nào cũng một viên), mất kỹ năng vô ích | `characters6` — *gear_down is not spent while a card has everybody roll one die*; `newcharacters6` (client) |
 | Mẹo đấu giá, mẹo Sốt đất nói sai luật khi có Cán bộ thuế | `newcharacters6` (client) — *the auction of a seized tile and Sốt đất tell the rules…* |
+| Kỹ thuật viên: Tăng ca hồi quá nhanh, bàn 2 người cứ cách một lượt lại đi đôi | `characters5` — *overtime: rests for several of his own turns at every table* |
+| Trưởng đoàn đi bão gần như vô dụng ở bàn 2 người: một xúc xắc hiếm khi gặp được đối thủ duy nhất | `characters6` — *two players: two dice…*, *the bot weighs two dice…* |
+| Quán trà đá trên bàn cờ chỉ là emoji 🍵 nhỏ, khó nhìn | `newcharacters6` (client) — *quán trà đá on the board: a drawn stall…* |
 
 ## Chưa có test tự động
 

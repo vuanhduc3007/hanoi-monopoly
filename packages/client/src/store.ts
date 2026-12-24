@@ -3,7 +3,7 @@ import type { GameEvent, PublicState } from '@hanoi-monopoly/engine';
 import { t } from './i18n/vi';
 import { setBoard, setTableKind, setTablePlayers, setTeamSize } from './lib/gameData';
 import { nameOf } from './lib/selectors';
-import type { ChatMsg, ClockInfo, GameMsg, GameOverMsg, RoomView } from './net/protocol';
+import type { AwayMsg, ChatMsg, ClockInfo, GameMsg, GameOverMsg, RoomView } from './net/protocol';
 import { movementRoll } from './three/path';
 
 export interface LogLine {
@@ -59,6 +59,14 @@ export interface AppState {
   money: MoneyChange[];
   /** A player row was clicked: light up the tile they stand on for a moment. */
   spotlight: { player: string; at: number } | null;
+  /** Back after a computer played for us: "Trong lúc bạn vắng". */
+  away: AwayMsg | null;
+  /** This is the newcomer's Ván đầu tiên: short tips, one at a time. */
+  firstGame: boolean;
+  /** Đủ bộ: this colour group's tiles glow gold for a moment. */
+  glow: { group: string; until: number } | null;
+  /** The game just ended: the board stays up until then (skippable) before the results. */
+  endHold: number;
 }
 
 export const initialState: AppState = {
@@ -82,6 +90,10 @@ export const initialState: AppState = {
   board3d: false,
   money: [],
   spotlight: null,
+  away: null,
+  firstGame: false,
+  glow: null,
+  endHold: 0,
 };
 
 const LOG_MAX = 300;
@@ -143,6 +155,11 @@ export function receiveChat(m: ChatMsg, now = Date.now()): void {
     const name = m.spectator ? t.spectator : nameOf(s.room, m.from);
     return { chat: [...s.chat, { ...m, id: seq++, name, shownAt: now }].slice(-CHAT_MAX) };
   });
+}
+
+/** The board held after the game's end goes: the lobby and the results come up. */
+export function endTheHold(): void {
+  if (state.endHold) store.set({ endHold: 0, game: state.room?.phase === 'lobby' ? null : state.game });
 }
 
 export function pushToast(code: string, message?: string): void {

@@ -17,7 +17,12 @@ export function useGameSounds(me: string | null): void {
       seen.current = fresh[fresh.length - 1].id;
       const events = fresh.map((l) => l.event);
       const rolled = !!movementRoll(events);
-      const sounds = soundsFor(events, me);
+      // Team games: the winning team's members all won.
+      const sounds = soundsFor(events, me, (e) => {
+        const st = store.get().game?.state;
+        const team = st?.players.find((p) => p.id === me)?.team;
+        return e.team !== undefined && team !== undefined && team !== null ? e.team === team : e.winner === me;
+      });
       // Seen at once: the dice, a card or Sốt đất when no dice are in the air. The rest is heard when it shows.
       const now = sounds.filter((n) => n === 'dice' || (!rolled && (n === 'flip' || n === 'drum')));
       const ring = (names: SoundName[]) => names.forEach((name, i) => setTimeout(() => play(name), i * 180));

@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   beingSold,
+  characterFor,
+  defaultData,
   botAction,
   botActionFor,
   createGame,
@@ -220,6 +222,8 @@ describe('C19 Cán bộ thuế: foreclose', () => {
 });
 
 describe('C31 Trưởng đoàn đi bão: parade', () => {
+  /** A 2-player game with Đi bão's own numbers for that table. */
+  const two31 = () => G.createWith(withCharacter('C31', { byTableSize: defaultData.characters.C31.byTableSize }), ['C31', null]);
   const perHead = num(skill('C31').perHead);
   const use = { type: 'useSkill', player: 'p1' } as const;
 
@@ -231,7 +235,7 @@ describe('C31 Trưởng đoàn đi bão: parade', () => {
     expect(g.s.players.map((p) => p.position)).toEqual([16, 20, 20, 22]);
     expect(g.cash('p1')).toBe(c + 2 * perHead);
     expect(g.s.pending).toBeNull(); // the park does nothing to them
-    expect(paradePreview(G.create(['C31', null]).setCurrent('p1').at('p1', 0).at('p2', 3).s, 'p1', g.d).map((x) => x.swept.length)).toEqual([0, 0, 0, 1, 1, 1]);
+    expect(paradePreview(G.create(['C31', null, null]).setCurrent('p1').at('p1', 0).at('p2', 3).at('p3', 20).s, 'p1', g.d).map((x) => x.swept.length)).toEqual([0, 0, 0, 1, 1, 1]);
   });
 
   it('safe: on land of their own, and in jail', () => {
@@ -251,11 +255,39 @@ describe('C31 Trưởng đoàn đi bão: parade', () => {
   });
 
   it('ends at the start: they get their salary', () => {
-    const g = G.create(['C31', null]).setCurrent('p1').at('p1', 37).at('p2', 38).rig(6);
+    const g = G.create(['C31', null, null]).setCurrent('p1').at('p1', 37).at('p2', 38).at('p3', 20).rig(6);
     const c = g.cash('p2');
     g.do(use);
     expect(g.p('p2').position).toBe(0);
     expect(g.cash('p2')).toBe(c + SALARY);
+  });
+
+  it('two players: two dice, so the parade reaches 2–12 tiles, and more a head', () => {
+    const two = characterFor(defaultData, 'C31', 2).skill;
+    expect(num(two.dice)).toBe(2);
+    expect(num(two.perHead)).toBeGreaterThan(perHead);
+    expect(characterFor(defaultData, 'C31', 3).skill.dice ?? 1).toBe(1);
+    const g = two31().setCurrent('p1').at('p1', 10).at('p2', 18).rig(4, 5);
+    const c = g.cash('p1');
+    const ev = g.do(use);
+    expect(ev.find((e) => e.type === 'skillUsed' && e.skill === 'parade')).toMatchObject({ die: 9, position: 19, swept: ['p2'] });
+    expect(g.p('p2').position).toBe(19);
+    expect(g.cash('p1')).toBe(c + num(two.perHead));
+    // Every total two dice can show, nobody swept from 2 up to 8, then p2 (8 ahead) on.
+    const preview = paradePreview(two31().setCurrent('p1').at('p1', 10).at('p2', 18).s, 'p1', g.d);
+    expect(preview.map((x) => x.die)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(preview.map((x) => x.swept.length)).toEqual([0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]);
+  });
+
+  it('the bot weighs two dice by how often each total comes up', () => {
+    // p2 just within the longest rolls (11 ahead: 12 only, 1 way in 36): not worth using it.
+    const far = two31().setCurrent('p1').at('p1', 10).at('p2', 21);
+    startTurn(far, 'p1');
+    expect(botActionFor(far.s, 'p1', far.d)).not.toMatchObject({ type: 'useSkill' });
+    // 3 ahead: every total from 4 sweeps him (33 ways in 36).
+    const near = two31().setCurrent('p1').at('p1', 10).at('p2', 13);
+    startTurn(near, 'p1');
+    expect(botActionFor(near.s, 'p1', near.d)).toMatchObject({ type: 'useSkill', player: 'p1' });
   });
 
   it('not from jail', () => {

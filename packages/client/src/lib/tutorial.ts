@@ -338,10 +338,15 @@ export function tipById(id: string): Tip | undefined {
 }
 
 /** The tip to show now in this scope: the first one that applies and has not been seen. */
-export function nextTip(c: TipCtx, scope: TipScope, seen: ReadonlySet<string>): { tip: Tip; params: TipParams } | null {
+export function nextTip(
+  c: TipCtx,
+  scope: TipScope,
+  seen: ReadonlySet<string>,
+  only?: (id: string) => boolean,
+): { tip: Tip; params: TipParams } | null {
   if (c.self.bankrupt || c.state.status !== 'playing') return null;
   for (const tip of TIPS) {
-    if (tip.scope !== scope || seen.has(tip.id)) continue;
+    if (tip.scope !== scope || seen.has(tip.id) || (only && !only(tip.id))) continue;
     const params = tip.when(c);
     if (params) return { tip, params };
   }

@@ -1,8 +1,10 @@
 import { Client, type Room } from 'colyseus.js';
 import { gameVersion } from '@hanoi-monopoly/engine';
+import { t } from '../i18n/vi';
+import { D } from '../lib/gameData';
 import { tutorial } from '../lib/tutorialStore';
 import { pushToast, receiveChat, receiveGame, store } from '../store';
-import type { ChatMsg, ClientAction, ClockInfo, GameMsg, GameOverMsg, RoomView } from './protocol';
+import type { AwayMsg, ChatMsg, ClientAction, ClockInfo, GameMsg, GameOverMsg, RoomView } from './protocol';
 
 const ROOM_NAME = 'hanoi';
 /** Sent with every knock: the server refuses a page whose rules are not its own, with this code. */
@@ -18,6 +20,10 @@ const SECRET_KEY = 'hanoi-monopoly:secret';
 const LAST_KEY = 'hanoi-monopoly:last';
 /** Room code → seat secret for recent rooms, so re-entering a code in a new tab takes the seat back. */
 const SEATS_KEY = 'hanoi-monopoly:seats';
+/** Set once this browser has been in a game: the next visits open on the usual home page. */
+const PLAYED_KEY = 'hanoi-monopoly:played';
+/** This tab's Ván đầu tiên room, so a reload keeps its short tips. */
+const FIRST_KEY = 'hanoi-monopoly:first';
 /**
  * Game server address: VITE_SERVER_URL if set; in a production build the
  * page's own origin (the server also serves the client, e.g. on Render);
@@ -182,6 +188,23 @@ function forget(): void {
   local()?.removeItem(LAST_KEY);
 }
 
+/** Never in a game from this browser: the first visit shows "Bạn muốn làm ai?". */
+export function firstVisit(): boolean {
+  try {
+    return !localStorage.getItem(PLAYED_KEY) && !localStorage.getItem(SEATS_KEY);
+  } catch {
+    return false;
+  }
+}
+
+function markPlayed(): void {
+  try {
+    localStorage.setItem(PLAYED_KEY, '1');
+  } catch {
+    /* ignore */
+  }
+}
+
 export function savedName(): string {
   try {
     return localStorage.getItem(NAME_KEY) ?? '';
@@ -221,9 +244,10 @@ function attach(r: Room, secret: string): void {
     // Only a seat is worth coming back to (a spectator must not overwrite it).
     if (m.role === 'player') {
       rememberSeat(r.roomId, secret);
+      markPlayed();
       r.send('learner', { on: tutorial.get().enabled });
     }
-    store.set({ role: m.role });
+    store.set({ role: m.role, firstGame: storage()?.getItem(FIRST_KEY) === r.roomId });
   });
   r.onMessage('room', (raw: RoomView) => {
     if (room !== r) return; // still on its way when we left
@@ -231,11 +255,14 @@ function attach(r: Room, secret: string): void {
       ...raw,
       picking: raw.picking && { ...raw.picking, clock: localClock(raw.picking.clock) },
     };
+    const hold = D.config.moments?.endHoldMs ?? 0;
     store.set((s) =>
       m.phase === 'lobby' && s.room && s.room.phase !== 'lobby'
         ? {
             room: m,
-            game: null,
+            // The board stays a moment on the last move (the knock-out), then the results.
+            game: s.gameOver && hold > 0 ? s.game : null,
+            endHold: s.gameOver && hold > 0 && s.game ? Date.now() + hold : 0,
             clock: null,
             log: [],
             gameOver: null,
@@ -245,7 +272,7 @@ function attach(r: Room, secret: string): void {
             lastResult: s.gameOver ? { over: s.gameOver, state: s.game?.state ?? null, room: s.room } : null,
           }
         : m.phase !== 'lobby' && s.lastResult
-          ? { room: m, lastResult: null }
+          ? { room: m, lastResult: null, endHold: 0 }
           : { room: m },
     );
   });
@@ -258,6 +285,11 @@ function attach(r: Room, secret: string): void {
   r.onMessage('picked', () => undefined);
   r.onMessage('botTakeover', () => undefined);
   r.onMessage('humanBack', () => undefined);
+  r.onMessage('away', (m: AwayMsg) => store.set({ away: m }));
+  r.onMessage('seatTaken', (m: { seat: string; bot: number | null; name: string | null }) => {
+    const bot = m.bot ? t.botName(m.bot) : t.computer;
+    pushToast('SEAT_TAKEN_BY', t.late.taken(m.name || t.defaultName(1), bot));
+  });
   r.onMessage('gameOver', (m: GameOverMsg) => store.set({ gameOver: m }));
   r.onMessage('chat', (m: ChatMsg) => receiveChat(m));
   r.onMessage('emote', (m: ChatMsg) => receiveChat(m));
@@ -385,9 +417,28 @@ async function enter(ask: (gen: number) => Promise<void>): Promise<void> {
 export function createRoom(name: string, bots = 0): Promise<void> {
   saveName(name);
   const secret = mySecret();
+  storage()?.removeItem(FIRST_KEY);
   return enter((gen) =>
     tryOnce(gen, secret, ENTER_TRY_MS, () => getClient().create(ROOM_NAME, { version, name, secret, ...(bots > 0 ? { bots } : {}) })),
   );
+}
+
+/** Ván đầu tiên: the newcomer plays `character` against gentle computers; the game starts at once. */
+export function playFirstGame(name: string, character: string): Promise<void> {
+  saveName(name);
+  const secret = mySecret();
+  return enter((gen) =>
+    tryOnce(gen, secret, ENTER_TRY_MS, async () => {
+      const r = await getClient().create(ROOM_NAME, { version, name, secret, first: character });
+      storage()?.setItem(FIRST_KEY, r.roomId);
+      return r;
+    }),
+  );
+}
+
+/** A friend who arrived during the game sits down in a computer player's seat. */
+export function takeSeat(seat: string): void {
+  room?.send('takeSeat', { seat });
 }
 
 export function joinRoom(code: string, name: string, spectator = false): Promise<void> {

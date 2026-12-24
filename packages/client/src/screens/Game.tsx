@@ -9,18 +9,18 @@ import { Bubbles, EmotePicker } from '../components/Emotes';
 import { MoneyStrip } from '../components/MoneyStrip';
 import { Chat, Clock, Log, PlayerList, Ticker } from '../components/Side';
 import { TileDetail } from '../components/TileDetail';
-import { Trade, type TradeDraft } from '../components/Trade';
+import { OfferCard, Trade, useTradeAnswers, type TradeDraft } from '../components/Trade';
 import { ConfirmButton } from '../components/Confirm';
 import { useCopyInvitation } from '../components/Invite';
 import { Modal } from '../components/Modal';
-import { t } from '../i18n/vi';
+import { money, t, tileName } from '../i18n/vi';
 import { D } from '../lib/gameData';
-import { type PublicState } from '@hanoi-monopoly/engine';
+import { askingPrice, type PublicState } from '@hanoi-monopoly/engine';
 import { keepInSight } from '../lib/inSight';
 import { me, nameOf, offersFor, teammates } from '../lib/selectors';
-import { act, leaveRoom, send } from '../net/connection';
+import { act, leaveRoom, send, takeSeat } from '../net/connection';
 import type { RoomView } from '../net/protocol';
-import { useStore } from '../store';
+import { endTheHold, store, useStore } from '../store';
 import { GameOver } from './GameOver';
 import { MuteButton } from '../sound/MuteButton';
 import { useGameSounds } from '../sound/useSounds';
@@ -52,6 +52,51 @@ function RoomCode({ code }: { code: string }) {
         </>
       )}
     </button>
+  );
+}
+
+/** Back after a computer played for me: what it did meanwhile. */
+function AwayCard() {
+  const away = useStore((s) => s.away);
+  if (!away) return null;
+  const close = () => store.set({ away: null });
+  const list = (ids: string[]) => ids.map(tileName).join(', ');
+  return (
+    <Modal title={t.away.title} onClose={close}>
+      <p>{t.away.rounds(away.rounds)}</p>
+      <p>{t.away.cash(money(away.cashBefore), money(away.cash))}</p>
+      {away.gained.length > 0 && <p>{t.away.gained(list(away.gained))}</p>}
+      {away.lost.length > 0 && <p>{t.away.lost(list(away.lost))}</p>}
+      <p className="muted">{t.away.noTrade}</p>
+      <div className="buttons">
+        <button className="primary" onClick={close}>
+          {t.away.ok}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** A friend who arrived during the game: sit down in a computer player's seat, or watch. */
+function LateSeat({ state, room }: { state: PublicState; room: RoomView }) {
+  const role = useStore((s) => s.role);
+  const [watch, setWatch] = useState(false);
+  if (role !== 'spectator' || watch || state.status !== 'playing') return null;
+  const free = room.seats.filter((x) => x.bot && !state.players.find((p) => p.id === x.id)?.bankrupt);
+  if (!free.length) return null;
+  return (
+    <section className="panel late-seat" role="group" aria-label={t.late.title}>
+      <strong>{t.late.title}</strong>
+      <p>{t.late.body}</p>
+      <div className="buttons">
+        {free.map((x) => (
+          <button key={x.id} className="primary" onClick={() => takeSeat(x.id)}>
+            {t.late.take(nameOf(room, x.id), money(state.players.find((p) => p.id === x.id)?.cash ?? 0))}
+          </button>
+        ))}
+        <button onClick={() => setWatch(true)}>{t.late.watch}</button>
+      </div>
+    </section>
   );
 }
 
@@ -182,6 +227,7 @@ export function Game({ room }: { room: RoomView }) {
   const clock = useStore((s) => s.clock);
   const over = useStore((s) => s.gameOver);
   const offline = useStore((s) => s.conn === 'reconnecting');
+  const holding = useStore((s) => s.endHold > 0);
   const [tile, setTile] = useState<number | null>(null);
   const [pick, setPick] = useState<PickMode>(null);
   const [panel, setPanel] = useState<'assets' | 'trade' | null>(null);
@@ -191,6 +237,7 @@ export function Game({ room }: { room: RoomView }) {
   const [chars, setChars] = useState(false);
   const [zoom, setZoom] = useState(1);
   useGameSounds(room.you);
+  useTradeAnswers(room, game?.state ?? null);
   // Tài sản → +2 minutes on your clock; Giao dịch → your clock waits (server side).
   useEffect(() => {
     send('thinking', { mode: panel });
@@ -223,16 +270,21 @@ export function Game({ room }: { room: RoomView }) {
   if (!game) return null;
   const state = game.state;
   const self = me(room, state);
-  const incoming = self ? offersFor(state, self.id).length : 0;
+  const offers = self ? offersFor(state, self.id) : [];
+  const incoming = offers.length;
   const playing = !!self && !self.bankrupt;
   // An opponent's tile (not a teammate's): Hỏi mua opens Giao dịch asking for it.
   const askBuyFor = (pos: number) => {
     const ref = D.board[pos].ref;
     const owner = state.ownables[ref]?.owner;
     if (!playing || state.status !== 'playing' || !owner || owner === self!.id || teammates(state, self!.id, owner)) return undefined;
+    // A computer player says its price up front: the offer starts there.
+    const computer = room.seats.find((x) => x.id === owner && x.bot && x.control === 'bot');
+    const ask = computer ? askingPrice(state, owner, self!.id, { cash: 0 }, { properties: [ref] }, D) : null;
+    const cash = ask !== null && ask <= self!.cash ? ask : 0;
     return () => {
       setTile(null);
-      setTradeDraft({ to: owner, get: { properties: [ref] } });
+      setTradeDraft({ to: owner, get: { properties: [ref] }, ...(cash ? { give: { cash } } : {}) });
       setPanel('trade');
     };
   };
@@ -278,7 +330,7 @@ export function Game({ room }: { room: RoomView }) {
             <div className="side-clock">
               <Clock clock={clock} />
             </div>
-            <TutorialButton />
+            <TutorialButton state={state} room={room} />
             <MuteButton />
             {playing && state.status === 'playing' && <SurrenderButton state={state} selfId={self!.id} />}
             <LeaveButton room={room} playing={playing && state.status === 'playing'} />
@@ -298,7 +350,21 @@ export function Game({ room }: { room: RoomView }) {
           </div>
         </div>
         <Asking>
+          <LateSeat state={state} room={room} />
           {playing && <TeamSurrenderVote state={state} room={room} selfId={self!.id} />}
+          {playing && panel !== 'trade' && offers[0] && (
+            <OfferCard
+              key={offers[0].id}
+              trade={offers[0]}
+              state={state}
+              room={room}
+              onCounter={() => {
+                const x = offers[0];
+                setTradeDraft({ to: x.from, give: x.request, get: x.offer, replaces: x.id });
+                setPanel('trade');
+              }}
+            />
+          )}
           {playing && <Coach state={state} room={room} scope="game" />}
           <Decision
             state={state}
@@ -347,7 +413,14 @@ export function Game({ room }: { room: RoomView }) {
           }}
         />
       )}
-      {(state.status === 'over' || over) && <GameOver room={room} />}
+      {holding ? (
+        <button className="end-hold" onClick={endTheHold}>
+          {t.over.title} · {t.over.seeResults}
+        </button>
+      ) : (
+        (state.status === 'over' || over) && <GameOver room={room} />
+      )}
+      <AwayCard />
     </main>
   );
 }

@@ -12,7 +12,7 @@
 import { auctionFloor } from './movement';
 import { forecloseBlock, forecloseFloor } from './idleLand';
 import { looseTiles, marketBlock, marketChoices, marketSellers } from './market';
-import { paradeCrowd, paradeStop, stallTakes } from './street';
+import { paradeCrowd, paradeRolls, paradeStop, stallTakes } from './street';
 import { drivenNow, vehicleAt, vehicleOdds, vehiclesOf } from './vehicle';
 import { rewindBlock } from './timeRewind';
 import { concertTicket, shuttleTo, tourGuests } from './detours';
@@ -24,6 +24,7 @@ import {
   moveHouseBlock,
   freeBuildBlock,
   proposeBlock,
+  sideKey,
   tradePossible,
   unmortgageCost,
 } from './assets';
@@ -58,7 +59,7 @@ import { loanOffer } from './loans';
 import { listedRent, quoteRent } from './rent';
 import { skillAvailable, skillsOf, trait, traits } from './roles';
 import { gambleRule, gambleWorst, sicboStake } from './sicbo';
-import type { Action, Effect, GameState, Pending, PlayerState, Trade } from './types';
+import type { Action, Effect, GameState, Pending, PlayerState, Trade, TradeRefusal } from './types';
 import { forceBuyBlock, forceBuyPrice, forceBuyRule, nextWorksCost, worksRule } from './works';
 
 export interface BotOptions {
@@ -84,6 +85,13 @@ export interface BotOptions {
   adjustMinGain: number;
   /** Cash to keep after buying a tile the character lives off (`keyTile`). */
   keyReserve: number;
+  /**
+   * The people at the table (server): their offers are judged by price, and the computer may
+   * bring them offers itself. Left out (the simulator), computers trade as they always did.
+   */
+  people?: string[];
+  /** Standing in for an absent person: no trades at all, so nothing of his is given away. */
+  standIn?: boolean;
 }
 
 export const BOT_DEFAULTS: BotOptions = {
@@ -186,9 +194,7 @@ export function botActionFor(
   const votes = me.team !== undefined ? s.surrenderVotes?.[String(me.team)] : undefined;
   if (votes?.length && !votes.includes(playerId)) return { type: 'teamSurrender', player: playerId, agree: true };
   const offer = s.trades.find((t) => t.to === playerId);
-  if (offer) {
-    return { type: 'respondTrade', player: playerId, tradeId: offer.id, accept: botAcceptsTrade(s, playerId, offer, d) };
-  }
+  if (offer) return answerTrade(c, me, offer, o);
   const pend = s.pending;
   if (pend?.type === 'auction') {
     if (!pend.eligible.includes(playerId) || pend.highBidder === playerId) return null;
@@ -498,15 +504,17 @@ function bestForeclosure(c: Ctx, p: PlayerState, sk: Effect): string | null {
 /** Đi bão: what it brings on average: so much a head, rent on his side's land, less the salaries it hands out. */
 function paradeWorth(c: Ctx, p: PlayerState, sk: Effect): number {
   let sum = 0;
-  for (let die = 1; die <= 6; die++) {
+  let all = 0;
+  for (const { die, ways } of paradeRolls(sk)) {
+    all += ways;
     const to = paradeStop(c, p.position, die);
     const { ref } = c.d.board[to];
     const rents = ownedBySide(c, ref, p.id);
     for (const q of paradeCrowd(c, p, die)) {
-      sum += (sk.perHead as number) + (rents ? quoteRent(c, q, ref, {}, 7).amount : 0) - (to === 0 ? 20 : 0);
+      sum += ways * ((sk.perHead as number) + (rents ? quoteRent(c, q, ref, {}, 7).amount : 0) - (to === 0 ? 20 : 0));
     }
   }
-  return sum / 6;
+  return sum / all;
 }
 
 /** Dọn hàng: where the most guests are about to stop, when clearly more than where the stall stands. */
@@ -839,7 +847,7 @@ function endOfTurn(c: Ctx, p: PlayerState, o: BotOptions): Action {
   if (bargain) return { type: 'buyMortgaged', player: p.id, propertyId: bargain };
   // One offer at a time, and at most one per partner each turn: an unanswered or refused
   // offer must not be sent again and again (the server asks bots in seat order).
-  const swap = c.s.trades.some((t) => t.from === p.id) ? null : findSwap(c, p);
+  const swap = o.standIn || c.s.trades.some((t) => t.from === p.id) ? null : (findSwap(c, p) ?? offerToPeople(c, p, o.people ?? []));
   if (swap && swap.type === 'proposeTrade' && !(c.s.turn.offeredTo ?? []).includes(swap.to) && !proposeBlock(c, p.id, swap.to)) return swap;
   // Build evenly, most valuable group first, up to maxHouses.
   const byPrice = (ids: string[]) =>
@@ -1062,6 +1070,7 @@ function swapCandidates(c: Ctx, p: PlayerState): TradeSuggestion[] {
  * offer another bot accepts (GDD 7.4), so bot games still form monopolies.
  */
 function findSwap(c: Ctx, p: PlayerState): Action | null {
+  // A swap is judged by price when the partner's offers are (people): see offerToPeople.
   const s = swapCandidates(c, p)[0];
   return s ? { type: 'proposeTrade', player: p.id, to: s.to, offer: { properties: s.offer.properties }, request: { properties: s.request.properties } } : null;
 }
@@ -1073,22 +1082,39 @@ export const SUGGEST_BUY_RATE = 1.5;
  * Trades worth proposing for `playerId` (the Gợi ý button): swaps that complete a group
  * for both sides first, then offers to buy the last tiles of a group for cash he has.
  */
-export function tradeSuggestions(s: GameState | PublicLikeTrade, playerId: string, data?: GameData, limit = 5): TradeSuggestion[] {
+export function tradeSuggestions(
+  s: GameState | PublicLikeTrade,
+  playerId: string,
+  data?: GameData,
+  limit = 5,
+  computers: string[] = [],
+): TradeSuggestion[] {
   const d = data ?? dataFor(s.config.board);
   const c: Ctx = { s: s as GameState, ev: [], d };
   const p = getPlayer(c, playerId);
   if (p.bankrupt || s.status !== 'playing') return [];
-  const swaps = swapCandidates(c, p);
-  const buys: TradeSuggestion[] = [];
+  const out: TradeSuggestion[] = [];
+  // A computer takes a swap or a purchase at its price only: the suggestion offers that price.
+  const priced = (sg: TradeSuggestion): TradeSuggestion | null => {
+    if (!computers.includes(sg.to)) return sg;
+    const extra = computerAsks(c, sg.to, playerId, sg.offer, { cash: 0, properties: sg.request.properties });
+    if (extra === null) return null;
+    const cash = sg.offer.cash + extra;
+    return cash > p.cash ? null : { ...sg, offer: { ...sg.offer, cash } };
+  };
+  for (const sg of swapCandidates(c, p)) {
+    const x = priced(sg);
+    if (x) out.push(x);
+  }
   for (const g of Object.keys(d.groups)) {
     const hold = holderOfMissing(c, p, g);
     if (!hold) continue;
     const list = hold.need.reduce((a, id) => a + d.ownables[id].price, 0);
-    const cash = Math.ceil((list * SUGGEST_BUY_RATE) / 10 - 1e-9) * 10;
-    if (cash > p.cash) continue;
-    buys.push({ kind: 'buy', to: hold.q.id, offer: { properties: [], cash }, request: { properties: hold.need }, group: g });
+    const cash = computers.includes(hold.q.id) ? 0 : Math.ceil((list * SUGGEST_BUY_RATE) / 10 - 1e-9) * 10;
+    const x = priced({ kind: 'buy', to: hold.q.id, offer: { properties: [], cash }, request: { properties: hold.need }, group: g });
+    if (x && x.offer.cash > 0 && x.offer.cash <= p.cash) out.push(x);
   }
-  return [...swaps, ...buys].slice(0, limit);
+  return out.slice(0, limit);
 }
 
 type PublicLikeTrade = Pick<GameState, 'players' | 'ownables' | 'config' | 'status'>;
@@ -1108,3 +1134,196 @@ export function botAcceptsTrade(s: GameState, playerId: string, trade: Trade, da
   );
 }
 
+
+// ---------------------------------------------------------------- trading with people
+
+type Bundle = { cash?: number; properties?: string[]; jailCards?: string[] };
+
+const ids = (b: Bundle): string[] => b.properties ?? [];
+
+const tens = (x: number): number => Math.ceil(x / 10 - 1e-9) * 10;
+
+const tradeRules = (d: GameData) =>
+  d.config.botTrade ?? {
+    fromRound: 3,
+    pairEveryRounds: 6,
+    tableEveryRounds: 3,
+    minGainRate: 0.12,
+    acceptMinRate: 0.1,
+    share: 2,
+    leaderBy: 1.1,
+    refuseLeaderBy: 1.3,
+    keepCash: 300,
+    acceptKeepCash: 100,
+  };
+
+/**
+ * What a side's land is worth to it in a trade: a lone tile its price (a mortgaged one less
+ * than half), two of a group a bit more each, a whole group a lot more; stations and
+ * utilities more the more of a kind.
+ */
+function landWorth(c: Ctx, ids: Set<string>): number {
+  const price = (id: string) => c.d.ownables[id].price * (c.s.ownables[id].mortgaged ? 0.45 : 1);
+  let v = 0;
+  for (const g of Object.keys(c.d.groups)) {
+    const all = groupProperties(c, g);
+    const own = all.filter((id) => ids.has(id));
+    if (own.length) v += own.reduce((a, id) => a + price(id), 0) * (own.length === all.length ? 2.2 : own.length > 1 ? 1.15 : 1);
+  }
+  for (const kind of ['transport', 'utility']) {
+    const own = [...ids].filter((id) => c.d.ownables[id].kind === kind);
+    v += own.reduce((a, id) => a + price(id), 0) * (1 + 0.15 * Math.max(0, own.length - 1));
+  }
+  return v;
+}
+
+/** What `playerId`'s side gains by giving `gives` and getting `gets` (cash, land, jail cards). */
+function gainOf(c: Ctx, playerId: string, gives: Bundle, gets: Bundle): number {
+  const side = sideTiles(c, playerId);
+  const after = new Set([...side.filter((id) => !ids(gives).includes(id)), ...ids(gets)]);
+  const cards = ((gets.jailCards?.length ?? 0) - (gives.jailCards?.length ?? 0)) * c.d.economy.jailFine;
+  return (gets.cash ?? 0) - (gives.cash ?? 0) + cards + landWorth(c, after) - landWorth(c, new Set(side));
+}
+
+/** Somebody well ahead of the table: computers do not help him further. */
+function leads(c: Ctx, playerId: string, by: number): boolean {
+  const worth = (q: PlayerState) => q.cash + ownedBy(c, q.id).reduce((a, id) => a + c.d.ownables[id].price * (1 + 0.5 * c.s.ownables[id].level), 0);
+  const alive = activePlayers(c);
+  if (alive.length <= 2) return false;
+  const avg = alive.reduce((a, q) => a + worth(q), 0) / alive.length;
+  return worth(getPlayer(c, playerId)) > by * avg;
+}
+
+/** The deal completes a colour group for this side. */
+function completesFor(c: Ctx, playerId: string, gives: Bundle, gets: Bundle): boolean {
+  const after = new Set([...sideTiles(c, playerId).filter((id) => !ids(gives).includes(id)), ...ids(gets)]);
+  return Object.entries(c.d.groups).some(([g, def]) => !ownsFullGroup(c, playerId, g) && def.properties.every((id) => after.has(id)));
+}
+
+/**
+ * How much more cash the computer wants before it takes a person's deal (it gives `gives`,
+ * gets `gets`): 0 when the deal is good enough as it stands, null when no money makes it
+ * say yes (it would help the leader, or leave it without cash).
+ */
+export function computerAsks(c: Ctx, computer: string, person: string, gets: Bundle, gives: Bundle): number | null {
+  const r = tradeRules(c.d);
+  const me = getPlayer(c, computer);
+  if (leads(c, person, r.refuseLeaderBy) && !completesFor(c, computer, gives, gets)) return null;
+  if (me.cash - (gives.cash ?? 0) + (gets.cash ?? 0) < r.acceptKeepCash) return null;
+  const mine = gainOf(c, computer, gives, gets);
+  const theirs = gainOf(c, person, gets, gives);
+  const dearest = Math.max(0, ...[...ids(gives), ...ids(gets)].map((id) => c.d.ownables[id].price));
+  const need = Math.max((r.share * theirs - mine) / (1 + r.share), r.acceptMinRate * dearest - mine);
+  return need <= 0 ? 0 : tens(need);
+}
+
+/** A computer's answer to an offer: by price from people, as always from other computers. */
+function answerTrade(c: Ctx, me: PlayerState, t: Trade, o: BotOptions): Action {
+  const no = (reason?: TradeRefusal): Action => ({ type: 'respondTrade', player: me.id, tradeId: t.id, accept: false, ...(reason ? { reason } : {}) });
+  if (o.standIn) return no('away');
+  if (!tradePossible(c, t)) return no();
+  if (!(o.people ?? []).includes(t.from)) return { type: 'respondTrade', player: me.id, tradeId: t.id, accept: botAcceptsTrade(c.s, me.id, t, c.d) };
+  const extra = computerAsks(c, me.id, t.from, t.offer, t.request);
+  if (extra === null) {
+    const r = tradeRules(c.d);
+    return no(me.cash - t.request.cash + t.offer.cash < r.acceptKeepCash ? 'cash' : 'leader');
+  }
+  if (extra === 0) return { type: 'respondTrade', player: me.id, tradeId: t.id, accept: true };
+  // Trả giá, once: the same deal with the money it wants. Never twice in a round, never back and forth.
+  const key = `${sideKey(c, me.id)}>${sideKey(c, t.from)}`;
+  if ((c.s.offerRounds?.[key] ?? -1) !== c.s.turn.round && !proposeBlock(c, me.id, t.from, true)) {
+    const back = t.request.cash >= extra ? { give: t.request.cash - extra, get: t.offer.cash } : { give: 0, get: t.offer.cash + extra - t.request.cash };
+    const theirs = gainOf(c, t.from, { ...t.offer, cash: back.get }, { ...t.request, cash: back.give });
+    const counter: Trade = {
+      id: 'counter',
+      from: me.id,
+      to: t.from,
+      offer: { cash: back.give, properties: [...t.request.properties], jailCards: [...t.request.jailCards] },
+      request: { cash: back.get, properties: [...t.offer.properties], jailCards: [...t.offer.jailCards] },
+      unmortgage: [],
+    };
+    if (theirs > 0 && tradePossible(c, counter)) {
+      return { type: 'proposeTrade', player: me.id, to: t.from, offer: counter.offer, request: counter.request, replaces: t.id };
+    }
+  }
+  return no('price');
+}
+
+/**
+ * Bring a person a deal good for both: one tile for one, a tile for cash, or cash for a tile,
+ * the money evening it out. Not before `fromRound`, the table at most once every few rounds,
+ * each pair less often, never to a person far ahead.
+ */
+function offerToPeople(c: Ctx, p: PlayerState, people: string[]): Action | null {
+  const r = tradeRules(c.d);
+  if (!people.length || people.includes(p.id) || c.s.turn.round < r.fromRound) return null;
+  const rounds = c.s.offerRounds ?? {};
+  const personKeys = new Set(people.map((id) => sideKey(c, id)));
+  const tableLast = Math.max(
+    -99,
+    ...Object.entries(rounds)
+      .filter(([k]) => !personKeys.has(k.split('>')[0]) && personKeys.has(k.split('>')[1]))
+      .map(([, v]) => v),
+  );
+  if (c.s.turn.round - tableLast < r.tableEveryRounds) return null;
+  const loose = (q: PlayerState) =>
+    ownedBy(c, q.id).filter((id) => {
+      const g = c.d.ownables[id].group;
+      return !c.s.ownables[id].mortgaged && !c.s.ownables[id].works && (!g || (!ownsFullGroup(c, q.id, g) && !sideHasBuildings(c, g, q.id)));
+    });
+  const mine = loose(p);
+  let best: { gain: number; act: Action } | null = null;
+  for (const q of opponentsOf(c, p)) {
+    if (!people.includes(q.id) || leads(c, q.id, r.leaderBy)) continue;
+    if (c.s.turn.round - (rounds[`${sideKey(c, p.id)}>${sideKey(c, q.id)}`] ?? -99) < r.pairEveryRounds) continue;
+    if ((c.s.turn.offeredTo ?? []).includes(q.id) || proposeBlock(c, p.id, q.id)) continue;
+    for (const y of [null, ...loose(q)]) {
+      if (y && !canOwn(c, p, y)) continue;
+      for (const x of y ? [null, ...mine] : mine) {
+        if (x && (!canOwn(c, q, x) || (y && c.d.ownables[x].group && c.d.ownables[x].group === c.d.ownables[y].group))) continue;
+        const gets = { properties: y ? [y] : [] };
+        const gives = { properties: x ? [x] : [] };
+        const dMe = gainOf(c, p.id, gives, gets);
+        const dQ = gainOf(c, q.id, gets, gives);
+        let cash = Math.round((dMe - dQ) / 20) * 10;
+        cash = Math.max(-(q.cash - r.keepCash), Math.min(p.cash - r.keepCash, cash));
+        if ((cash < 0 && q.cash < r.keepCash) || (cash > 0 && p.cash < r.keepCash)) cash = 0;
+        if ((!x && cash <= 0) || (!y && cash >= 0)) continue;
+        const dearest = Math.max(y ? c.d.ownables[y].price : 0, x ? c.d.ownables[x].price : 0);
+        const gain = Math.min(dMe - cash, dQ + cash);
+        if (gain < r.minGainRate * dearest || (best && gain <= best.gain)) continue;
+        const act: Extract<Action, { type: 'proposeTrade' }> = {
+          type: 'proposeTrade',
+          player: p.id,
+          to: q.id,
+          offer: { properties: gives.properties, cash: Math.max(0, cash) },
+          request: { properties: gets.properties, cash: Math.max(0, -cash) },
+        };
+        const trial: Trade = { id: 'try', from: p.id, to: q.id, offer: { ...act.offer, jailCards: [] } as Trade['offer'], request: { ...act.request, jailCards: [] } as Trade['request'], unmortgage: [] };
+        if (tradePossible(c, trial)) best = { gain, act };
+      }
+    }
+  }
+  return best?.act ?? null;
+}
+
+/**
+ * Hỏi mua: what a computer wants on top for this deal from `person` (who gives `offer` and
+ * asks for `request`): 0 when it takes the deal as it is, null when it takes no deal of the kind.
+ */
+export function askingPrice(
+  s: GameState | PublicLikeTrade,
+  computer: string,
+  person: string,
+  offer: Bundle,
+  request: Bundle,
+  data?: GameData,
+): number | null {
+  const d = data ?? dataFor(s.config.board);
+  return computerAsks({ s: s as GameState, ev: [], d }, computer, person, offer, request);
+}
+
+/** The offer could still be accepted as it stands (tiles, buildings and cash may have changed). */
+export function tradeStillPossible(s: GameState, t: Trade, data?: GameData): boolean {
+  return tradePossible({ s, ev: [], d: data ?? dataFor(s.config.board) }, t);
+}

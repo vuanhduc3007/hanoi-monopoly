@@ -106,7 +106,7 @@ import { execRent, landRushFactor, landRushSteps, landRushStepsOn, listedRent, l
 import { speculation } from './speculation';
 import { forecloseBlock, forecloseFloor, idleDue, idleRule, syncStamps, type ForecloseBlock } from './idleLand';
 import { buyAtMarket, looseTiles, marketBlock, marketChoices, openMarket, pickForMarket, settlePicks, tiedUp, timeoutPicks } from './market';
-import { openStall, paradeCrowd, paradeStop, runParade, stallTakes } from './street';
+import { openStall, paradeCrowd, paradeRolls, paradeStop, runParade, stallTakes } from './street';
 import { drivenNow, shown, throwDice, throwEvent, upgradeVehicles, vehicleAt, vehicleOdds, vehiclesOf, type Vehicle } from './vehicle';
 import { skillOf, skillsOf, trait } from './roles';
 import { openSicbo, placeBet, resolveGamble, timeoutBet } from './sicbo';
@@ -290,6 +290,7 @@ export function applyAction(state: GameState, action: Action, d?: GameData): Act
 export function applyActionInPlace(s: GameState, action: Action, data?: GameData): ActionResult {
   const c: Ctx = { s, ev: [], d: data ?? dataFor(s.config.board) };
   if (s.status === 'over') fail('Game is over');
+  const before = fullGroups(c);
   dispatch(c, action);
   settlePicks(c);
   syncTeamCash(c);
@@ -302,7 +303,31 @@ export function applyActionInPlace(s: GameState, action: Action, data?: GameData
   }
   syncRedeem(c);
   syncStamps(c);
+  announceGroups(c, before);
   return { state: s, events: c.ev };
+}
+
+/** Every colour group a side holds whole: group → owner of its first tile. */
+function fullGroups(c: Ctx): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [g, def] of Object.entries(c.d.groups)) {
+    const owner = c.s.ownables[def.properties[0]]?.owner;
+    if (owner && !getPlayer(c, owner).bankrupt && def.properties.every((id) => ownedBySide(c, id, owner))) out.set(g, owner);
+  }
+  return out;
+}
+
+/**
+ * ĐỦ BỘ: a side holds a colour group whole that it did not hold before this action (bought,
+ * won at auction, traded, inherited…). Not when time was turned back: that only gives back.
+ */
+function announceGroups(c: Ctx, before: Map<string, string>): void {
+  if (c.s.status !== 'playing' || c.ev.some((e) => e.type === 'revived' || (e.type === 'skillUsed' && e.skill === 'rewind'))) return;
+  for (const [g, owner] of fullGroups(c)) {
+    const was = before.get(g);
+    if (was && (was === owner || teammates(c, was, owner))) continue;
+    emit(c, 'groupCompleted', { player: owner, group: g });
+  }
 }
 
 function run(c: Ctx): void {
@@ -618,7 +643,10 @@ function useSkill(c: Ctx, p: PlayerState, a: Extract<Action, { type: 'useSkill' 
       requireFree(c);
       if (p.inJail) fail('Not from jail');
       useUpSkill(c, p, sk.type);
-      runParade(c, p, sk, rollDie(c.s));
+      // One die, or two at a small table (`dice`): added up, the parade goes that far.
+      let die = 0;
+      for (let i = 0; i < Math.max(1, (sk.dice as number | undefined) ?? 1); i++) die += rollDie(c.s);
+      runParade(c, p, sk, die);
       return;
     }
     case 'burn_luck': {
@@ -1156,7 +1184,7 @@ function dispatch(c: Ctx, a: Action): void {
       proposeTrade(c, getPlayer(c, a.player), a.to, a.offer, a.request, a.unmortgage, a.replaces);
       return;
     case 'respondTrade':
-      return respondTrade(c, getPlayer(c, a.player), a.tradeId, a.accept, a.unmortgage);
+      return respondTrade(c, getPlayer(c, a.player), a.tradeId, a.accept, a.unmortgage, a.reason);
     case 'cancelTrade':
       return cancelTrade(c, a.player, a.tradeId);
     case 'payJailFine': {
@@ -1620,7 +1648,7 @@ export function marketChoicesOf(state: StateLike, playerId: PlayerId, data?: Gam
 export function paradePreview(state: StateLike, playerId: PlayerId, data?: GameData): { die: number; stop: number; swept: PlayerId[] }[] {
   const c = { s: state as GameState, ev: [], d: data ?? dataFor(state.config.board) };
   const p = getPlayer(c, playerId);
-  return [1, 2, 3, 4, 5, 6].map((die) => ({ die, stop: paradeStop(c, p.position, die), swept: paradeCrowd(c, p, die).map((q) => q.id) }));
+  return paradeRolls(skillOf(c, p, 'parade')).map(({ die }) => ({ die, stop: paradeStop(c, p.position, die), swept: paradeCrowd(c, p, die).map((q) => q.id) }));
 }
 
 /** May not change hands just now: it is on its way to the market or under the hammer. */

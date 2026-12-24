@@ -241,6 +241,9 @@ export interface TradeBundle {
   jailCards: string[];
 }
 
+/** Why a computer refused an offer: too cheap, it would help the leader, or it leaves it without cash. */
+export type TradeRefusal = 'price' | 'leader' | 'cash' | 'away';
+
 export interface Trade {
   id: string;
   from: PlayerId;
@@ -316,6 +319,8 @@ export interface GameState {
   surrenderVotes?: Record<string, PlayerId[]>;
   /** Offers sent this turn, per "fromSide>toSide" (anti-spam, see config `tradeLimits`). */
   tradeCounts?: { turn: number; counts: Record<string, number> };
+  /** The round each side last sent an offer to another, per "fromSide>toSide" (computers wait between offers). */
+  offerRounds?: Record<string, number>;
   ranking: { player: PlayerId; score: number }[] | null;
   /** Forced dice values (tests / replay). Consumed before the RNG. */
   riggedDice: number[];
@@ -345,7 +350,8 @@ export type Action =
       /** A counter-offer: this offer replaces one sent to the player's side (it goes back to that sender). */
       replaces?: string;
     }
-  | { type: 'respondTrade'; player: PlayerId; tradeId: string; accept: boolean; unmortgage?: string[] }
+  /** `reason`: why a computer said no (shown to the proposer). */
+  | { type: 'respondTrade'; player: PlayerId; tradeId: string; accept: boolean; unmortgage?: string[]; reason?: TradeRefusal }
   | { type: 'cancelTrade'; player?: PlayerId; tradeId: string }
   | { type: 'payJailFine'; player: PlayerId }
   | { type: 'useJailCard'; player: PlayerId }

@@ -11,6 +11,7 @@ import {
   auctionFloor,
   autoBoard,
   type BoardId,
+  type BotOptions,
   botActionFor,
   createGame,
   dataFor,
@@ -23,7 +24,10 @@ import {
   interleaveTeams,
   publicView,
   rollTurnOrder,
+  netWorth,
   RuleError,
+  tradeStillPossible,
+  gameVersion,
 } from '@hanoi-monopoly/engine';
 import { playbackMs } from './pace';
 
@@ -54,6 +58,8 @@ export interface RoomSettings extends Omit<GameConfig, 'board'> {
   draft: 'pick' | 'random';
   /** Song nhân vật: two characters each, when characters are on and the table is small enough. */
   dual: boolean;
+  /** How the computer players play: 'gentle' (Hiền) or 'normal' (Thường), config `botLevels`. */
+  botLevel: string;
 }
 
 export type Phase = 'lobby' | 'picking' | 'playing' | 'over';
@@ -87,12 +93,24 @@ export interface Seat {
   learner: boolean;
   /** Team games: 0-based team, null when teams are off. */
   team: number | null;
+  /** A computer played this seat from this point: what the player had then, for "Trong lúc bạn vắng". */
+  away?: { round: number; cash: number; tiles: string[] } | null;
 }
 
 export interface GameStats {
   rentPaid: Record<string, number>;
   rentEarned: Record<string, number>;
   rentByTile: Record<string, number>;
+  /** Who went bankrupt when, and to whom (null: the bank): the results tell each player's own story. */
+  knockouts?: { player: string; by: string | null; tile: string | null; amount: number; round: number }[];
+  /** Each player's highest net worth, and the round it was reached. */
+  peak?: Record<string, { worth: number; round: number }>;
+  /** When a computer player first offered each person a deal, and which one. */
+  offered?: Record<string, { round: number; by: string }>;
+  /** Rent each player collected, tile by tile (tiles change hands: per owner). */
+  earnedByTile?: Record<string, Record<string, number>>;
+  /** Rounds the game lasted. */
+  rounds?: number;
 }
 
 export interface GameLog {
@@ -127,6 +145,7 @@ export type ErrorCode =
   | 'RULE'
   | 'RATE_LIMIT'
   | 'NO_SEAT'
+  | 'SEAT_TAKEN'
   | 'KICKED';
 
 export class RoomError extends Error {
@@ -170,6 +189,8 @@ export interface JoinOptions {
   reclaim?: unknown;
   /** Opening a room ("Chơi với máy"): how many computer players sit down with the host. */
   bots?: unknown;
+  /** Ván đầu tiên: the character the newcomer chose; the game starts at once (config `firstGame`). */
+  first?: unknown;
 }
 
 export class GameController {
@@ -241,6 +262,8 @@ export class GameController {
   stats: GameStats = { rentPaid: {}, rentEarned: {}, rentByTile: {} };
   /** Cards drawn in this room so far, oldest first: the next game deals them last. */
   private drawnCards: string[] = [];
+  /** Who watches and what they are called; `seat`: came to play, and sits down after the game. */
+  private watchers = new Map<string, { name: string | null; secret: string | null; seat: boolean }>();
 
   constructor(private o: ControllerOptions) {
     this.d = o.data ?? defaultData;
@@ -257,6 +280,7 @@ export class GameController {
       teams: room.defaults.teams ?? 0,
       draft: room.defaults.draft ?? 'pick',
       dual: room.defaults.dual,
+      botLevel: 'normal',
     };
   }
 
@@ -292,6 +316,11 @@ export class GameController {
       } else {
         const opening = this.seats.length === 0;
         this.seats.push({ ...this.newSeat(sessionId), name: cleanName(options.name), secret });
+        const first = this.d.config.firstGame;
+        if (opening && first && typeof options.first === 'string' && first.starters.includes(options.first)) {
+          this.openFirstGame(options.first);
+          return 'player';
+        }
         if (opening && Number.isInteger(options.bots)) {
           const free = this.settings.maxPlayers - this.seats.length;
           for (let i = 0; i < Math.min(options.bots as number, free); i++) this.addBot();
@@ -301,8 +330,11 @@ export class GameController {
         return 'player';
       }
     }
-    if (!this.settings.allowSpectators) throw new RoomError(this.phase === 'lobby' ? 'ROOM_FULL' : 'GAME_STARTED');
+    // A friend who came to play may still take a computer player's seat: let them in to choose one.
+    const free = !wantsSpectator && this.phase === 'playing' && this.freeComputerSeats().length > 0;
+    if (!this.settings.allowSpectators && !free) throw new RoomError(this.phase === 'lobby' ? 'ROOM_FULL' : 'GAME_STARTED');
     this.spectators.add(sessionId);
+    this.watchers.set(sessionId, { name: cleanName(options.name), secret, seat: !wantsSpectator });
     this.syncAbandonTimer();
     this.thaw();
     this.sendSnapshot(sessionId);
@@ -413,6 +445,7 @@ export class GameController {
   }
 
   private leaveInner(sessionId: string, consented: boolean): boolean {
+    this.watchers.delete(sessionId);
     if (this.spectators.delete(sessionId)) return false;
     const seat = this.seatBySession(sessionId);
     if (!seat) return false;
@@ -510,11 +543,84 @@ export class GameController {
     if (this.phase === 'lobby') this.settleHost();
     // The player is back: they play again, whatever made the bot take over
     // (disconnect, AFK timeouts, or an earlier "Rời phòng").
+    const away = this.awaySummary(seat);
     this.reclaim(seat, false);
     this.syncAbandonTimer();
     this.thaw();
     this.broadcastRoom();
     this.sendSnapshot(sessionId);
+    if (away) this.out.send(sessionId, 'away', away);
+  }
+
+  /** What changed for this player while a computer played for them: rounds, cash, land. */
+  private awaySummary(seat: Seat): { rounds: number; cashBefore: number; cash: number; gained: string[]; lost: string[] } | null {
+    const was = seat.away;
+    seat.away = null;
+    const s = this.state;
+    if (!was || !s || this.phase !== 'playing') return null;
+    const p = s.players.find((x) => x.id === seat.id);
+    if (!p) return null;
+    const now = Object.keys(s.ownables).filter((id) => s.ownables[id].owner === seat.id);
+    const rounds = s.turn.round - was.round;
+    const gained = now.filter((id) => !was.tiles.includes(id));
+    const lost = was.tiles.filter((id) => !now.includes(id));
+    if (rounds === 0 && was.cash === p.cash && !gained.length && !lost.length) return null;
+    return { rounds, cashBefore: was.cash, cash: p.cash, gained, lost };
+  }
+
+  /** Computer players a friend arriving during the game may replace (not the ones out of the game). */
+  private freeComputerSeats(): Seat[] {
+    const s = this.state;
+    if (this.phase !== 'playing' || !s) return [];
+    return this.seats.filter((x) => x.bot !== null && !s.players.find((p) => p.id === x.id)?.bankrupt);
+  }
+
+  /** A watcher takes a computer player's seat and plays it on from here (everybody is told). */
+  private takeSeat(sessionId: string, seatId: unknown): void {
+    const who = this.watchers.get(sessionId);
+    if (!this.spectators.has(sessionId) || !who) throw new RoomError('NOT_A_PLAYER');
+    const seat = this.freeComputerSeats().find((x) => x.id === seatId);
+    if (!seat) throw new RoomError('SEAT_TAKEN');
+    const was = seat.bot;
+    this.spectators.delete(sessionId);
+    this.watchers.delete(sessionId);
+    Object.assign(seat, {
+      sessionId,
+      bot: null,
+      name: who.name,
+      secret: who.secret,
+      connected: true,
+      control: 'human',
+      botReason: null,
+      afkTurns: 0,
+      timedOutThisTurn: false,
+      ready: true,
+      away: null,
+    } satisfies Partial<Seat>);
+    this.out.send(sessionId, 'joined', { role: 'player', code: this.o.code, version: gameVersion() });
+    this.out.broadcast('seatTaken', { seat: seat.id, bot: was, name: who.name });
+    this.syncAbandonTimer();
+    // Two people now: the clocks run again for everybody.
+    this.resyncClock();
+    this.broadcastRoom();
+    this.sendSnapshot(sessionId);
+    this.scheduleBots();
+  }
+
+  /**
+   * Ván đầu tiên: the newcomer plays the character they chose against a couple of gentle
+   * computer players, first in turn order, without lobby or character picks.
+   */
+  private openFirstGame(character: string): void {
+    const first = this.d.config.firstGame!;
+    this.settings = { ...this.settings, botLevel: first.botLevel, dual: false, teams: 0, draft: 'pick', characters: true };
+    for (let i = 0; i < first.bots; i++) this.addBot();
+    this.settleLobby();
+    const pool = first.botCharacters.filter((id) => id !== character && this.d.characters[id]);
+    this.seats.forEach((seat, i) => {
+      seat.character = i === 0 ? character : (pool[(i - 1) % pool.length] ?? null);
+    });
+    this.start(this.seats[0].id);
   }
 
   /** Nobody watching or playing: stop an endless all-bot game after a while. */
@@ -544,6 +650,11 @@ export class GameController {
 
   private toBot(seat: Seat, reason: BotReason): void {
     if (seat.control === 'bot' && seat.botReason !== 'disconnect') return;
+    const p = this.state?.players.find((x) => x.id === seat.id);
+    if (p && this.phase === 'playing' && !seat.away) {
+      const s = this.state!;
+      seat.away = { round: s.turn.round, cash: p.cash, tiles: Object.keys(s.ownables).filter((id) => s.ownables[id].owner === seat.id) };
+    }
     seat.control = 'bot';
     seat.botReason = reason;
     this.out.broadcast('botTakeover', { seat: seat.id, reason });
@@ -572,6 +683,7 @@ export class GameController {
     // What a browser sends by itself (page opened, panel closed) does not prove anybody is there.
     if (seat && type !== 'learner' && !(type === 'thinking' && !m.mode)) this.present(seat);
     if (type === 'chat' || type === 'emote') return this.chat(sessionId, type, m);
+    if (type === 'takeSeat' && !seat) return this.takeSeat(sessionId, m.seat);
     if (!seat) throw new RoomError('NOT_A_PLAYER');
     switch (type) {
       case 'reclaim':
@@ -701,6 +813,10 @@ export class GameController {
       if (m.draft !== 'pick' && m.draft !== 'random') throw new RoomError('BAD_CONFIG', 'draft');
       next.draft = m.draft;
     }
+    if (m.botLevel !== undefined) {
+      if (typeof m.botLevel !== 'string' || !this.d.config.botLevels?.[m.botLevel]) throw new RoomError('BAD_CONFIG', 'botLevel');
+      next.botLevel = m.botLevel;
+    }
     if (m.maxPlayers !== undefined) {
       const n = m.maxPlayers;
       if (!Number.isInteger(n) || (n as number) < room.minPlayers || (n as number) > room.maxPlayers) {
@@ -774,7 +890,8 @@ export class GameController {
     return autoBoard(players, this.d);
   }
 
-  private start(): void {
+  /** `first`: Ván đầu tiên — this seat plays first and the characters are already dealt. */
+  private start(first?: string): void {
     const room = this.d.config.room;
     // Somebody who is gone and never got ready does not hold the table up. Whoever was
     // ready (or opened the room) keeps the seat: a bot plays it until they are back.
@@ -800,6 +917,7 @@ export class GameController {
     this.turnOrder = this.settings.teams
       ? interleaveTeams(order.order, (id) => this.seats.find((s) => s.id === id)!.team!)
       : order.order;
+    if (first) this.turnOrder = [first, ...this.turnOrder.filter((id) => id !== first)];
     this.seats.sort((a, b) => this.turnOrder.indexOf(a.id) - this.turnOrder.indexOf(b.id));
     this.log = {
       code: this.o.code,
@@ -818,7 +936,7 @@ export class GameController {
       startedAt: this.clock.now(),
     };
     this.out.broadcast('turnOrder', { order: this.turnOrder, rolls: order.rolls, teams: this.settings.teams > 0 });
-    if (this.settings.characters) {
+    if (this.settings.characters && !first) {
       this.phase = 'picking';
       // Song nhân vật: a second round of picks in turn order, so nobody picks first twice.
       const dual = this.settings.dual && this.seats.length <= room.dualMaxPlayers;
@@ -996,6 +1114,15 @@ export class GameController {
 
   private syncTradeTimers(): void {
     const s = this.state!;
+    // An offer that can no longer go through (a tile sold or built on, the cash spent) is withdrawn.
+    const stale = s.status === 'playing' ? s.trades.find((t) => !tradeStillPossible(s, t, this.d)) : undefined;
+    if (stale) {
+      this.clock.setTimeout(() => {
+        if (this.state?.trades.some((t) => t.id === stale.id && !tradeStillPossible(this.state!, t, this.d))) {
+          this.systemAction({ type: 'cancelTrade', tradeId: stale.id });
+        }
+      }, 0);
+    }
     const live = new Set(s.trades.map((t) => t.id));
     for (const [id, t] of this.tradeTimers) {
       if (!live.has(id)) {
@@ -1020,7 +1147,10 @@ export class GameController {
       const side = t
         ? this.state!.players.filter((p) => p.id === t.to || (team !== undefined && p.team === team && !p.bankrupt)).map((p) => p.id)
         : [];
-      if (this.seats.some((x) => side.includes(x.id) && x.thinking === 'trade')) {
+      // A lone person against computers takes all the time they want, offers to them too.
+      const people = this.people();
+      const lone = this.seats.some((x) => x.bot) && people.length === 1 && people[0].control === 'human' && side.includes(people[0].id);
+      if (lone || this.seats.some((x) => side.includes(x.id) && x.thinking === 'trade')) {
         this.tradeTimers.set(id, this.tradeExpiry(id));
         return;
       }
@@ -1115,7 +1245,7 @@ export class GameController {
       const p = s.players.find((x) => x.id === seat.id)!;
       if (!pend.eligible.includes(p.id) || p.bankrupt || p === leader) return false;
       if (p.team !== undefined && p.team === leader?.team) return false;
-      if (seat.control === 'bot') return botActionFor(s, p.id, this.d)?.type === 'bid';
+      if (seat.control === 'bot') return botActionFor(s, p.id, this.d, this.botOptions(seat))?.type === 'bid';
       return !this.passed.has(p.id) && p.cash >= min;
     });
   }
@@ -1279,10 +1409,20 @@ export class GameController {
     const asked = new Set(s.trades.map((t) => t.to));
     const seats = this.seats.filter((x) => x.control === 'bot').sort((a, b) => Number(asked.has(b.id)) - Number(asked.has(a.id)));
     for (const seat of seats) {
-      const a = botActionFor(s, seat.id, this.d);
+      const a = botActionFor(s, seat.id, this.d, this.botOptions(seat));
       if (a) return a;
     }
     return null;
+  }
+
+  /**
+   * How a seat's computer plays: a computer player at the room's level, trading with the
+   * people at the table by price; standing in for an absent person, it trades nothing away.
+   */
+  private botOptions(seat: Seat): Partial<BotOptions> {
+    const people = this.seats.filter((x) => x.bot === null && x.control === 'human').map((x) => x.id);
+    if (seat.bot === null) return { standIn: true, people };
+    return { ...(this.d.config.botLevels?.[this.settings.botLevel] ?? {}), people };
   }
 
   // ------------------------------------------------------------ end
@@ -1290,13 +1430,47 @@ export class GameController {
   /** Rents for the results screen, and which cards the table has seen. */
   private collectStats(events: GameEvent[]): void {
     const add = (m: Record<string, number>, k: string, v: number) => (m[k] = (m[k] ?? 0) + v);
+    const s = this.state;
+    if (s && events.length) {
+      const peak = (this.stats.peak ??= {});
+      for (const p of s.players) {
+        if (p.bankrupt) continue;
+        const w = netWorth(s, p.id, this.d);
+        if (!peak[p.id] || w > peak[p.id].worth) peak[p.id] = { worth: w, round: s.turn.round };
+      }
+      this.stats.rounds = s.turn.round;
+    }
     for (const e of events) {
+      if (e.type === 'bankrupt') {
+        (this.stats.knockouts ??= []).push({
+          player: e.player as string,
+          by: typeof e.creditor === 'string' ? e.creditor : null,
+          tile: e.kind === 'rent' && typeof e.reason === 'string' ? e.reason : null,
+          amount: (e.paid as number) ?? 0,
+          round: this.state?.turn.round ?? 0,
+        });
+      }
+      if (e.type === 'tradeProposed') {
+        const tr = e.trade as { from: string; to: string };
+        const from = this.seats.find((x) => x.id === tr.from);
+        const to = this.seats.find((x) => x.id === tr.to);
+        if (from?.bot && to && to.bot === null) (this.stats.offered ??= {})[to.id] ??= { round: this.state?.turn.round ?? 0, by: from.id };
+      }
       if (e.type === 'cardDrawn') this.drawnCards = [...this.drawnCards.filter((id) => id !== e.cardId), e.cardId as string];
+      // The rent that bankrupts somebody is paid with everything he had left.
+      if (e.type === 'bankrupt' && e.kind === 'rent' && typeof e.creditor === 'string' && (e.paid as number) > 0) {
+        add(this.stats.rentPaid, e.player as string, e.paid as number);
+        add(this.stats.rentEarned, e.creditor, e.paid as number);
+        add(this.stats.rentByTile, e.reason as string, e.paid as number);
+        add(((this.stats.earnedByTile ??= {})[e.creditor] ??= {}), e.reason as string, e.paid as number);
+        continue;
+      }
       if (e.type !== 'payment' || e.kind !== 'rent') continue;
       const amount = e.amount as number;
       add(this.stats.rentPaid, e.from as string, amount);
       add(this.stats.rentEarned, (e.to as { id: string }).id, amount);
       add(this.stats.rentByTile, e.reason as string, amount);
+      add(((this.stats.earnedByTile ??= {})[(e.to as { id: string }).id] ??= {}), e.reason as string, amount);
     }
   }
 
@@ -1309,7 +1483,7 @@ export class GameController {
     this.seats = this.seats.filter((s) => !gone.includes(s));
     for (const s of gone) this.release(s);
     for (const s of this.seats) {
-      const fresh = { character: null, second: null, botReason: null, afkTurns: 0, timedOutThisTurn: false, thinking: null };
+      const fresh = { character: null, second: null, botReason: null, afkTurns: 0, timedOutThisTurn: false, thinking: null, away: null };
       Object.assign(s, fresh, s.bot ? { ready: true, control: 'bot' } : { ready: false, control: 'human' });
     }
     this.state = null;
@@ -1318,6 +1492,20 @@ export class GameController {
     this.version = 0;
     this.botBlockedAt = -1;
     this.phase = 'lobby';
+    // Friends who came to play and could only watch sit down now, while there is room
+    // (a computer player gets up for them).
+    for (const [sessionId, who] of this.watchers) {
+      if (!who.seat || !this.spectators.has(sessionId)) continue;
+      if (this.seats.length >= this.settings.maxPlayers) {
+        const spare = [...this.seats].reverse().find((x) => x.bot);
+        if (!spare) break;
+        this.seats = this.seats.filter((x) => x !== spare);
+      }
+      this.spectators.delete(sessionId);
+      this.watchers.delete(sessionId);
+      this.seats.push({ ...this.newSeat(sessionId), name: who.name, secret: who.secret });
+      this.out.send(sessionId, 'joined', { role: 'player', code: this.o.code, version: gameVersion() });
+    }
     this.settleLobby();
     this.broadcastRoom();
   }

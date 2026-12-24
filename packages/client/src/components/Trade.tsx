@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { beingSold, idleTaxOf, speculationOf, tradeSuggestions, whyCantPropose, type PlayerState, type PublicState, type Trade as TradeT, type TradeBundle } from '@hanoi-monopoly/engine';
 import { groupName, money, t, teamName, tileName } from '../i18n/vi';
 import { D } from '../lib/gameData';
@@ -6,6 +6,7 @@ import { tradePreview } from '../lib/tradePreview';
 import { groupColor, groupedOwnables } from '../lib/board';
 import { builtUp, me, nameOf, offersFor, sideMembers, sideTiles, teammates, unmortgageCost } from '../lib/selectors';
 import { act } from '../net/connection';
+import { pushToast, useStore } from '../store';
 import type { RoomView } from '../net/protocol';
 import { Coach } from './Coach';
 import { Modal } from './Modal';
@@ -138,7 +139,7 @@ export function Trade({
   };
   const hoard = speculationOf(state, self.id, D);
   const idle = idleTaxOf(state, self.id, D);
-  const suggestions = tips ? tradeSuggestions(state, self.id, D).filter((sg) => !soldNow(state, sg.offer, sg.request).length) : [];
+  const suggestions = tips ? tradeSuggestions(state, self.id, D, 5, room.seats.filter((x) => x.bot && x.control === 'bot').map((x) => x.id)).filter((sg) => !soldNow(state, sg.offer, sg.request).length) : [];
   // Against offer spam: one waiting offer per partner, a few per turn.
   const block = partner ? whyCantPropose(state, self.id, partner.to, D, !!countering) : null;
 
@@ -151,7 +152,7 @@ export function Trade({
         <p className="table-note">{t.trade.speculation(hoard.tiles.map(tileName).join(', '), money(hoard.amount))}</p>
       )}
       {incoming.map((x) => (
-        <Incoming
+        <OfferCard
           key={x.id}
           trade={x}
           state={state}
@@ -194,7 +195,7 @@ export function Trade({
                     onClick={() => load({ to: sg.to, give: sg.offer, get: sg.request })}
                   >
                     {sg.kind === 'swap'
-                      ? t.trade.suggestSwap(tiles(sg.offer.properties), tiles(sg.request.properties), who, groupName(sg.group))
+                      ? t.trade.suggestSwap(tiles(sg.offer.properties), tiles(sg.request.properties), who, groupName(sg.group), sg.offer.cash ? money(sg.offer.cash) : '')
                       : t.trade.suggestBuy(tiles(sg.request.properties), money(sg.offer.cash), who, groupName(sg.group))}
                   </button>
                 );
@@ -400,18 +401,62 @@ function PreviewLine(props: { state: PublicState; meId: string; otherId: string;
   );
 }
 
-function Incoming({ trade, state, room, onCounter }: { trade: TradeT; state: PublicState; room: RoomView; onCounter: () => void }) {
+/** A tile as a little deed: its colour bar, its name, and whether it is mortgaged. */
+function Deeds({ ids, cash, cards, tag }: { ids: string[]; cash: number; cards: number; tag: string }) {
+  return (
+    <div className="deeds">
+      {ids.map((id) => (
+        <span key={id} className="deed" style={{ borderTopColor: groupColor(D.ownables[id]?.group) ?? 'var(--ink)' }}>
+          {tileName(id)}
+        </span>
+      ))}
+      {cash > 0 && <span className="deed deed-cash">{money(cash)}</span>}
+      {cards > 0 && <span className="deed deed-cash">{t.trade.jailCard}</span>}
+      {!ids.length && !cash && !cards && <span className="deed deed-none">{t.trade.none}</span>}
+      <span className="deed-tag">{tag}</span>
+    </div>
+  );
+}
+
+/**
+ * An offer to me as a card: who wants what, the two sides as deeds, what it does for both,
+ * and Đồng ý / Trả giá / Từ chối. Shown on the game screen and in Giao dịch.
+ */
+export function OfferCard({ trade, state, room, onCounter }: { trade: TradeT; state: PublicState; room: RoomView; onCounter: () => void }) {
   const self = me(room, state)!;
   const mortgaged = trade.offer.properties.filter((id) => state.ownables[id].mortgaged);
   const [unmortgage, setUnmortgage] = useState<string[]>([]);
   const selling = soldNow(state, trade.offer, trade.request);
+  const who = sideLabel(state, room, trade.from);
+  const getsLand = trade.offer.properties.length > 0;
+  const givesLand = trade.request.properties.length > 0;
+  const title = getsLand && givesLand ? t.trade.wants(who) : givesLand ? t.trade.wantsBuy(who) : getsLand ? t.trade.wantsSell(who) : t.trade.from(who);
+  const p = tradePreview(state, self.id, trade.from, trade.request, trade.offer);
   return (
-    <div className="trade-offer incoming">
-      <div>
-        <strong>{t.trade.from(sideLabel(state, room, trade.from))}</strong>: {t.trade.youGet} {bundleText(trade.offer)} ·{' '}
-        {t.trade.youGive} {bundleText(trade.request)}
+    <div className="trade-offer incoming offer-card" role="group" aria-label={title}>
+      <strong className="offer-title">{title}</strong>
+      <div className="offer-sides">
+        <Deeds ids={trade.offer.properties} cash={trade.offer.cash} cards={trade.offer.jailCards.length} tag={t.trade.youGetTag} />
+        <span className="offer-swap" aria-hidden>
+          ⇄
+        </span>
+        <Deeds ids={trade.request.properties} cash={trade.request.cash} cards={trade.request.jailCards.length} tag={t.trade.youGiveTag} />
       </div>
-      <PreviewLine state={state} meId={self.id} otherId={trade.from} give={trade.request} get={trade.offer} />
+      {p.mine.completes.map((g) => (
+        <p key={`mc${g}`} className="trade-good">
+          ✅ {t.trade.full(groupName(g))}
+        </p>
+      ))}
+      {p.mine.breaks.map((g) => (
+        <p key={`mb${g}`} className="trade-warn">
+          ⚠️ {t.trade.youBreak(groupName(g))}
+        </p>
+      ))}
+      {p.theirs.completes.map((g) => (
+        <p key={`tc${g}`} className="trade-warn">
+          ⚠️ {t.trade.theyFull(who, groupName(g))}
+        </p>
+      ))}
       {mortgaged.map((id) => (
         <label key={id} className="row">
           <input
@@ -434,3 +479,25 @@ function Incoming({ trade, state, room, onCounter }: { trade: TradeT; state: Pub
   );
 }
 
+/** Says how my offers were answered: accepted, or why not (a computer's reasons). */
+export function useTradeAnswers(room: RoomView, state: PublicState | null): void {
+  const log = useStore((s) => s.log);
+  const seen = useRef(log.length ? log[log.length - 1].id : 0);
+  useEffect(() => {
+    const self = state && me(room, state);
+    const fresh = log.filter((l) => l.id > seen.current);
+    if (log.length) seen.current = log[log.length - 1].id;
+    if (!self) return;
+    for (const { event: e } of fresh) {
+      const mine = e.from === self.id || (typeof e.from === 'string' && teammates(state!, e.from, self.id));
+      if (e.type === 'tradeRejected' && mine) {
+        const who = nameOf(room, e.player as string);
+        pushToast('TRADE_ANSWER', (t.trade.refused[String(e.reason)] ?? t.trade.refused.plain)(who));
+      }
+      if (e.type === 'tradeAccepted') {
+        const tr = e.trade as TradeT | undefined;
+        if (tr && (tr.from === self.id || teammates(state!, tr.from, self.id))) pushToast('TRADE_ANSWER', t.trade.accepted(nameOf(room, tr.to)));
+      }
+    }
+  }, [log, room, state]);
+}

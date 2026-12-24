@@ -22,6 +22,18 @@ export function paradeStop(c: Ctx, from: number, die: number): number {
   return from + die >= c.d.board.length ? 0 : from + die;
 }
 
+/** How far the parade may go, with how many of the 6^dice ways to roll it: one die, or two at a small table. */
+export function paradeRolls(sk: Effect | null | undefined): { die: number; ways: number }[] {
+  const dice = Math.max(1, (sk?.dice as number | undefined) ?? 1);
+  let ways = new Map<number, number>([[0, 1]]);
+  for (let i = 0; i < dice; i++) {
+    const next = new Map<number, number>();
+    for (const [total, w] of ways) for (let f = 1; f <= 6; f++) next.set(total + f, (next.get(total + f) ?? 0) + w);
+    ways = next;
+  }
+  return [...ways].map(([die, w]) => ({ die, ways: w })).sort((a, b) => a.die - b.die);
+}
+
 /** Opponents a parade from his tile takes along when the die shows `die` (nobody already where it stops). */
 export function paradeCrowd(c: Ctx, p: PlayerState, die: number): PlayerState[] {
   const n = c.d.board.length;

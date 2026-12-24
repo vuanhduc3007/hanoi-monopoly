@@ -1326,3 +1326,31 @@ Bot chỉ đấu giá khi ô có lợi cho mình, không đấu để chặn ng�
 | Bà trà đá | −0,7 | −1,3 | +1,7 | −0,6 | +0,4 | 0,0 | +1,0 | −0,1 | −2,3 | −0,9 | −1,6 | +1,7 | −0,6 | −0,3 |
 | Bà trùm chợ | −2,1 | −0,2 | +0,5 | +0,4 | −0,9 | +0,4 | −1,4 | −1,3 | −0,4 | −0,8 | −1,1 | +0,2 | +0,5 | −0,3 |
 | Dân độ xe | +1,0 | −2,8 | −0,5 | −0,5 | −1,6 | −1,6 | −3,1 | −0,1 | −0,2 | −1,0 | +1,2 | −1,9 | −1,8 | −0,6 |
+
+## 2026-12-24: Tăng ca, Đi bão bàn 2 người, lương Hướng dẫn viên, hình quán trà đá
+
+Chủ dự án chơi thử và góp bốn ý.
+
+- **C23 Kỹ thuật viên, Tăng ca hồi quá nhanh.** Không phải lỗi mã: dữ liệu ghi bàn 2 người hồi 2 lượt, nên cứ cách một lượt lại đi đôi. Thời gian hồi mới (tính bằng lượt của chính anh ta):
+
+  | Bàn | Cũ | Mới |
+  | --- | --- | --- |
+  | Mặc định (3–4 người) | 4 | 6 |
+  | 2 người | 2 | 5 |
+  | 5–8 người | 6 | 7 |
+  | Chơi đội 4–6 người | 3 | 5 |
+  | Chơi đội 7–8 người | 4 | 6 |
+
+- **C31 Trưởng đoàn đi bão yếu ở bàn 2 người.** Với một đối thủ, một xúc xắc hiếm khi gặp được anh ta. Ở bàn 2 người (cả Song nhân vật), Đi bão tung **2 xúc xắc** (đi 2–12 ô) và mỗi người bị cuốn được **80** (bàn khác vẫn 1 xúc xắc, 40). Số xúc xắc nằm ở trường `dice` mới của kỹ năng. Bot tính theo tần suất từng tổng điểm. Đo 150 ván với bot: số lần dùng 296 → 399. Tỉ lệ thắng gần như không đổi, vì phần lớn sức của nhân vật nằm ở tiền khởi đầu; thay đổi chủ yếu để kỹ năng có việc làm.
+- **C22 Hướng dẫn viên du lịch**: mỗi lần qua Hoàng thành lương tăng **20** ở mọi bàn (trước là 10, riêng bàn 56 ô là 20).
+- **Quán trà đá (C33)** trên bàn 2D: thay emoji 🍵 bằng hình vẽ. Mái che sọc màu của chủ quán, ly trà đá trên bàn, mỗi ghế nhựa đỏ là một ghế bà đã kê, quán nghỉ thì mờ đi. Hình to khoảng gấp rưỡi, có giới hạn theo cỡ ô để không che tên ô trên điện thoại. Ở hai cạnh bên thì nhỏ hơn, để vẫn thấy hình của ô.
+
+Tiền khởi đầu chỉnh lại bằng mô phỏng tập trung. Mỗi kiểu bàn chạy 6.000–10.000 ván; nhân vật cần đo luôn ngồi trong ván, đổi ghế theo ván, các ghế khác chia ngẫu nhiên. Số trong ô là điểm % chênh so với mức thắng công bằng, trước → sau.
+
+| Nhân vật | Tiền khởi đầu đổi | C2 | C3 | C4 | C5 | C7 | S2 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Hướng dẫn viên | 2 người 850 → 520, 3 người 780 → 610, mặc định 760 → 660, Song 2 người 870 → 570 | +8,0 → +0,7 | +5,2 → −0,5 | +3,1 → +1,6 | | | +7,1 → −0,1 |
+| Kỹ thuật viên | 2 người 1.560 → 1.760, 3 người 1.540 → 1.660, mặc định 1.360 → 1.440, Song 2 người 1.535 → 1.735, 5 người 1.350 → 1.420, 7 người 1.220 → 1.400 | −6,7 → +1,2 | −3,6 → +0,6 | −2,6 → −0,8 | −2,4 → −0,4 | −2,7 → −0,7 | −6,3 → +0,2 |
+
+Các bàn khác của ba nhân vật này đã nằm trong khoảng ±3,5 trước khi chỉnh tiền. Chưa đo lại 32 nhân vật còn lại. Ba nhân vật này chỉ chiếm một ghế mỗi ván nên ảnh hưởng tới người khác nhỏ.
+

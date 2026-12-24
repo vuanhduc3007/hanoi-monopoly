@@ -494,8 +494,8 @@ Con số trong hai bảng là của bàn 4 người. Bàn khác có số riêng,
 | ID | Nhân vật | Nội tại (+) | Kỹ năng |
 | --- | --- | --- | --- |
 | C21 | Cảnh sát | Đối thủ vào Bãi giữ xe, vì bất cứ lý do gì, thì nộp cho mình 100. **Người nhà**: mỗi lần chính mình sắp vào Bãi giữ xe thì được chọn Miễn (đứng yên, không mất tiền) hoặc Vào | **Bắt giữ**: đưa một đối thủ vào Bãi giữ xe |
-| C22 | Hướng dẫn viên du lịch | Sau mỗi lần qua Hoàng thành, lương tăng thêm 10 (bàn 56 ô: 20) | **Dẫn tour**: thay cho tung xúc xắc, đi thẳng về Hoàng thành lĩnh lương; mỗi đối thủ đứng trên đường về mua vé 40. **Đi xích lô** (kỹ năng phụ): thay cho tung xúc xắc, tới một ô tự chọn trong 6 ô phía trước, tiền xe 60 mỗi ô |
-| C23 | Kỹ thuật viên | Trả nửa tiền thuê ở Điện lực và Nước sạch | **Tăng ca**: tung và đi thêm một lần trước lượt chính |
+| C22 | Hướng dẫn viên du lịch | Sau mỗi lần qua Hoàng thành, lương tăng thêm 20 | **Dẫn tour**: thay cho tung xúc xắc, đi thẳng về Hoàng thành lĩnh lương; mỗi đối thủ đứng trên đường về mua vé 40. **Đi xích lô** (kỹ năng phụ): thay cho tung xúc xắc, tới một ô tự chọn trong 6 ô phía trước, tiền xe 60 mỗi ô |
+| C23 | Kỹ thuật viên | Trả nửa tiền thuê ở Điện lực và Nước sạch | **Tăng ca**: tung và đi thêm một lần trước lượt chính. Hồi 6 lượt (bàn 2 người: 5; bàn 5–8 người: 7; chơi đội: 5, bàn đội 7–8 người: 6) |
 | C24 | Tù nhân | Ngồi trong Bãi giữ xe: tiền thuê mọi ô của mình cao hơn 30%, và cuối mỗi lượt ở đó nhận lương 30 | **Tự thú**: thay cho tung xúc xắc, tự vào Bãi giữ xe |
 | C25 | Phú thợ điện | Xây được ở Điện lực (bảng dưới). Mua ô này giảm 30%. Ép mua lại từ đối thủ với 150% giá gốc. Nội tại ẩn | **Lắp điện mặt trời**: chọn một ô đã có chủ, đến hết ván hưởng 30% mỗi lần ô đó thu tiền thuê |
 | C26 | Thủy Tinh | Như trên, với Nước sạch. Nội tại ẩn | **Dâng nước**: một cạnh bàn ngập trong 2 lượt của mình, tiền thuê trên cạnh đó giảm 50%, riêng đất của mình tăng 50% |
@@ -503,7 +503,7 @@ Con số trong hai bảng là của bàn 4 người. Bàn khác có số riêng,
 | C28 | Thuyền trưởng | Xây được trên bến xe, ga, sân bay của mình (bảng dưới) | **Ra khơi**: thay cho tung xúc xắc, tới thẳng một ô giao thông bất kỳ (qua Hoàng thành vẫn nhận lương) |
 | C29 | J79 | Ai tung đôi, kể cả mình, thì ngân hàng trả tiền bản quyền 15 | **Mở concert**: ở một ô đất của mình đến lượt kế, đối thủ đi qua hoặc dừng lại mua vé bằng 25% tiền thuê ô đó (ít nhất 30) |
 | C30 | Tiếp viên hàng không | Giữ Nội Bài thì đối thủ dừng ở ô sát bên được đưa ngay về sân bay. Tiền thuê sân bay cao hơn 50%. Mua ô này giảm 30%, ép mua lại với 150% giá gốc | **Bay nhanh**: tung xong thì tung thêm một viên, cộng vào số bước |
-| C31 | Trưởng đoàn đi bão | — | **Đi bão**: tung 1 xúc xắc, đoàn chạy từ ô mình đứng tới chỗ dừng (không quá Hoàng thành), cuốn theo đối thủ trên đường; mỗi người bị cuốn thì ngân hàng trả 40. Dừng ở đất mình thì họ trả tiền thuê, ô khác không mất gì |
+| C31 | Trưởng đoàn đi bão | — | **Đi bão**: tung 1 xúc xắc (bàn 2 người: 2 xúc xắc), đoàn chạy từ ô mình đứng tới chỗ dừng (không quá Hoàng thành), cuốn theo đối thủ trên đường; mỗi người bị cuốn thì ngân hàng trả 40 (bàn 2 người: 80). Dừng ở đất mình thì họ trả tiền thuê, ô khác không mất gì |
 | C32 | Thánh Nhọ | Mỗi lần phải trả từ 10 trở lên hoặc bị bắt thì được 1 vía xui, giữ tối đa 5 | **Đốt vía**: mỗi vía được 25 và tiền thuê đất mình tăng 10% đến lượt kế |
 | C33 | Bà trà đá | Quán mở sẵn ở Văn Miếu: đối thủ dừng trong 2 ô quanh quán thì nhận 30 (thêm 5 mỗi ghế nhựa, tối đa 3 ghế), khách được 5; tối đa 3 khách mỗi vòng. Cảnh sát dừng đúng ô có quán thì dẹp quán tới lượt kế | **Dọn hàng**: dời quán tới ô bất kỳ, ghế đếm lại |
 | C34 | Bà trùm chợ | Mỗi ô bán được ở chợ, ngân hàng trả 20 | **Mở phiên chợ**: ai có đất lẻ phải bán 1 ô cho chợ theo giá niêm yết, người kế tiếp chọn ô nào; rồi mọi người lần lượt mua |

@@ -46,6 +46,8 @@ export interface RoomSettings {
   draft: 'pick' | 'random';
   /** Song nhân vật: two characters each (only at tables up to `dualMaxPlayers`). */
   dual?: boolean;
+  /** How the computer players play: 'gentle' (Hiền) or 'normal' (Thường). */
+  botLevel?: string;
 }
 
 export interface RoomView {
@@ -71,6 +73,20 @@ export interface GameStats {
   rentPaid: Record<string, number>;
   rentEarned: Record<string, number>;
   rentByTile: Record<string, number>;
+  knockouts?: { player: string; by: string | null; tile: string | null; amount: number; round: number }[];
+  peak?: Record<string, { worth: number; round: number }>;
+  offered?: Record<string, { round: number; by: string }>;
+  earnedByTile?: Record<string, Record<string, number>>;
+  rounds?: number;
+}
+
+/** Back after a computer played for you: what changed meanwhile. */
+export interface AwayMsg {
+  rounds: number;
+  cashBefore: number;
+  cash: number;
+  gained: string[];
+  lost: string[];
 }
 
 export interface GameOverMsg {

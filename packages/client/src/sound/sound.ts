@@ -5,7 +5,7 @@
 import { type GameEvent } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 
-export type SoundName = 'dice' | 'whistle' | 'bell' | 'ting' | 'drum' | 'flip' | 'fireworks' | 'turn' | 'ask' | 'trade' | 'chat';
+export type SoundName = 'dice' | 'whistle' | 'bell' | 'ting' | 'drum' | 'flip' | 'fireworks' | 'turn' | 'ask' | 'trade' | 'chat' | 'fanfare' | 'coins' | 'boom';
 
 const MUTE_KEY = 'hanoi-monopoly:muted';
 let ctx: AudioContext | null = null;
@@ -41,8 +41,11 @@ export function onMuteChange(l: () => void): () => void {
   };
 }
 
-/** Which sounds a batch of events deserves (pure — tested). */
-export function soundsFor(events: GameEvent[], me: string | null): SoundName[] {
+/**
+ * Which sounds a batch of events deserves (pure — tested). `won`: whether the game's end is a
+ * win for this player (fireworks only for the winners and the onlookers).
+ */
+export function soundsFor(events: GameEvent[], me: string | null, won?: (e: GameEvent) => boolean): SoundName[] {
   const out: SoundName[] = [];
   const add = (n: SoundName) => !out.includes(n) && out.push(n);
   for (const e of events) {
@@ -85,7 +88,7 @@ export function soundsFor(events: GameEvent[], me: string | null): SoundName[] {
         add('drum');
         break;
       case 'gameOver':
-        add('fireworks');
+        if (!me || (won ? won(e) : e.winner === me)) add('fireworks');
         break;
       case 'turnStarted':
         if (e.player === me) add('turn');
@@ -227,6 +230,36 @@ const SYNTHS: Record<SoundName, (a: AudioContext, t: number) => void> = {
   ask: (a, t) => tone(a, t, 960, 'sine', 0.002, 0.18, 0.3),
   // Three rising notes: somebody offers a trade.
   trade: (a, t) => [587, 740, 880].forEach((f, i) => tone(a, t + i * 0.11, f, 'triangle', 0.004, 0.22, 0.2)),
+  // Đủ bộ: a short festive tune, about two seconds.
+  fanfare: (a, t) => {
+    const notes: [number, number, number][] = [
+      [523.3, 0, 0.18],
+      [659.3, 0.18, 0.18],
+      [784, 0.36, 0.18],
+      [1046.5, 0.54, 0.5],
+      [784, 1.0, 0.16],
+      [1046.5, 1.16, 0.7],
+    ];
+    for (const [f, d, len] of notes) {
+      tone(a, t + d, f, 'triangle', 0.01, len, 0.2);
+      tone(a, t + d, f * 2, 'sine', 0.01, len * 0.7, 0.05);
+    }
+    for (const d of [0, 0.54, 1.16]) noise(a, t + d, 0.08, 0.1, 'lowpass', 700);
+  },
+  // Big rent: a cascade of coins.
+  coins: (a, t) => {
+    for (let i = 0; i < 9; i++) tone(a, t + i * 0.06, 1500 + (i % 3) * 420, 'triangle', 0.002, 0.25, 0.12);
+  },
+  // Knocked out: a deep thud and a falling tone.
+  boom: (a, t) => {
+    const o = a.createOscillator();
+    o.frequency.setValueAtTime(220, t);
+    o.frequency.exponentialRampToValueAtTime(40, t + 0.9);
+    o.connect(envelope(a, t, 0.005, 0.9, 0.6));
+    o.start(t);
+    o.stop(t + 1);
+    noise(a, t, 0.25, 0.35, 'lowpass', 500);
+  },
   // A soft pop: a message.
   chat: (a, t) => tone(a, t, 620, 'sine', 0.004, 0.09, 0.14),
 };

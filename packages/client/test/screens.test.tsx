@@ -12,6 +12,9 @@ vi.mock('../src/net/connection', () => ({
   send: (type: string, payload: unknown) => sent.push({ type, payload }),
   act: (action: unknown) => sent.push({ type: 'action', payload: { action } }),
   reconnect: async () => false,
+  firstVisit: () => false,
+  playFirstGame: async () => undefined,
+  takeSeat: () => undefined,
   retryNow: () => undefined,
   wakeServer: () => undefined,
   invitedRoom: () => '',
@@ -660,7 +663,7 @@ describe('screens', () => {
     render(<App />);
     expect(screen.getByRole('dialog', { name: t.over.title })).toBeTruthy();
     expect(screen.getByText(t.lobby.title)).toBeTruthy();
-    fireEvent.click(screen.getByText(t.over.toLobby));
+    fireEvent.click(screen.getByText(t.over.settings));
     expect(screen.queryByRole('dialog', { name: t.over.title })).toBeNull();
     expect(store.get().lastResult).toBeNull();
   });

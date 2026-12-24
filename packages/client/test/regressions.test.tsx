@@ -705,7 +705,7 @@ describe('texts and art', () => {
   it('Mua đứt says it cannot complete a colour group — "thiếu phần không mua được đất hoàn thiện màu"', () => {
     for (const players of [2, 4, 6, 8]) {
       const text = JSON.stringify(describeCharacter('C01', players));
-      expect(text, `${charName('C01')}, ${players} players`).toContain('không được mua ô làm bạn đủ nhóm màu');
+      expect(text, `${charName('C01')}, ${players} players`).toContain('không được mua ô làm bạn đủ bộ màu');
     }
   });
 
@@ -713,7 +713,7 @@ describe('texts and art', () => {
     const early = D.economy.earlyBuild!;
     const text = t.home.howToText.join(' ');
     expect(text).toContain(`${early.minGroupSize - early.missing}/${early.minGroupSize} ô`);
-    expect(text).toMatch(/đủ nhóm/);
+    expect(text).toMatch(/đủ bộ/);
   });
 
   it('a skill in force says in Vietnamese what it does and to whom — the board read "stream_fundraiser"', () => {

@@ -76,5 +76,47 @@
     ],
     "payout": "land_exactly_on_position_20",
     "start": 0
+  },
+  "botTrade": {
+    "fromRound": 3,
+    "pairEveryRounds": 6,
+    "tableEveryRounds": 3,
+    "minGainRate": 0.12,
+    "acceptMinRate": 0.1,
+    "share": 2,
+    "leaderBy": 1.1,
+    "refuseLeaderBy": 1.3,
+    "keepCash": 300,
+    "acceptKeepCash": 100
+  },
+  "botLevels": {
+    "gentle": {
+      "buyReserve": 0,
+      "buildReserve": 900,
+      "maxHouses": 1,
+      "richReserve": 2500,
+      "unmortgageReserve": 0
+    },
+    "normal": {}
+  },
+  "firstGame": {
+    "bots": 2,
+    "botLevel": "gentle",
+    "starters": [
+      "C10",
+      "C21",
+      "C13",
+      "C23"
+    ],
+    "botCharacters": [
+      "C07",
+      "C14",
+      "C02"
+    ]
+  },
+  "moments": {
+    "bigRentShare": 0.05,
+    "hugeRentShare": 0.15,
+    "endHoldMs": 3500
   }
 }

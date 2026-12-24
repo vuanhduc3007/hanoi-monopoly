@@ -7,11 +7,21 @@ import { Home } from './screens/Home';
 import { Lobby } from './screens/Lobby';
 import { Pick } from './screens/Pick';
 import { useAlerts } from './sound/useSounds';
-import { useStore } from './store';
+import { endTheHold, useStore } from './store';
 
 export function App() {
   const room = useStore((s) => s.room);
   const conn = useStore((s) => s.conn);
+  // The game just ended: its board stays a moment (as it was) before the lobby and its results.
+  const endHold = useStore((s) => s.endHold);
+  const lastRoom = useStore((s) => s.lastResult?.room ?? null);
+  const hasGame = useStore((s) => !!s.game);
+  const held = endHold > Date.now() && hasGame ? lastRoom : null;
+  useEffect(() => {
+    if (!endHold) return;
+    const id = setTimeout(endTheHold, Math.max(0, endHold - Date.now()));
+    return () => clearTimeout(id);
+  }, [endHold]);
   useAlerts(room?.you ?? null);
   useEffect(() => {
     void reconnect();
@@ -32,7 +42,8 @@ export function App() {
         </div>
       )}
       {!room && <Home />}
-      {room?.phase === 'lobby' && <Lobby room={room} />}
+      {room?.phase === 'lobby' && held && <Game room={held} />}
+      {room?.phase === 'lobby' && !held && <Lobby room={room} />}
       {room?.phase === 'picking' && <Pick room={room} />}
       {(room?.phase === 'playing' || room?.phase === 'over') && <Game room={room} />}
       <Toasts />

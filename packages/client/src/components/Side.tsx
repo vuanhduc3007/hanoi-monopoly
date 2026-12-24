@@ -72,7 +72,7 @@ export function PlayerList({ state: latest, room }: { state: PublicState; room: 
                 {p.id === room.you && <span className="tag">{t.you}</span>}
                 {seat?.control === 'bot' && (
                   <span className="tag tag-bot" title={seat.bot ? undefined : (t.botReason[seat.botReason ?? ''] ?? '')}>
-                    {seat.bot ? t.computer : t.bot}
+                    {seat.bot ? t.level.tag(room.settings.botLevel ?? 'normal') : t.board.botPlaying}
                   </span>
                 )}
                 {seat && !seat.connected && seat.control === 'human' && <span className="tag">{t.board.disconnected}</span>}
@@ -290,7 +290,7 @@ export function Toasts() {
     <div className="toasts" aria-live="polite">
       {toasts.map((x) => (
         <div key={x.id} className="toast">
-          {t.errors[x.code] ?? x.code}
+          {t.errors[x.code] ?? x.message ?? x.code}
           {x.code === 'RULE' && x.message ? <span className="muted"> ({x.message})</span> : null}
         </div>
       ))}

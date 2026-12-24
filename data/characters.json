@@ -2991,11 +2991,11 @@
     {
       "id": "C22",
       "name": "Hướng dẫn viên du lịch",
-      "startingCash": 760,
+      "startingCash": 660,
       "passives": [
         {
           "type": "salary_growth",
-          "step": 10
+          "step": 20
         }
       ],
       "drawbacks": [],
@@ -3017,7 +3017,7 @@
           "players": [
             2
           ],
-          "startingCash": 850,
+          "startingCash": 520,
           "skill": {
             "cooldownRounds": 10
           },
@@ -3030,7 +3030,7 @@
           "players": [
             3
           ],
-          "startingCash": 780,
+          "startingCash": 610,
           "skill": {
             "cooldownRounds": 8
           },
@@ -3048,7 +3048,7 @@
           "passives": [
             {
               "type": "salary_growth",
-              "step": 10
+              "step": 20
             }
           ],
           "skill": {
@@ -3114,7 +3114,7 @@
           "passives": [
             {
               "type": "salary_growth",
-              "step": 10
+              "step": 20
             }
           ],
           "skill": {
@@ -3132,7 +3132,7 @@
           "passives": [
             {
               "type": "salary_growth",
-              "step": 10
+              "step": 20
             }
           ],
           "skill": {
@@ -3145,7 +3145,7 @@
           "players": [
             2
           ],
-          "startingCash": 870
+          "startingCash": 570
         },
         {
           "dual": true,
@@ -3176,7 +3176,7 @@
     {
       "id": "C23",
       "name": "Kỹ thuật viên",
-      "startingCash": 1360,
+      "startingCash": 1440,
       "passives": [
         {
           "type": "rent_discount_kinds",
@@ -3190,23 +3190,23 @@
       "skill": {
         "name": "Tăng ca",
         "type": "overtime",
-        "cooldownRounds": 4
+        "cooldownRounds": 6
       },
       "byTableSize": [
         {
           "players": [
             2
           ],
-          "startingCash": 1560,
+          "startingCash": 1760,
           "skill": {
-            "cooldownRounds": 2
+            "cooldownRounds": 5
           }
         },
         {
           "players": [
             3
           ],
-          "startingCash": 1540
+          "startingCash": 1660
         },
         {
           "players": [
@@ -3215,7 +3215,7 @@
           ],
           "startingCash": 1170,
           "skill": {
-            "cooldownRounds": 6
+            "cooldownRounds": 7
           }
         },
         {
@@ -3225,7 +3225,7 @@
           ],
           "startingCash": 1260,
           "skill": {
-            "cooldownRounds": 6
+            "cooldownRounds": 7
           }
         }
       ],
@@ -3235,14 +3235,14 @@
           "players": [
             5
           ],
-          "startingCash": 1350
+          "startingCash": 1420
         },
         {
           "teams": false,
           "players": [
             7
           ],
-          "startingCash": 1220
+          "startingCash": 1400
         },
         {
           "teams": true,
@@ -3251,7 +3251,7 @@
           ],
           "startingCash": 1630,
           "skill": {
-            "cooldownRounds": 3
+            "cooldownRounds": 5
           }
         },
         {
@@ -3262,7 +3262,7 @@
           ],
           "startingCash": 1500,
           "skill": {
-            "cooldownRounds": 3
+            "cooldownRounds": 5
           }
         },
         {
@@ -3273,7 +3273,7 @@
           ],
           "startingCash": 1580,
           "skill": {
-            "cooldownRounds": 4
+            "cooldownRounds": 6
           }
         },
         {
@@ -3281,7 +3281,7 @@
           "players": [
             2
           ],
-          "startingCash": 1535
+          "startingCash": 1735
         },
         {
           "dual": true,
@@ -4657,7 +4657,11 @@
           "players": [
             2
           ],
-          "startingCash": 1830
+          "startingCash": 1830,
+          "skill": {
+            "dice": 2,
+            "perHead": 80
+          }
         },
         {
           "players": [

@@ -264,6 +264,32 @@ export interface RoomConfigData {
    * it may send that side in one turn (a counter-offer does not count).
    */
   tradeLimits?: { openPerPartner: number; perPartnerPerTurn: number };
+  /**
+   * How computers trade with people (bot.ts). From `fromRound` on a computer may bring a
+   * person an offer good for both, the table at most one every `tableEveryRounds` rounds,
+   * each pair every `pairEveryRounds`, never to a person who leads by `leaderBy` × the
+   * average. A person's offer is taken when the computer gains at least `acceptMinRate` of
+   * the dearest tile's price and `share` times what the person gains.
+   */
+  botTrade?: {
+    fromRound: number;
+    pairEveryRounds: number;
+    tableEveryRounds: number;
+    minGainRate: number;
+    acceptMinRate: number;
+    share: number;
+    leaderBy: number;
+    /** A person this far ahead gets no deal from computers, unless it completes their own group. */
+    refuseLeaderBy: number;
+    keepCash: number;
+    acceptKeepCash: number;
+  };
+  /** Computer levels a room can choose: bot options per level ('gentle' is "Hiền"). */
+  botLevels?: Record<string, Record<string, number>>;
+  /** Ván đầu tiên: the first game of a new visitor. */
+  firstGame?: { bots: number; botLevel: string; starters: string[]; botCharacters: string[] };
+  /** Big moments: rent sizes as a share of the starting cash, and how long the board stays at the end. */
+  moments?: { bigRentShare: number; hugeRentShare: number; endHoldMs: number };
   fund: { inflows: string[]; payout: string; start: number };
 }
 

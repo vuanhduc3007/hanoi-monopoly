@@ -287,7 +287,8 @@ export function goBankrupt(c: Ctx, p: PlayerState, task: PayTask): void {
     if ('player' in t) return !out.has(t.player);
     return true;
   });
-  emit(c, 'bankrupt', { player: p.id, creditor: creditor?.id ?? target.kind, paid });
+  // What broke him: a rent counts in the game's results like any other.
+  emit(c, 'bankrupt', { player: p.id, creditor: creditor?.id ?? target.kind, paid, kind: task.kind, reason: task.reason });
   for (const q of fallen) emit(c, 'bankrupt', { player: q.id, creditor: creditor?.id ?? target.kind, paid: 0, team: true });
   if (!checkGameEnd(c)) pushFront(c, ...followUps);
 }

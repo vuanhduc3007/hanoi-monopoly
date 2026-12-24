@@ -132,6 +132,7 @@ export function Decision({ state, room, openAssets, openTrade, pick = null, setP
             )}
             <button onClick={() => act({ type: 'declineBuy' })}>{t.act.decline}</button>
           </div>
+          <p className="muted decline-hint">{t.act.declineHint(money(auctionFloor(D, { propertyId: pend.propertyId })))}</p>
           {canBet && <p className="muted">{betHint(rule!, pend.price)}</p>}
         </>
       );

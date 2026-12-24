@@ -62,7 +62,7 @@ export { auctionPrice, bailoutMax, cashOnBoard, flashSalePrice, salaryOnBoard } 
 export { charactersOf } from './roles';
 export { EFFECT_TYPES, perPlayer } from './cards';
 export * from './types';
-export { actorOf, botAction, botActionFor, botAcceptsTrade, BOT_DEFAULTS, SUGGEST_BUY_RATE, tradeSuggestions } from './bot';
+export { actorOf, botAction, botActionFor, botAcceptsTrade, BOT_DEFAULTS, SUGGEST_BUY_RATE, tradeSuggestions, askingPrice, tradeStillPossible } from './bot';
 export type { TradeSuggestion } from './bot';
 export { gameVersion } from './version';
 export { publicView } from './view';

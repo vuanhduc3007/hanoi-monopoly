@@ -2061,9 +2061,30 @@ button.bet {
   font-weight: 800;
   transform: rotate(-12deg);
 }
-.tile-stall {
-  width: 1.7em;
-  height: 1.7em;
+/* Quán trà đá: a picture of its own, big enough to see from across the table. */
+.tile-signs .tile-stall {
+  /* On a phone the tile is small: never more than two thirds of it, so the name stays clear. */
+  width: min(2.5em, calc(var(--cell) * 0.65));
+  height: min(2.5em, calc(var(--cell) * 0.65));
+  border: none;
+  border-radius: 4px;
+  background: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+/* Up the sides the tile is low: smaller, so the tile's own picture still shows beside it. */
+.tile-left .tile-signs .tile-stall,
+.tile-right .tile-signs .tile-stall {
+  width: min(2.5em, calc(var(--cell) * 0.5));
+  height: min(2.5em, calc(var(--cell) * 0.5));
+}
+.tile-stall .tea-stall {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.tea-stall.shut {
+  opacity: 0.5;
+  filter: grayscale(0.7);
 }
 .market-tile {
   border-left-width: 8px;
@@ -3277,4 +3298,266 @@ button.small {
 .detail .tile-rush {
   color: var(--red);
   font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- Ván đầu tiên */
+.first-visit .first-who {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+  text-align: center;
+}
+.first-picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.first-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: #fffaf0;
+  color: var(--ink);
+  font-weight: normal;
+  text-align: center;
+  min-height: 120px;
+}
+.first-pick span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.first-pick.chosen {
+  border-color: var(--red);
+  background: #fff1e6;
+  box-shadow: 0 0 0 2px rgba(184, 49, 47, 0.25);
+}
+.first-name {
+  margin-top: 10px;
+  width: 100%;
+}
+.first-play {
+  width: 100%;
+  margin-top: 10px;
+  padding: 14px;
+  font-size: 1.15rem;
+}
+.first-links {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.coach.coach-short {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.coach.coach-short p {
+  margin: 0;
+  flex: 1;
+  font-weight: 600;
+}
+.coach-close {
+  flex: none;
+}
+
+/* ---------------------------------------------------------------- offer card */
+.offer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 2px solid var(--gold);
+  background: #fffaf0;
+}
+.offer-card p {
+  margin: 0;
+}
+.offer-title {
+  font-size: 1.05rem;
+}
+.offer-sides {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.offer-swap {
+  font-size: 1.4rem;
+  flex: none;
+}
+.deeds {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: flex-start;
+}
+.deed {
+  border: 1px solid var(--line);
+  border-top: 6px solid var(--ink);
+  border-radius: 4px;
+  background: #fff;
+  padding: 2px 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.deed-cash {
+  border-top-color: var(--gold);
+}
+.deed-none {
+  border-top-color: var(--line);
+  color: var(--muted);
+}
+.deed-tag {
+  width: 100%;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- results */
+.over-story {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+  display: grid;
+  gap: 4px;
+  font-size: 1.02rem;
+}
+.over-story li:first-child {
+  font-weight: 700;
+}
+.over-buttons {
+  margin-bottom: 12px;
+}
+.ranking tr.me td {
+  background: #fff1c9;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- big moments */
+.tile-glow {
+  animation: tile-glow 0.8s ease-in-out infinite alternate;
+  z-index: 2;
+}
+@keyframes tile-glow {
+  from {
+    box-shadow: 0 0 0 2px #e3a72f, 0 0 8px 2px rgba(227, 167, 47, 0.6);
+  }
+  to {
+    box-shadow: 0 0 0 3px #ffd75e, 0 0 18px 6px rgba(255, 215, 94, 0.9);
+  }
+}
+.big-moment {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  z-index: 30;
+  overflow: hidden;
+}
+.big-ribbon {
+  transform: rotate(-6deg);
+  color: #fff;
+  padding: 12px 36px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  border-top: 3px solid rgba(255, 255, 255, 0.6);
+  border-bottom: 3px solid rgba(0, 0, 0, 0.25);
+  animation: ribbon-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+  max-width: 92%;
+}
+.big-ribbon strong {
+  font-size: clamp(1.2rem, 4.2vmin, 2.4rem);
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+.big-ribbon span {
+  font-size: clamp(0.85rem, 2.2vmin, 1.15rem);
+}
+.big-huge .big-ribbon strong {
+  font-size: clamp(1.5rem, 5.5vmin, 3rem);
+}
+.big-rent .big-ribbon,
+.big-ko .big-ribbon {
+  transform: rotate(-3deg);
+}
+@keyframes ribbon-in {
+  from {
+    transform: rotate(-6deg) scale(0.3);
+    opacity: 0;
+  }
+}
+.confetti span {
+  position: absolute;
+  top: -10px;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  animation: confetti-fall 2.4s ease-in forwards;
+}
+@keyframes confetti-fall {
+  to {
+    transform: translateY(110vmin) rotate(540deg);
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile-glow,
+  .big-ribbon,
+  .confetti span {
+    animation: none;
+  }
+  .confetti {
+    display: none;
+  }
+}
+
+.end-hold {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 60;
+  background: var(--ink);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* Phones: the tile just reached or tapped, big, in the middle of the board. */
+.tile-line {
+  display: none;
+}
+@media (max-width: 900px) {
+  .tile-line {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: 22%;
+    transform: translateX(-50%);
+    z-index: 8;
+    max-width: 70%;
+    padding: 6px 12px;
+    border-radius: var(--radius);
+    background: rgba(255, 250, 240, 0.94);
+    border-left: 6px solid var(--band, var(--ink));
+    font-weight: 700;
+    font-size: 0.95rem;
+    text-align: center;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  }
 }

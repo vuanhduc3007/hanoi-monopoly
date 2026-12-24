@@ -921,6 +921,40 @@ export function House({ size = 12, color = RED }: { size?: number; color?: strin
   );
 }
 
+/**
+ * Quán trà đá on a tile: an awning striped in her colour, a glass of iced tea on a low table,
+ * a red plastic stool for every chair she has put out. Faded while the stall is closed.
+ */
+export function TeaStall({ color = GOLD, chairs = 0, open = true, size = 24 }: { color?: string; chairs?: number; open?: boolean; size?: number }) {
+  const stools = [5, 19, 12].slice(0, Math.max(0, Math.min(3, chairs)));
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} className={`tea-stall${open ? '' : ' shut'}`} aria-hidden>
+      <rect x={0.75} y={0.75} width={22.5} height={22.5} rx={4} fill="#FFFDF6" stroke={color} strokeWidth={1.5} />
+      {/* awning */}
+      <path d="M3 4 H21 V8.2 H3 Z" fill="#FFFDF6" stroke={INK} strokeWidth={0.8} />
+      {[3, 7.5, 12, 16.5].map((x) => (
+        <rect key={x} x={x} y={4} width={2.25} height={4.2} fill={color} />
+      ))}
+      <path d="M3 8.2 q1.125 1.4 2.25 0 q1.125 1.4 2.25 0 q1.125 1.4 2.25 0 q1.125 1.4 2.25 0 q1.125 1.4 2.25 0 q1.125 1.4 2.25 0 q1.125 1.4 2.25 0 q1.125 1.4 2.25 0" fill={color} stroke={INK} strokeWidth={0.6} />
+      <line x1={4} y1={9} x2={4} y2={16} stroke={INK} strokeWidth={0.8} />
+      <line x1={20} y1={9} x2={20} y2={16} stroke={INK} strokeWidth={0.8} />
+      {/* table and a glass of iced tea */}
+      <rect x={7} y={15.2} width={10} height={1.4} rx={0.4} fill={BROWN} stroke={INK} strokeWidth={0.5} />
+      <path d="M9.6 9.8 H14.4 L13.7 15.2 H10.3 Z" fill="#E39A2F" stroke={INK} strokeWidth={0.7} strokeLinejoin="round" />
+      <rect x={10.4} y={10.6} width={1.6} height={1.6} rx={0.3} fill="#FFFFFF" opacity={0.9} />
+      <rect x={12.2} y={11.6} width={1.4} height={1.4} rx={0.3} fill="#FFFFFF" opacity={0.85} />
+      <line x1={13.2} y1={9.8} x2={14.6} y2={8.4} stroke={INK} strokeWidth={0.5} />
+      {/* plastic stools */}
+      {stools.map((x) => (
+        <g key={x}>
+          <rect x={x - 2.2} y={18.2} width={4.4} height={1.2} rx={0.5} fill={RED} stroke={INK} strokeWidth={0.5} />
+          <path d={`M${x - 1.8} 19.4 L${x - 2.3} 22 M${x + 1.8} 19.4 L${x + 2.3} 22`} stroke={RED} strokeWidth={0.9} strokeLinecap="round" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /** Tòa cao tầng. */
 export function Hotel({ size = 14, color = INDIGO }: { size?: number; color?: string }) {
   return (

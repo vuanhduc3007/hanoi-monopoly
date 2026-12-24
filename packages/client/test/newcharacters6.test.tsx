@@ -18,6 +18,8 @@ vi.mock('../src/net/connection', () => ({
   send: () => undefined,
   act: (action: unknown) => sent.push(action),
   reconnect: async () => false,
+  firstVisit: () => false,
+  takeSeat: () => undefined,
   retryNow: () => undefined,
   wakeServer: () => undefined,
   invitedRoom: () => '',
@@ -203,11 +205,25 @@ describe('the street', () => {
     expect(button(D.characters.C32.skill.name).textContent).toContain(money(75));
   });
 
+  it('quán trà đá on the board: a drawn stall with a stool for every chair, faded while it is shut', () => {
+    const stall = (chairs: number, shut = false) => {
+      const s = game('C33', (x) => void Object.assign(x.players[0].stall!, { chairs, shut }));
+      show(s);
+      const svg = tileAt(s.players[0].stall!.position).querySelector('.tile-stall svg.tea-stall')!;
+      const out = { stools: svg.querySelectorAll('g').length, shut: svg.classList.contains('shut') };
+      cleanup();
+      return out;
+    };
+    expect(stall(0)).toEqual({ stools: 0, shut: false });
+    expect(stall(2)).toEqual({ stools: 2, shut: false });
+    expect(stall(2, true)).toEqual({ stools: 2, shut: true });
+  });
+
   it('quán trà đá: on the board, in the list, and moved by choosing a tile', () => {
     const s = game('C33');
     show(s);
     const at = s.players[0].stall!.position;
-    expect(tileAt(at).querySelector('.tile-stall')).toBeTruthy();
+    expect(tileAt(at).querySelector('.tile-stall svg.tea-stall')).toBeTruthy();
     expect(row('Đức').textContent).toContain('🍵');
     fireEvent.click(button(D.characters.C33.skill.name));
     fireEvent.click(tileAt(at));

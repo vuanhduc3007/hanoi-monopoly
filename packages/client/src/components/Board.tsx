@@ -1,5 +1,5 @@
 import { Component, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { landRush, landRushOn, sideOfTile, stallOf, type PublicState } from '@hanoi-monopoly/engine';
+import { landRush, landRushOn, listedRentOf, sideOfTile, stallOf, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { cardName, describeCard, money, t, worksName } from '../i18n/vi';
 import { groupColor, sideLength, tileCell } from '../lib/board';
@@ -8,8 +8,8 @@ import { colorOf, currentPlayer, forSale, hotelLevel, nameOf, ownerColorOf } fro
 import type { TileChoice } from '../lib/tilePick';
 import type { RoomView } from '../net/protocol';
 import { SIGN, tileSigns } from '../lib/tileEffects';
-import { useStore } from '../store';
-import { CardBack, Flag, Hotel, House, TileIcon, Works } from '../art/icons';
+import { useSettled, useStore } from '../store';
+import { CardBack, Flag, Hotel, House, TeaStall, TileIcon, Works } from '../art/icons';
 import { artFor } from '../art/tileArt';
 import { ActiveEffects, anyActive } from './ActiveEffects';
 import { Dice } from './Dice';
@@ -19,7 +19,7 @@ import { hasWebGL } from '../three/webgl';
 
 /** three.js comes with the 3D layer only: the 2D board never downloads it. */
 const Board3D = lazy(() => import('../three/Board3D').then((m) => ({ default: m.Board3D })));
-import { Celebration } from './Celebration';
+import { BigMoment, Celebration } from './Celebration';
 import { ArrestBanner, CardDraw, DiceResult, LandRushBanner, MoneyFloaters, PairBanner, PullFx, SicboResult, SkillBanner, useMoneyChanges } from './BoardFx';
 
 interface Props {
@@ -91,11 +91,15 @@ interface TileProps {
   /** A tea stall stands here: whose, how it does, and her colour. */
   stall?: string;
   stallColor?: string;
+  stallChairs?: number;
+  stallOpen?: boolean;
   /** Sốt đất: what its rent is multiplied by. */
   rush?: number;
   /** A player row was clicked: whose piece stands here, and its colour. */
   spot?: string;
   spotColor?: string;
+  /** Đủ bộ just now: the group glows gold. */
+  glow?: boolean;
   /** While a tile is being chosen: this one will do, will not, or is the chosen one. */
   pick?: 'on' | 'off' | 'chosen';
   pickTag?: string;
@@ -155,7 +159,7 @@ const Tile = memo(function Tile(x: TileProps) {
       data-pos={x.pos}
       className={`tile tile-${side} tile-${tile.type}${x.owner ? ' tile-owned' : ''}${x.spot ? ' tile-spotlight' : ''}${
         x.flooded ? ' tile-flooded' : ''
-      }${def && !x.owner ? ' tile-priced' : ''}${x.pick ? ` tile-pick-${x.pick}` : ''}`}
+      }${x.glow ? ' tile-glow' : ''}${def && !x.owner ? ' tile-priced' : ''}${x.pick ? ` tile-pick-${x.pick}` : ''}`}
       style={
         {
           gridRow: row + 1,
@@ -209,8 +213,8 @@ const Tile = memo(function Tile(x: TileProps) {
             </span>
           )}
           {x.stall && (
-            <span className="tile-stall" title={x.stall} aria-label={x.stall} style={{ borderColor: x.stallColor }}>
-              🍵
+            <span className="tile-stall" title={x.stall} aria-label={x.stall}>
+              <TeaStall color={x.stallColor} chairs={x.stallChairs} open={x.stallOpen} />
             </span>
           )}
           {signs.map(([icon, title]) => (
@@ -236,7 +240,11 @@ export function Board({ state, room, onTile, choices, chosen }: Props) {
   // The same function for the tiles whatever the screen around them does.
   const latest = useRef(onTile);
   latest.current = onTile;
-  const open = useCallback((pos: number) => latest.current(pos), []);
+  const [tapped, setTapped] = useState<number | null>(null);
+  const open = useCallback((pos: number) => {
+    setTapped(pos);
+    latest.current(pos);
+  }, []);
   const floods = state.activeEffects.filter((e) => e.effect.type === 'flood').map((e) => e.effect.side as number);
   const spotId = useSpotlight();
   const spotted = spotId ? state.players.find((p) => p.id === spotId && !p.bankrupt) : undefined;
@@ -249,6 +257,8 @@ export function Board({ state, room, onTile, choices, chosen }: Props) {
   // No WebGL at all: 2D straight away, without downloading the 3D layer.
   const use3d = view === '3d' && !noWebGL && hasWebGL();
   useMoneyChanges(state);
+  const glow = useStore((s) => s.glow);
+  const glowing = glow && glow.until > Date.now() ? glow.group : null;
   return (
     <div
       className={`board board-${D.id}${threeD ? ' board-3d-on' : ' board-2d'}`}
@@ -282,8 +292,11 @@ export function Board({ state, room, onTile, choices, chosen }: Props) {
             flooded={floods.length > 0 && floods.includes(sideOfTile(D, tile.position))}
             stall={host && stallSaid(state, room, host.id)}
             stallColor={host && colorOf(room, host.id)}
+            stallChairs={host?.stall?.chairs}
+            stallOpen={host ? (stallOf(state, host.id, D)?.seats ?? 0) > 0 : undefined}
             spot={here && nameOf(room, here.id)}
             spotColor={here && colorOf(room, here.id)}
+            glow={!!glowing && D.ownables[tile.ref]?.group === glowing}
           />
         );
       })}
@@ -297,7 +310,9 @@ export function Board({ state, room, onTile, choices, chosen }: Props) {
       ) : (
         <Pieces2D state={state} room={room} />
       )}
+      <TileLine state={state} room={room} tapped={tapped} />
       <Celebration state={state} room={room} />
+      <BigMoment state={state} room={room} />
       <CardDraw state={state} room={room} />
       <ArrestBanner room={room} />
       <DiceResult room={room} />
@@ -307,6 +322,40 @@ export function Board({ state, room, onTile, choices, chosen }: Props) {
       <PullFx room={room} />
       <SkillBanner room={room} />
       <MoneyFloaters state={state} room={room} />
+    </div>
+  );
+}
+
+/**
+ * Phones: one big line in the middle of the board naming the tile just reached or tapped,
+ * its price or owner and rent (the tiles there are too small to read).
+ */
+function TileLine({ state, room, tapped }: { state: PublicState; room: RoomView; tapped: number | null }) {
+  const mover = currentPlayer(state);
+  const landed = useSettled(mover ? mover.position : null);
+  const [pos, setPos] = useState<number | null>(null);
+  useEffect(() => setPos(landed), [landed]);
+  useEffect(() => {
+    if (tapped !== null) setPos(tapped);
+  }, [tapped]);
+  if (pos === null) return null;
+  const tile = D.board[pos];
+  if (!tile) return null;
+  const def = D.ownables[tile.ref];
+  const own = state.ownables[tile.ref];
+  let text = t.tileLine.plain(tile.name);
+  if (def && own) {
+    if (!own.owner) text = t.tileLine.free(tile.name, money(def.price));
+    else if (own.mortgaged) text = t.tileLine.mortgaged(tile.name, nameOf(room, own.owner));
+    else {
+      const rent = listedRentOf(state, tile.ref, D);
+      const shown = def.kind === 'utility' ? t.tileLine.perPoint(money(rent)) : money(rent);
+      text = own.owner === room.you ? t.tileLine.mine(tile.name, shown) : t.tileLine.owned(tile.name, nameOf(room, own.owner), shown);
+    }
+  }
+  return (
+    <div className="tile-line" aria-live="polite" style={def?.group ? ({ '--band': groupColor(def.group) } as CSSProperties) : undefined}>
+      {text}
     </div>
   );
 }

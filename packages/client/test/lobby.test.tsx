@@ -23,6 +23,9 @@ vi.mock('../src/net/connection', () => ({
   savedName: () => 'Đức',
   invitedRoom: () => invite,
   leftRoom: () => left,
+  firstVisit: () => false,
+  playFirstGame: async (...args: unknown[]) => void calls.push(['playFirstGame', ...args]),
+  takeSeat: () => undefined,
   setTutorial: () => undefined,
   copyText: async (text: string) => {
     calls.push(['copyText', text]);

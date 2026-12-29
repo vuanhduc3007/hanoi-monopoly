@@ -294,15 +294,23 @@ export function cuesFor(events: GameEvent[], state: PublicState, you: string | n
 // ---------------------------------------------------------------- cards
 
 export interface CardOutcome {
-  changes: { player: string; delta: number }[];
+  /** Team games: one sum per team, which has one wallet. */
+  changes: { player: string; delta: number; team?: number }[];
   /** How it went for the one who drew it. */
   tone: Tone;
 }
 
 /** What a card did in the update that turned it over: who paid, who got what. */
-export function cardOutcome(events: GameEvent[], cardId: string, drawer: string): CardOutcome {
+export function cardOutcome(events: GameEvent[], cardId: string, drawer: string, players: { id: string; team?: number | null }[] = []): CardOutcome {
+  const teamOf = (id: string) => players.find((p) => p.id === id)?.team ?? undefined;
+  /** Who stands for a side: the drawer for his own team, else the first one of it. */
+  const side = (id: string): string => {
+    const team = teamOf(id);
+    if (team === undefined) return id;
+    return teamOf(drawer) === team ? drawer : players.find((p) => p.team === team)!.id;
+  };
   const sums = new Map<string, number>();
-  const add = (id: unknown, n: number) => typeof id === 'string' && sums.set(id, (sums.get(id) ?? 0) + n);
+  const add = (id: unknown, n: number) => typeof id === 'string' && sums.set(side(id), (sums.get(side(id)) ?? 0) + n);
   let jailed = false;
   let kept = false;
   for (const e of events) {
@@ -314,7 +322,7 @@ export function cardOutcome(events: GameEvent[], cardId: string, drawer: string)
       add((e.to as { id?: string })?.id, e.amount as number);
     } else if (e.type === 'gain') add(e.player, e.amount as number);
   }
-  const changes = [...sums].map(([player, delta]) => ({ player, delta })).filter((x) => x.delta);
+  const changes = [...sums].map(([player, delta]) => ({ player, delta, ...(teamOf(player) === undefined ? {} : { team: teamOf(player) }) })).filter((x) => x.delta);
   changes.sort((a, b) => Number(b.player === drawer) - Number(a.player === drawer));
   const own = sums.get(drawer) ?? 0;
   return { changes, tone: jailed || own < 0 ? 'bad' : own > 0 || kept ? 'good' : 'plain' };

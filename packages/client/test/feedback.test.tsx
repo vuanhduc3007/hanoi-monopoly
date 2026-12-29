@@ -5,11 +5,11 @@ import { applyActionInPlace, botAction, createGame, publicView, type GameEvent, 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHOWN_OTHERWISE as SERVER_SHOWN_OTHERWISE, playbackMs } from '../../server/src/pace';
 import { Board } from '../src/components/Board';
-import { DiceResult, moneyReason } from '../src/components/BoardFx';
+import { cashChanges, DiceResult, moneyReason } from '../src/components/BoardFx';
 import { momentsFrom } from '../src/components/Celebration';
 import { TileDetail } from '../src/components/TileDetail';
-import { formatEvent, money, pct, sideName, SKILL_SAYS, t, tileName } from '../src/i18n/vi';
-import { labelSpot } from '../src/lib/board';
+import { formatEvent, money, pct, sideName, SKILL_SAYS, t, teamName, tileName } from '../src/i18n/vi';
+import { labelSpot, TEAM_COLORS } from '../src/lib/board';
 import { D, setBoard, setTableKind } from '../src/lib/gameData';
 import { announcements, SHOWN_OTHERWISE } from '../src/lib/skillSays';
 import { setViewMode } from '../src/lib/viewPref';
@@ -100,7 +100,7 @@ describe('pieces go the way the engine went', () => {
       { type: 'moved', player: 'u1', from: 4, to: 5, steps: 0, direct: true, portal: true },
     ];
     expect(planFromEvents(events, { u1: 4 }, 10).steps.u1.map((x) => x.mode)).toEqual(['pause', 'hop']);
-    expect(playbackMs(events, D.config.animation)).toBe(D.config.animation.pullMs + D.config.animation.hopMs);
+    expect(playbackMs(events, D.config.animation)).toBe(D.config.animation.pullMs + D.config.animation.hopMs + D.config.animation.arriveMs);
     const after = structuredClone(s);
     after.players.find((p) => p.id === 'u1')!.position = 5;
     receive(after, events);
@@ -153,7 +153,10 @@ describe('the skill banner', () => {
     receive(s, [use('block_rent', { target: 'u1' })]);
     expect(banner()!.textContent).toContain('Lan bóc phốt bạn');
     expect(banner()!.className).toContain('at-me');
-    later(1900);
+    // Time to read it, and gone before the computers go on.
+    later(2000);
+    expect(banner()).not.toBeNull();
+    later(D.config.animation.readMs - 2000);
     expect(banner()).toBeNull();
     receive(s, [use('block_rent', { target: 'u3' })]);
     expect(banner()!.textContent).toContain('Lan bóc phốt Minh');
@@ -253,7 +256,7 @@ describe('the skill banner', () => {
     expect(SERVER_SHOWN_OTHERWISE).toEqual(SHOWN_OTHERWISE);
     expect(playbackMs([use('block_rent', { target: 'u1' })], A)).toBe(A.readMs);
     expect(playbackMs([use('travel'), { type: 'moved', player: 'u2', from: 0, to: 2, steps: 2 }], A)).toBe(2 * A.stepMs + A.readMs);
-    expect(playbackMs([use('flash_sale')], A)).toBe(0);
+    expect(playbackMs([use('flash_sale')], A)).toBe(A.readMs); // no banner, but a scene on its tile
   });
 });
 
@@ -402,15 +405,55 @@ describe('money labels', () => {
     expect(missing.slice(0, 15)).toEqual([]);
   });
 
-  it('a team has one wallet: the reason shows for the teammate whose cash moves too', () => {
-    vi.useFakeTimers();
-    const { state: s } = createGame({ players: ['C14', 'C04', 'C26', 'C01'].map((character, i) => ({ id: `u${i + 1}`, character, team: i % 2 })), seed: 5 });
-    setBoard(s.config.board);
-    open(s);
+  const teams = () => {
+    const { state } = createGame({ players: ['C14', 'C04', 'C26', 'C01'].map((character, i) => ({ id: `u${i + 1}`, character, team: i % 2 })), seed: 5 });
+    setBoard(state.config.board);
+    return state;
+  };
+  const moved = (s: GameState, by: Record<number, number>): GameState => {
     const after = structuredClone(s);
-    for (const p of after.players) if (p.team === 0) p.cash -= 60;
-    receive(after, [{ type: 'purchased', player: 'u1', propertyId: 'P01', price: 60 }]);
-    expect(store.get().money.map((m) => [m.player, m.reason])).toEqual(['u1', 'u3'].map((id) => [id, t.money.bought(tileName('P01'))]));
+    for (const p of after.players) p.cash += by[p.team!] ?? 0;
+    return after;
+  };
+  const wallets = (s: GameState) => Object.fromEntries(s.players.map((p) => [p.id, p.cash]));
+
+  it('a team has one wallet: one label for one payment, in the name and colour of the team', () => {
+    vi.useFakeTimers();
+    const s = teams();
+    open(s);
+    // u3 buys: the label is at his piece, not at his teammate's who sits first.
+    receive(moved(s, { 0: -60 }), [{ type: 'purchased', player: 'u3', propertyId: 'P01', price: 60 }]);
+    later(50);
+    const labels = [...document.querySelectorAll<HTMLElement>('.money-float')];
+    expect(labels.map((x) => x.querySelector('span')!.textContent)).toEqual([`${teamName(0)} · ${t.money.bought(tileName('P01'))}`]);
+    expect(labels[0].textContent).toContain(money(60));
+    const colour = document.createElement('i');
+    colour.style.borderColor = TEAM_COLORS[0];
+    expect(labels[0].style.borderColor).toBe(colour.style.borderColor);
+    expect(store.get().money).toMatchObject([{ player: 'u3', team: 0, delta: -60 }]);
+  });
+
+  it('teams: rent is one label for each side; a member who is out does not hide what the others paid', () => {
+    const s = teams();
+    const rent = [{ type: 'payment', from: 'u3', to: { kind: 'player', id: 'u2' }, amount: 40, kind: 'rent', reason: 'P01' }] as GameEvent[];
+    const why = t.money.rent(tileName('P01'));
+    expect(cashChanges(wallets(s), publicView(moved(s, { 0: -40, 1: 40 })), rent)).toEqual([
+      { player: 'u3', team: 0, delta: -40, reason: why },
+      { player: 'u2', team: 1, delta: 40, reason: why },
+    ]);
+    const out = moved(s, { 0: -40 });
+    Object.assign(out.players[0], { bankrupt: true, cash: 0 });
+    expect(cashChanges(wallets(s), publicView(out), rent)).toEqual([{ player: 'u3', team: 0, delta: -40, reason: why }]);
+    // Money between teammates stays in the wallet.
+    expect(cashChanges(wallets(s), publicView(s), rent)).toEqual([]);
+  });
+
+  it('without teams everybody has a label of his own', () => {
+    const s = start();
+    const after = structuredClone(s);
+    after.players[0].cash -= 40;
+    after.players[1].cash += 40;
+    expect(cashChanges(wallets(s), publicView(after), [])).toEqual([{ player: 'u1', delta: -40, reason: '' }, { player: 'u2', delta: 40, reason: '' }]);
   });
 
   it('PK trực tiếp: the winner is not told he lost', () => {

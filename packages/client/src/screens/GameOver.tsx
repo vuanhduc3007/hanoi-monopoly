@@ -9,6 +9,8 @@ import type { GameStats, RoomView } from '../net/protocol';
 import { store, useStore } from '../store';
 import { Token } from '../components/Token';
 import { TEAM_COLORS } from '../lib/board';
+import { Print } from '../art/Print';
+import type { PrintName } from '../art/prints';
 
 /** S9 — your own story first (place, rounds, knock-outs, best tile, a tip), then Ván nữa, then the ranking. */
 export function GameOver({ room: now }: { room: RoomView }) {
@@ -57,77 +59,95 @@ export function GameOver({ room: now }: { room: RoomView }) {
     <div className="modal-backdrop">
       <div className={`modal modal-wide gameover${won ? ' won' : ''}`} role="dialog" aria-label={t.over.title}>
         {(won || !self) && <Fireworks />}
-        <h2>{headline}</h2>
-        {winnerTeam !== null ? (
-          <p className="winner">{t.teams.won(teamName(winnerTeam), teamMates.join(', '))}</p>
-        ) : (
-          winner && !won && <p className="winner">{t.over.winner(nameOf(room, winner))}</p>
-        )}
-        {story.length > 0 && (
-          <ul className="over-story">
-            {story.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        )}
-        <div className="buttons over-buttons">
-          {self && (
-            <button className="primary" disabled={!lobby} onClick={again}>
-              {host ? t.over.again : t.over.againReady}
-            </button>
-          )}
-          {/* The room is back in its lobby: close the results to set up the next game. */}
-          <button disabled={!lobby} onClick={close}>
-            {self ? t.over.settings : t.over.toLobby}
-          </button>
-          {self && <button onClick={() => void brag()}>{copied ? t.lobby.copied : t.over.brag}</button>}
-          {won && gentle && host && lobby && (
-            <button className="link" onClick={() => send('setConfig', { botLevel: 'normal' })}>
-              {t.over.harder}
-            </button>
-          )}
-          <button className="link" onClick={() => void leaveRoom()}>
-            {t.over.home}
-          </button>
-        </div>
-        {winnerTeam !== null && state && <TeamTotals ranking={ranking} players={state.players} />}
-        <table className="ranking">
-          <thead>
-            <tr>
-              <th>{t.over.rank}</th>
-              <th />
-              <th>{t.over.score}</th>
-              {stats && <th>{t.over.rentPaid}</th>}
-              {stats && <th>{t.over.rentEarned}</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {ranking.map((r, i) => {
-              const p = state?.players.find((x) => x.id === r.player);
-              return (
-                <tr key={r.player} className={r.player === meId ? 'me' : undefined}>
-                  <td>{i + 1}</td>
-                  <td>
-                    <Token character={p?.character ?? null} second={p?.second?.character} name={nameOf(room, r.player)} color={colorOf(room, r.player)} size={30} />{' '}
-                    {nameOf(room, r.player)} {r.player === meId && <span className="tag">{t.you}</span>} <TeamTag team={p?.team} short />{' '}
-                    <span className="muted">{p?.character ? charNames(charactersOf(p)) : ''}</span>
-                  </td>
-                  <td>{p?.bankrupt ? t.over.bankruptAt : money(r.score)}</td>
-                  {stats && <td>{money(stats.rentPaid[r.player] ?? 0)}</td>}
-                  {stats && <td>{money(stats.rentEarned[r.player] ?? 0)}</td>}
+        <div className="over-body">
+          <section className="over-me">
+            <h2>{headline}</h2>
+            {winnerTeam !== null ? (
+              <p className="winner">{t.teams.won(teamName(winnerTeam), teamMates.join(', '))}</p>
+            ) : (
+              winner && !won && <p className="winner">{t.over.winner(nameOf(room, winner))}</p>
+            )}
+            {story.length > 0 && (
+              <ul className="over-story">
+                {story.map((line) => (
+                  <li key={line.text}>
+                    {line.print && <Print name={line.print} size={26} />}
+                    <span>{line.text}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="buttons over-buttons">
+              {self && (
+                <button className="primary" disabled={!lobby} onClick={again}>
+                  {host ? t.over.again : t.over.againReady}
+                </button>
+              )}
+              {/* The room is back in its lobby: close the results to set up the next game. */}
+              <button disabled={!lobby} onClick={close}>
+                {self ? t.over.settings : t.over.toLobby}
+              </button>
+              {self && <button onClick={() => void brag()}>{copied ? t.lobby.copied : t.over.brag}</button>}
+              {won && gentle && host && lobby && (
+                <button className="link" onClick={() => send('setConfig', { botLevel: 'normal' })}>
+                  {t.over.harder}
+                </button>
+              )}
+              <button className="link" onClick={() => void leaveRoom()}>
+                {t.over.home}
+              </button>
+            </div>
+            {winnerTeam !== null && state && <TeamTotals ranking={ranking} players={state.players} />}
+            {best && (
+              <p className="over-best">
+                {t.over.bestTile}: <strong>{tileName(best[0])}</strong> ({money(best[1])})
+              </p>
+            )}
+          </section>
+          <section className="over-table">
+            <table className="ranking">
+              <thead>
+                <tr>
+                  <th>{t.over.rank}</th>
+                  <th className="who">{t.over.player}</th>
+                  <th>{t.over.score}</th>
+                  {stats && <th>{t.over.rentPaid}</th>}
+                  {stats && <th>{t.over.rentEarned}</th>}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {best && (
-          <p>
-            {t.over.bestTile}: <strong>{tileName(best[0])}</strong> ({money(best[1])})
-          </p>
-        )}
+              </thead>
+              <tbody>
+                {ranking.map((r, i) => {
+                  const p = state?.players.find((x) => x.id === r.player);
+                  return (
+                    <tr key={r.player} className={r.player === meId ? 'me' : undefined}>
+                      <td>{i + 1}</td>
+                      <td className="who">
+                        <div className="over-who">
+                          <Token character={p?.character ?? null} second={p?.second?.character} name={nameOf(room, r.player)} color={colorOf(room, r.player)} size={30} />
+                          <div>
+                            <span className="over-name">{nameOf(room, r.player)}</span> {r.player === meId && <span className="tag">{t.you}</span>} <TeamTag team={p?.team} short />
+                            {p?.character && <small className="muted">{charNames(charactersOf(p))}</small>}
+                          </div>
+                        </div>
+                      </td>
+                      <td>{p?.bankrupt ? t.over.bankruptAt : money(r.score)}</td>
+                      {stats && <td className="rent" data-label={t.over.paidShort}>{money(stats.rentPaid[r.player] ?? 0)}</td>}
+                      {stats && <td className="rent" data-label={t.over.earnedShort}>{money(stats.rentEarned[r.player] ?? 0)}</td>}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        </div>
       </div>
     </div>
   );
+}
+
+export interface StoryLine {
+  text: string;
+  print?: PrintName;
 }
 
 /** The player's own lines on the results, each one true of the game just played (pure — tested). */
@@ -139,23 +159,24 @@ export function storyOf(
   stats: GameStats,
   room: RoomView,
   state: { players: { id: string; bankrupt: boolean; team?: number | null }[]; ownables: Record<string, { owner: string | null }> },
-): string[] {
+): StoryLine[] {
   const kos = (stats.knockouts ?? []).filter((k) => k.by === id);
   const out = (stats.knockouts ?? []).find((k) => k.player === id);
   const rounds = out ? out.round : (stats.rounds ?? 0);
-  const lines = [t.over.line(place, of, rounds, kos.length)];
+  const lines: StoryLine[] = [{ text: t.over.line(place, of, rounds, kos.length) }];
+  const say = (print: PrintName, text: string) => lines.push({ print, text });
   const blow = [...kos].sort((a, b) => b.amount - a.amount)[0];
-  if (blow?.tile) lines.push(t.over.knockout(tileName(blow.tile), t.over.you, money(blow.amount)));
-  else if (out?.tile && out.by) lines.push(t.over.knockout(tileName(out.tile), nameOf(room, out.by), money(out.amount)));
+  if (blow?.tile) say('bang', t.over.knockout(tileName(blow.tile), t.over.you, money(blow.amount)));
+  else if (out?.tile && out.by) say('bang', t.over.knockout(tileName(out.tile), nameOf(room, out.by), money(out.amount)));
   const peak = stats.peak?.[id];
-  if (peak && peak.round > 0) lines.push(t.over.peak(money(peak.worth), peak.round));
+  if (peak && peak.round > 0) say('crown', t.over.peak(money(peak.worth), peak.round));
   const mine = Object.entries(stats.earnedByTile?.[id] ?? {}).sort((a, b) => b[1] - a[1])[0];
-  if (mine && mine[1] > 0) lines.push(t.over.bestMine(tileName(mine[0]), money(mine[1])));
+  if (mine && mine[1] > 0) say('ingot', t.over.bestMine(tileName(mine[0]), money(mine[1])));
   if (!won) {
     const offer = stats.offered?.[id];
     const sets = Object.values(D.groups).some((g) => g.properties.every((p) => state.ownables[p]?.owner === id));
-    if (offer) lines.push(t.over.tipTrade(nameOf(room, offer.by), offer.round));
-    else if (!sets) lines.push(t.over.tipSet);
+    if (offer) say('lantern', t.over.tipTrade(nameOf(room, offer.by), offer.round));
+    else if (!sets) say('lantern', t.over.tipSet);
   }
   return lines;
 }

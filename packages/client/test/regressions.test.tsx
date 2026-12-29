@@ -792,3 +792,23 @@ it('titles stay whole while the web font is missing: Georgia pulls the accent of
   for (const f of fonts.slice(1)) expect(['Noto Serif', 'Cambria', 'Times New Roman', 'serif']).toContain(f);
   expect(css).not.toMatch(/font-family:[^;]*Georgia/);
 });
+
+it('results: what does not fit can be scrolled to — ranks 5 to 8 were cut off in the frame of itch', () => {
+  // The dialog clips (its fireworks), so something inside it has to scroll, no taller than the window.
+  expect(style('.gameover').overflow).toBe('hidden');
+  expect(style('.gameover')['max-height']).toContain('100dvh');
+  expect(style('.gameover')['flex-direction']).toBe('column');
+  expect(style('.over-body')).toMatchObject({ 'overflow-y': 'auto', 'min-height': '0' });
+  // "14.280 tỷ" on one line.
+  expect(style('.over-table td:not(.who)')['white-space']).toBe('nowrap');
+
+  const ids = Array.from({ length: 8 }, (_, i) => `u${i + 1}`);
+  const over = { winner: 'u1', ranking: ids.map((player, i) => ({ player, score: 800 - i })), seed: 1 };
+  const table = room(ids);
+  store.set({ room: { ...table, phase: 'lobby' }, lastResult: { over, state: null, room: table } });
+  render(<GameOver room={{ ...table, phase: 'lobby' }} />);
+  const body = document.querySelector('.gameover > .over-body')!;
+  expect(body.querySelectorAll('.ranking tbody tr')).toHaveLength(8);
+  expect(body.contains(screen.getByText(t.over.toLobby))).toBe(true);
+  expect(mediaStyle('(max-width: 600px)', '.over-table tr').display).toBe('grid');
+});

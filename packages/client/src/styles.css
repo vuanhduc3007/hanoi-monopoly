@@ -1090,6 +1090,7 @@ button.link,
 /* ---- game over: pháo hoa ---- */
 .gameover {
   position: relative;
+  /* The fireworks stay put; what scrolls is .over-body. */
   overflow: hidden;
 }
 .fireworks {
@@ -1102,7 +1103,7 @@ button.link,
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  animation: burst 1.6s ease-out infinite;
+  animation: burst 1.6s ease-out 4 both;
 }
 @keyframes burst {
   0% {
@@ -3750,6 +3751,119 @@ button.small {
 }
 
 /* ---------------------------------------------------------------- results */
+.gameover {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, 100%);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+}
+.over-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 18px;
+}
+.gameover h2 {
+  margin: 0 0 6px;
+}
+.gameover .winner {
+  margin: 0 0 8px;
+  font-size: 20px;
+  line-height: 1.25;
+}
+.over-best {
+  margin: 0;
+}
+/* Room beside each other: my game on the left, the ranking on the right, all eight on one screen of itch's 1280 × 720 frame. */
+@media (min-width: 901px) {
+  .over-body {
+    display: grid;
+    grid-template-columns: minmax(280px, 5fr) minmax(0, 8fr);
+    gap: 22px;
+    align-items: start;
+  }
+  .over-table .ranking {
+    margin: 0;
+  }
+}
+.over-table .ranking {
+  font-variant-numeric: tabular-nums;
+}
+.over-table th {
+  vertical-align: bottom;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.over-table th:not(.who):not(:first-child),
+.over-table td:not(.who):not(:first-child) {
+  text-align: right;
+}
+.over-table td:not(.who) {
+  white-space: nowrap;
+}
+.over-table .who {
+  width: 99%;
+}
+/* Phones: five columns do not fit; each player is a block, the rents under his name. */
+@media (max-width: 600px) {
+  .over-body {
+    padding: 12px;
+  }
+  .over-table thead {
+    display: none;
+  }
+  .over-table tr {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    column-gap: 6px;
+    align-items: center;
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .over-table tr.me {
+    background: #fff1c9;
+  }
+  .over-table td {
+    padding: 0;
+    border: 0;
+  }
+  .over-table .who {
+    width: auto;
+  }
+  .over-table td.rent {
+    grid-row: 2;
+    margin-top: 3px;
+    font-size: 13px;
+  }
+  .over-table td.rent:nth-child(4) {
+    grid-column: 2;
+    text-align: left;
+    padding-left: 38px;
+  }
+  .over-table td.rent:nth-child(5) {
+    grid-column: 3;
+  }
+  .over-table td.rent::before {
+    content: attr(data-label) ' ';
+    color: var(--muted);
+    font-weight: 400;
+  }
+}
+.over-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.25;
+}
+.over-who small {
+  display: block;
+  font-weight: 400;
+}
+.over-name {
+  overflow-wrap: anywhere;
+}
 .over-story {
   list-style: none;
   padding: 0;
@@ -3757,6 +3871,14 @@ button.small {
   display: grid;
   gap: 4px;
   font-size: 1.02rem;
+}
+.over-story li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.over-story .print {
+  flex: none;
 }
 .over-story li:first-child {
   font-weight: 700;

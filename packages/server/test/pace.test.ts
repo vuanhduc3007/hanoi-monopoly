@@ -10,41 +10,53 @@ const roll = (player = 'a', purpose = 'normal'): GameEvent => ({ type: 'diceRoll
 const moved = (player: string, steps: number, more = {}): GameEvent => ({ type: 'moved', player, from: 0, to: 0, steps, ...more });
 
 describe('how long the boards play an update', () => {
-  it('dice, then the walk; a long walk is no longer than the cap', () => {
+  it('dice, then the walk, then a look at where the piece stands; a long walk is no longer than the cap', () => {
     expect(playbackMs([roll()], A)).toBe(A.diceMs);
-    expect(playbackMs([roll(), moved('a', 3)], A)).toBe(A.diceMs + 3 * A.stepMs);
-    expect(playbackMs([roll(), moved('a', 30)], A)).toBe(A.diceMs + A.walkMaxMs);
-    expect(playbackMs([moved('a', -3)], A)).toBe(3 * A.stepMs);
-    expect(playbackMs([roll(), moved('a', 3), { type: 'jailed', player: 'a' }], A)).toBe(A.diceMs + 3 * A.stepMs + A.arrestMs + A.hopMs);
+    expect(playbackMs([roll(), moved('a', 3)], A)).toBe(A.diceMs + 3 * A.stepMs + A.arriveMs);
+    expect(playbackMs([roll(), moved('a', 30)], A)).toBe(A.diceMs + A.walkMaxMs + A.arriveMs);
+    expect(playbackMs([moved('a', -3)], A)).toBe(3 * A.stepMs + A.arriveMs);
+    expect(playbackMs([roll(), moved('a', 3), { type: 'jailed', player: 'a' }], A)).toBe(A.diceMs + 3 * A.stepMs + A.arrestMs + A.hopMs + A.lookMs);
   });
 
   it('pieces that change places go at the same time; the dice of a bill move nobody', () => {
-    expect(playbackMs([moved('a', 0, { portal: true }), moved('b', 0, { portal: true })], A)).toBe(A.hopMs);
+    expect(playbackMs([moved('a', 0, { portal: true }), moved('b', 0, { portal: true })], A)).toBe(A.hopMs + A.arriveMs);
     expect(playbackMs([roll('a', 'utilityRent')], A)).toBe(0);
     // Tăng ca and Bay nhanh do move the piece.
-    expect(playbackMs([roll('a', 'overtime'), moved('a', 7)], A)).toBe(A.diceMs + Math.min(A.walkMaxMs, 7 * A.stepMs));
-    expect(playbackMs([roll('a', 'thirdDie'), moved('a', 2)], A)).toBe(A.diceMs + 2 * A.stepMs);
-    expect(playbackMs([{ type: 'purchased', player: 'a' }], A)).toBe(0);
+    expect(playbackMs([roll('a', 'overtime'), moved('a', 7)], A)).toBe(A.diceMs + Math.min(A.walkMaxMs, 7 * A.stepMs) + A.arriveMs);
+    expect(playbackMs([roll('a', 'thirdDie'), moved('a', 2)], A)).toBe(A.diceMs + 2 * A.stepMs + A.arriveMs);
+  });
+
+  it('money and land changing hands stay to be read after the walk; a house or whose turn it is, for a glance', () => {
+    const pay: GameEvent = { type: 'payment', from: 'a', to: { kind: 'player', id: 'b' }, amount: 50 };
+    expect(playbackMs([{ type: 'purchased', player: 'a' }], A)).toBe(A.lookMs);
+    expect(playbackMs([roll(), moved('a', 3), pay], A)).toBe(A.diceMs + 3 * A.stepMs + A.lookMs);
+    // Several sums show at the same time.
+    expect(playbackMs([pay, pay, { type: 'turnStarted', player: 'b' }], A)).toBe(A.lookMs);
+    expect(playbackMs([{ type: 'built', player: 'a' }], A)).toBe(A.glanceMs);
+    expect(playbackMs([{ type: 'turnStarted', player: 'b' }], A)).toBe(A.turnMs);
+    expect(playbackMs([{ type: 'turnEnded', player: 'a' }], A)).toBe(0);
+    for (const ms of [A.glanceMs, A.arriveMs, A.turnMs]) expect(ms).toBeLessThan(A.lookMs);
   });
 
   it('a card is left face up long enough to read, also when it sends the piece a short way', () => {
-    expect(playbackMs([{ type: 'cardDrawn', player: 'a' }], A)).toBe(A.readMs);
-    expect(playbackMs([{ type: 'cardDrawn', player: 'a' }, moved('a', 1)], A)).toBe(A.readMs);
-    expect(A.readMs).toBeGreaterThan(A.stepMs);
+    expect(playbackMs([{ type: 'cardDrawn', player: 'a' }], A)).toBe(A.cardMs);
+    expect(playbackMs([{ type: 'cardDrawn', player: 'a' }, moved('a', 1)], A)).toBe(A.cardMs);
+    expect(A.cardMs).toBeGreaterThan(A.readMs);
   });
 });
 
 describe('skills announced on the board', () => {
   const use = (skill: string): GameEvent => ({ type: 'skillUsed', player: 'a', skill, target: 'b' });
-  it('are read after the walk; the ones shown in another way take no time of their own', () => {
+  it('are read after the walk, the ones that only play a scene too; a skill of the dice takes no time of its own', () => {
     expect(playbackMs([use('block_rent')], A)).toBe(A.readMs);
     expect(playbackMs([use('travel'), moved('a', 3)], A)).toBe(3 * A.stepMs + A.readMs);
     expect(playbackMs([{ type: 'bailout', player: 'a' }], A)).toBe(A.readMs);
-    expect(playbackMs([use('flash_sale')], A)).toBe(0);
+    expect(playbackMs([use('flash_sale'), { type: 'purchased', player: 'a' }], A)).toBe(A.readMs);
+    expect(playbackMs([use('reroll')], A)).toBe(0);
   });
 
   it('Đưa đón sân bay: the piece waits before it is flown', () => {
-    expect(playbackMs([{ type: 'shuttled', player: 'a' }, moved('a', 0, { portal: true })], A)).toBe(A.pullMs + A.hopMs);
+    expect(playbackMs([{ type: 'shuttled', player: 'a' }, moved('a', 0, { portal: true })], A)).toBe(A.pullMs + A.hopMs + A.arriveMs);
   });
 });
 
@@ -83,6 +95,34 @@ describe('computer players keep pace with the screen', () => {
     }
     expect(spare).toHaveLength(100);
     expect(Math.min(...spare)).toBeGreaterThanOrEqual(-STEP);
+  });
+
+  it('after a computer has bought land there is time to see it before the next dice', () => {
+    const h = table();
+    let bought = 0;
+    const gaps: number[] = [];
+    let seen = h.out.sent.length;
+    for (let i = 0; i < 40_000 && gaps.length < 10; i++) {
+      const s = h.ctl.state!;
+      if (currentSession(h) === 's1') {
+        bought = 0;
+        if (s.pending) (h.ctl as any).systemAction({ type: 'timeout' });
+        else h.ctl.message('s1', 'action', { action: { type: s.turn.phase === 'roll' ? 'roll' : 'endTurn' } });
+      }
+      h.clock.advance(20);
+      for (const m of h.out.sent.slice(seen)) {
+        if (m.type !== 'game') continue;
+        const events: GameEvent[] = m.message.events;
+        if (bought && events.some((e) => e.type === 'diceRolled')) {
+          gaps.push(h.clock.now() - bought);
+          bought = 0;
+        }
+        if (events.some((e) => e.type === 'purchased')) bought = h.clock.now();
+      }
+      seen = h.out.sent.length;
+    }
+    expect(gaps).toHaveLength(10);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(A.lookMs - 20);
   });
 
   it('with no delay (tests, simulations) they play flat out', () => {

@@ -5,16 +5,16 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { type GameEvent, type PublicState } from '@hanoi-monopoly/engine';
-import { labelSpot } from '../lib/board';
+import { labelSpot, TEAM_COLORS } from '../lib/board';
 import { D } from '../lib/gameData';
 import { Avatar, avatarGround, CardBack, TileIcon } from '../art/icons';
 import { cardLook, lookOf } from '../art/looks';
 import { Print } from '../art/Print';
 import type { PrintName } from '../art/prints';
 import { cardOutcome, characterWith, skillCues, type CardOutcome } from '../lib/fx';
-import { cardName, charName, describeCard, money, sicboName, t, tileName, worksName } from '../i18n/vi';
+import { cardName, charName, describeCard, money, sicboName, t, teamName, tileName, worksName } from '../i18n/vi';
 import { pairAtWork } from '../lib/pair';
-import { colorOf, nameOf, teammates } from '../lib/selectors';
+import { colorOf, nameOf } from '../lib/selectors';
 import { announcements, type Announcement } from '../lib/skillSays';
 import { spotsOf, type Spot } from '../lib/spots';
 import { stageBusy, useOnStage, useStageBusy } from '../lib/stage';
@@ -30,7 +30,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 // ---------------------------------------------------------------- cards
 
-const FACE_UP_MS = 3600;
+const FACE_UP_MS = D.config.animation.cardMs;
 /** On a card: so many sums, the rest is in the labels on the board. */
 const MOST_CHANGES = 4;
 
@@ -50,7 +50,7 @@ export function CardDraw({ state, room }: { state: PublicState; room: RoomView }
   useEffect(() => {
     if (!lastCard) return;
     setShownAt(lastCard.at);
-    setOutcome(cardOutcome(store.get().game?.events ?? [], lastCard.cardId, lastCard.player));
+    setOutcome(cardOutcome(store.get().game?.events ?? [], lastCard.cardId, lastCard.player, store.get().game?.state.players));
     const id = setTimeout(() => setNow(Date.now()), FACE_UP_MS + 50);
     return () => clearTimeout(id);
   }, [lastCard?.at]);
@@ -106,8 +106,8 @@ export function CardDraw({ state, room }: { state: PublicState; room: RoomView }
       {!!outcome?.changes.length && (
         <div className="card-changes">
           {outcome.changes.slice(0, MOST_CHANGES).map((c) => (
-            <span key={c.player} className={c.delta < 0 ? 'minus' : 'plus'} style={{ borderColor: colorOf(room, c.player) }}>
-              {c.player === room.you ? t.you : nameOf(room, c.player)} {c.delta < 0 ? '−' : '+'}
+            <span key={c.player} className={c.delta < 0 ? 'minus' : 'plus'} style={{ borderColor: purseColor(room, c) }}>
+              {c.team === undefined && c.player === room.you ? t.you : purseName(room, c)} {c.delta < 0 ? '−' : '+'}
               {money(Math.abs(c.delta))}
             </span>
           ))}
@@ -343,7 +343,8 @@ export function PullFx({ room }: { room: RoomView }) {
 
 // ---------------------------------------------------------------- skills
 
-const SKILL_MS = 1800;
+/** Gone just before the computers go on (server: pace.ts). */
+const SKILL_MS = D.config.animation.readMs - 200;
 /** Not said any more when the middle of the board was taken for this long. */
 const SKILL_STALE_MS = 10_000;
 const SKILL_QUEUE = 3;
@@ -557,6 +558,35 @@ export function moneyReason(events: GameEvent[], player: string, mates: string[]
   return (best as { text: string } | null)?.text ?? '';
 }
 
+/** Whose money a label is about: the team's in team games. */
+const purseName = (room: RoomView, c: { player: string; team?: number }) => (c.team === undefined ? nameOf(room, c.player) : teamName(c.team));
+const purseColor = (room: RoomView, c: { player: string; team?: number }) => (c.team === undefined ? colorOf(room, c.player) : TEAM_COLORS[c.team % TEAM_COLORS.length]);
+
+/** What changed in every wallet: a team has one, so it gets one label, at the piece of the member it is about (pure — tested). */
+export function cashChanges(before: Record<string, number>, state: PublicState, events: GameEvent[]): Omit<MoneyChange, 'id' | 'showAt'>[] {
+  const out: Omit<MoneyChange, 'id' | 'showAt'>[] = [];
+  const done = new Set<number>();
+  for (const p of state.players) {
+    const team = p.team ?? undefined;
+    if (team === undefined) {
+      const delta = p.cash - (before[p.id] ?? p.cash);
+      if (delta) out.push({ player: p.id, delta, reason: moneyReason(events, p.id) });
+      continue;
+    }
+    if (done.has(team)) continue;
+    done.add(team);
+    const members = state.players.filter((q) => q.team === team);
+    // Somebody who went bankrupt has left the wallet to the others.
+    const alive = members.filter((q) => !q.bankrupt);
+    const holder = alive[0] ?? members[0];
+    const delta = holder.cash - (before[holder.id] ?? holder.cash);
+    if (!delta) continue;
+    const about = (alive.length ? alive : members).find((q) => moneyReason(events, q.id)) ?? holder;
+    out.push({ player: about.id, team, delta, reason: moneyReason(events, about.id, members.filter((q) => q !== about).map((q) => q.id)) });
+  }
+  return out;
+}
+
 /** Watches cash and records every change (shown once the pieces have arrived). */
 export function useMoneyChanges(state: PublicState): void {
   const prev = useRef<Record<string, number> | null>(null);
@@ -567,12 +597,7 @@ export function useMoneyChanges(state: PublicState): void {
     if (!before) return;
     const events = store.get().game?.events ?? [];
     const showAt = Math.max(Date.now(), store.get().animUntil);
-    const changes: MoneyChange[] = [];
-    const matesOf = (id: string) => state.players.filter((q) => teammates(state, id, q.id)).map((q) => q.id);
-    for (const p of state.players) {
-      const delta = p.cash - (before[p.id] ?? p.cash);
-      if (delta !== 0) changes.push({ id: next.current++, player: p.id, delta, reason: moneyReason(events, p.id, matesOf(p.id)), showAt });
-    }
+    const changes: MoneyChange[] = cashChanges(before, state, events).map((c) => ({ ...c, id: next.current++, showAt }));
     if (!changes.length) return;
     store.set((s) => ({ money: [...s.money, ...changes].slice(-12) }));
     for (const c of changes) {
@@ -625,13 +650,13 @@ export function MoneyFloaters({ state, room }: { state: PublicState; room: RoomV
               ? labelSpot({ left: r.x, top: r.y, width: r.w, height: r.h }, { left: 0, top: 0, width: spots.w, height: spots.h }, place.slot)
               : { left: '50%', top: '45%' };
           return (
-            <div key={c.id} className={`money-float ${c.delta < 0 ? 'minus' : 'plus'}${Math.abs(c.delta) >= D.economy.startingCash * BIG_SUM ? ' money-big' : ''}`} style={{ ...style, borderColor: colorOf(room, c.player) }}>
+            <div key={c.id} className={`money-float ${c.delta < 0 ? 'minus' : 'plus'}${Math.abs(c.delta) >= D.economy.startingCash * BIG_SUM ? ' money-big' : ''}`} style={{ ...style, borderColor: purseColor(room, c) }}>
               <strong>
                 {c.delta < 0 ? '−' : '+'}
                 {money(Math.abs(c.delta))}
               </strong>
               <span>
-                {nameOf(room, c.player)}
+                {purseName(room, c)}
                 {c.reason ? ` · ${c.reason}` : ''}
               </span>
             </div>

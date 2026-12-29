@@ -115,14 +115,16 @@ describe('results', () => {
   };
   it('tell the player their own story, each line true', () => {
     const state = { players: [], ownables: {} };
-    const lines = storyOf('u1', 2, 4, false, stats, room(), state);
+    const story = storyOf('u1', 2, 4, false, stats, room(), state);
+    const lines = story.map((l) => l.text);
     expect(lines[0]).toBe(t.over.line(2, 4, 58, 1));
     expect(lines).toContain(t.over.knockout(tileName('P21'), t.over.you, money(600)));
     expect(lines).toContain(t.over.peak(money(4200), 40));
     expect(lines).toContain(t.over.bestMine(tileName('P21'), money(1300)));
-    expect(lines.some((l) => l.startsWith('💡'))).toBe(true);
+    expect(story.map((l) => l.print)).toEqual([undefined, 'bang', 'crown', 'ingot', 'lantern']);
+    expect(lines.join('')).not.toMatch(/\p{Extended_Pictographic}/u);
     // A winner gets no advice.
-    expect(storyOf('u1', 1, 4, true, stats, room(), state).some((l) => l.startsWith('💡'))).toBe(false);
+    expect(storyOf('u1', 1, 4, true, stats, room(), state).some((l) => l.print === 'lantern')).toBe(false);
   });
 
   it('Ván nữa starts the next game for the host; the own row is marked', () => {

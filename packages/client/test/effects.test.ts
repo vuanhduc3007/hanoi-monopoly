@@ -175,6 +175,12 @@ describe('what a card did', () => {
     expect(cardOutcome(events, 'CH05', 'u1')).toEqual({ changes: [{ player: 'u1', delta: 100 }, { player: 'u2', delta: -50 }, { player: 'u3', delta: -50 }], tone: 'good' });
   });
 
+  it('teams: one sum per wallet, and money between teammates is none', () => {
+    const players = ['u1', 'u2', 'u3', 'u4'].map((id, i) => ({ id, team: i % 2 }));
+    const all = ['u1', 'u2', 'u4'].map((from) => pay(from, { kind: 'player', id: 'u3' }, 50));
+    expect(cardOutcome(all, 'CH05', 'u3', players)).toEqual({ changes: [{ player: 'u3', delta: 100, team: 0 }, { player: 'u2', delta: -100, team: 1 }], tone: 'good' });
+  });
+
   it('good, bad or neither', () => {
     expect(cardOutcome([pay('u1', { kind: 'fund' }, 80)], 'CH05', 'u1').tone).toBe('bad');
     expect(cardOutcome([ev('jailed', { player: 'u1' })], 'CH05', 'u1').tone).toBe('bad');

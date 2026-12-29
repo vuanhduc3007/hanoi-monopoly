@@ -135,6 +135,9 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Càng về cuối ván càng giật ở bàn 3D: mỗi khung hình, trình duyệt vẽ lại cả trang | `regressions` — *the board has a shadow but no outline* |
 | Điện thoại: dòng thông tin ô đất che mất phần trên lá bài vừa bốc | `regressions` — *phone: the line about the tile stays under the drawn card* |
 | Tiêu đề thẻ bị tách dấu ("Tê´t", "tiê´p") khi phông trên mạng chưa tải được: phông dự phòng Georgia không có chữ "ế" | `regressions` — *titles stay whole while the web font is missing* |
+| Chơi đội: một lần trừ tiền hiện hai nhãn giống nhau, mỗi thành viên một nhãn | `feedback` — *a team has one wallet: one label for one payment…*, `effects` — *teams: one sum per wallet…* |
+| Máy đi quá nhanh, chưa kịp nhìn ai mua gì, trả bao nhiêu thì xúc xắc sau đã rơi | `pace` (server) — *after a computer has bought land there is time to see it…* |
+| Màn kết thúc trong khung itch: các hạng cuối bị cắt mất, không cuộn xuống được, số tiền xuống dòng | `regressions` — *results: what does not fit can be scrolled to* |
 | Mỗi ô có chủ giữ lớp vẽ riêng suốt ván, cuối ván nặng máy | `effects` — *nothing that stays on the board holds the end of its animation* |
 | Canvas hiệu ứng phủ kín bàn cả lúc rảnh, máy không có card đồ họa bị giật | `effects` — *covers only the part of the board where something plays, and is gone in between* |
 | Máy yếu: bàn 3D cứ vẽ đủ nét dù khung hình chậm | `boardScene` — *a device that cannot keep up draws fewer pixels* |

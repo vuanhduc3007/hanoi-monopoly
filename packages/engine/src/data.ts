@@ -255,10 +255,12 @@ export interface RoomConfigData {
   /**
    * How long the board takes to play a move: the dice fall, then the piece walks tile by
    * tile (a long walk speeds up to fit `walkMaxMs`). The client plays with these numbers
-   * and the server makes computer players wait for them; `readMs` is the time they leave
-   * people to read a card.
+   * and the server makes computer players wait for them. The rest is the time they
+   * leave people to follow: `readMs` a skill's banner, `cardMs` a drawn card, `lookMs` money or
+   * land changing hands, `glanceMs` a house or a mortgage, `arriveMs` where a piece has stopped,
+   * `turnMs` whose turn begins.
    */
-  animation: { diceMs: number; stepMs: number; walkMaxMs: number; hopMs: number; arrestMs: number; pullMs: number; readMs: number };
+  animation: { diceMs: number; stepMs: number; walkMaxMs: number; hopMs: number; arrestMs: number; pullMs: number; readMs: number; cardMs: number; lookMs: number; glanceMs: number; arriveMs: number; turnMs: number };
   /**
    * Against offer spam: open offers one side may have waiting with another, and offers
    * it may send that side in one turn (a counter-offer does not count).

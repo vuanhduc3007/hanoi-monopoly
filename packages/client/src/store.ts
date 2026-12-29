@@ -14,7 +14,10 @@ export interface LogLine {
 /** A cash change to float over the board / player list. */
 export interface MoneyChange {
   id: number;
+  /** Whose piece it shows at. */
   player: string;
+  /** Team games: the wallet is the team's, and so is the label. */
+  team?: number;
   delta: number;
   reason: string;
   showAt: number;

@@ -1394,3 +1394,22 @@ Chủ dự án: mọi hoạt động phải có hiệu ứng rõ ràng, game ph�
 Tức là nhiều hiệu ứng hơn hẳn mà nhịp chỉ ngang bản cũ, không nhanh hơn. Dòng 2D đo trước hai sửa cuối (canvas thu nhỏ, bàn nhẹ bỏ tia sáng); lượt đo 2D sau đó hỏng ở bản cũ vì máy khựng, riêng bản mới được 48,8 (11).
 
 Đã thử vẽ hạt bằng phần tử HTML rồi bỏ: mỗi hạt thành một lớp vẽ, emoji mới làm trang khựng. (Phép so hai cách này làm lúc máy bận nên không ghi con số.) Đo tốc độ phải để máy rảnh và chạy xen kẽ hai bản; lúc máy bận, cùng một bản cho kết quả từ 23 đến 59. Chưa đo trên điện thoại thật.
+
+## 2026-12-30: Máy đi chậm lại cho kịp nhìn; nhãn tiền theo đội
+
+**Nhịp của máy.** Chủ dự án: máy chơi quá nhanh, không kịp nhìn. Trước đây máy chỉ chờ xúc xắc và quân đi xong, không chừa lúc nào để xem kết quả. Giờ `playbackMs` (server) tính thêm thời gian để xem, các số nằm ở `config.animation`: tiền hoặc đất đổi chủ `lookMs`, xây nhà và thế chấp `glanceMs`, quân vừa tới ô `arriveMs`, đổi lượt `turnMs`, lá bài `cardMs`, thẻ kỹ năng `readMs`. Lá bài và thẻ kỹ năng trên màn hình dùng chính các số này nên không lệch với máy.
+
+Đo bằng ván giả lập, 1 người (trả lời sau 1,5 giây) với các máy, 6 ván 20 vòng mỗi cỡ bàn:
+
+| | Trước | Sau |
+| --- | --- | --- |
+| Máy tới ô xong đến lần tung kế tiếp, trung vị | 1,2 giây | 3,6 giây |
+| Máy mua đất xong đến lần tung kế tiếp, trung vị (ngắn nhất) | 1,2 (0,8) | 2,8 (1,8) |
+| Lá bài lật ra đến lần tung kế tiếp, ngắn nhất | 2,0 giây | 3,6 giây |
+| Chờ tới lượt mình, trung vị: 2 / 3 / 5 / 7 máy | 10,8 / 14,7 / 25,1 / 34,0 giây | 16,9 / 23,6 / 40,7 / 54,6 giây |
+
+Cái giá là chờ tới lượt lâu hơn khoảng 60%, rõ nhất ở bàn 8 người.
+
+**Chơi đội.** Cả đội chung một ví nên mỗi khoản chỉ hiện một nhãn, mang tên và màu của đội, ở chỗ quân của người gây ra khoản đó. Số tiền dưới lá bài cũng cộng theo đội; tiền giữa hai đồng đội thì không hiện.
+
+**Màn kết thúc.** Trong khung itch (1280 × 720) bảng xếp hạng dài hơn màn hình mà khung lại khóa cuộn, nên các hạng cuối không xem được. Màn hình rộng giờ chia hai cột: chuyện ván của mình bên trái, bảng xếp hạng bên phải, đủ 8 người trong một màn hình. Màn hình hẹp xếp một cột, phần thừa thì cuộn. Emoji ở các dòng chuyện ván thay bằng hình khắc gỗ. Pháo hoa bắn 4 đợt rồi thôi, vì chấm màu cứ bay mãi trên chữ.

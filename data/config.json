@@ -60,7 +60,12 @@
     "hopMs": 650,
     "arrestMs": 1500,
     "pullMs": 2000,
-    "readMs": 2000
+    "readMs": 2600,
+    "cardMs": 3600,
+    "lookMs": 1800,
+    "glanceMs": 1000,
+    "arriveMs": 800,
+    "turnMs": 1000
   },
   "tradeLimits": {
     "openPerPartner": 1,

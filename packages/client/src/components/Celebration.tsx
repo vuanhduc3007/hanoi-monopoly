@@ -3,7 +3,7 @@ import { type GameEvent, type PublicState } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 import { Flag, Hotel, House, Works } from '../art/icons';
 import { artFor } from '../art/tileArt';
-import { groupName, money, t, tileName, worksName } from '../i18n/vi';
+import { groupName, money, skillName, t, tileName, worksName } from '../i18n/vi';
 import { nameOf, ownerColorOf } from '../lib/selectors';
 import { useOnStage, useStageBusy } from '../lib/stage';
 import { play } from '../sound/sound';
@@ -19,6 +19,8 @@ export interface Moment {
   price?: number;
   /** Bought from this player, not from the bank. */
   from?: string;
+  /** The skill it was done with: these have no banner of their own. */
+  skill?: string;
   /** Works: how far up they are now. */
   level?: number;
 }
@@ -27,19 +29,22 @@ export interface Moment {
 export function momentsFrom(events: GameEvent[], startKey = 0): Moment[] {
   const out: Moment[] = [];
   let key = startKey;
+  let used: GameEvent | undefined;
   for (const e of events) {
+    if (e.type === 'skillUsed') used = e;
+    const by = used && used.propertyId === e.propertyId && used.player === e.player ? { skill: used.skill as string } : {};
     // Mua đứt has no event of its own: the skill is the purchase.
     const buyout = e.type === 'skillUsed' && e.skill === 'buyout';
-    if (e.type === 'purchased' || e.type === 'forceBought' || e.type === 'mortgageBought' || buyout) {
+    if (e.type === 'purchased' || e.type === 'forceBought' || e.type === 'mortgageBought' || e.type === 'marketBought' || buyout) {
       const price = (buyout ? e.amount : e.price) as number;
       const from = e.from ? { from: e.from as string } : {};
-      out.push({ key: key++, kind: 'buy', player: e.player as string, propertyId: e.propertyId as string, price, ...from });
+      out.push({ key: key++, kind: 'buy', player: e.player as string, propertyId: e.propertyId as string, price, ...from, ...by });
     } else if (e.type === 'auctionEnded' && e.winner) {
       out.push({ key: key++, kind: 'buy', player: e.winner as string, propertyId: e.propertyId as string, price: e.price as number });
     } else if (e.type === 'built' && e.works) {
       out.push({ key: key++, kind: 'works', player: e.player as string, propertyId: e.propertyId as string, level: e.level as number });
     } else if (e.type === 'built') {
-      out.push({ key: key++, kind: e.hotel ? 'hotel' : 'house', player: e.player as string, propertyId: e.propertyId as string });
+      out.push({ key: key++, kind: e.hotel ? 'hotel' : 'house', player: e.player as string, propertyId: e.propertyId as string, ...by });
     }
   }
   return out;
@@ -106,6 +111,7 @@ export function Celebration({ state, room }: { state: PublicState; room: RoomVie
   const group = D.ownables[current.propertyId]?.group;
   return (
     <div className="celebration" key={current.key} role="status" onClick={() => setCurrent(null)}>
+      {current.skill && <strong className="celebration-skill">{skillName(current.skill)}!</strong>}
       {group && <div className="celebration-band" style={{ background: D.groups[group].color }} />}
       <Model3D
         id={`${current.key}`}

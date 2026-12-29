@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { charactersOf, garageOf, idleTaxOf, landRush, netWorth, speculationOf, stallOf, type PublicState } from '@hanoi-monopoly/engine';
 import { charNames, formatEvent, money, t, tileName } from '../i18n/vi';
 import { colorOf, currentPlayer, nameOf, salaryRise, traitOf, vehicleOf, who } from '../lib/selectors';
@@ -12,8 +12,12 @@ import type { ClockInfo, RoomView } from '../net/protocol';
 import { store, useSettled, useStore } from '../store';
 import { money as fmtMoney } from '../i18n/vi';
 
-export function PlayerList({ state: latest, room }: { state: PublicState; room: RoomView }) {
-  const state = useSettled(latest);
+/** Drawn when the shown state changes: once an update, not again when the board learns of it first. */
+export function PlayerList({ state, room }: { state: PublicState; room: RoomView }) {
+  return <Players state={useSettled(state)} room={room} />;
+}
+
+const Players = memo(function Players({ state, room }: { state: PublicState; room: RoomView }) {
   const current = currentPlayer(state).id;
   const worth = (id: string) => netWorth(state as never, id, D);
   const teams = [...new Set(state.players.map((p) => p.team).filter((x): x is number => x !== undefined && x !== null))];
@@ -109,7 +113,7 @@ export function PlayerList({ state: latest, room }: { state: PublicState; room: 
       })}
     </section>
   );
-}
+});
 
 /** Told this many rounds before the Sốt đất starts, while there is time to trade. */
 const SPECULATION_NOTICE = 3;
@@ -193,21 +197,26 @@ export function Log({ state, room, shown = true }: { state: PublicState; room: R
   const log = useSettled(useStore((s) => s.log));
   const scroll = useNewest(log[log.length - 1]?.id, shown);
   const w = who(room);
-  // A line never changes once logged: format each one once (until names change), not
-  // all 300 on every game update.
-  const lines = useMemo(() => new Map<number, string | null>(), [room]);
+  // A line never changes once logged: made once (until names change), and React passes over
+  // the very same element, instead of looking at all 300 on every game update.
+  const lines = useMemo(() => new Map<number, ReactNode>(), [room]);
   return (
     <section className="panel log">
       <h3>{t.board.log}</h3>
       <div className="scroll" {...scroll}>
         {log.map((l) => {
-          if (!lines.has(l.id)) lines.set(l.id, formatEvent(l.event, w));
-          const text = lines.get(l.id);
-          return text ? (
-            <div key={l.id} className={`log-line log-${l.event.type}`}>
-              {text}
-            </div>
-          ) : null;
+          if (!lines.has(l.id)) {
+            const text = formatEvent(l.event, w);
+            lines.set(
+              l.id,
+              text ? (
+                <div key={l.id} className={`log-line log-${l.event.type}`}>
+                  {text}
+                </div>
+              ) : null,
+            );
+          }
+          return lines.get(l.id);
         })}
       </div>
     </section>

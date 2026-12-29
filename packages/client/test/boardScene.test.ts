@@ -267,6 +267,67 @@ describe('3D that old laptops and phones keep up with', () => {
   });
 });
 
+describe('a built-up board is drawn as one town', () => {
+  const inner = () => scene as unknown as { town: THREE.Group | null; scene: THREE.Scene; buildings: Map<string, { obj: THREE.Group; still: boolean }> };
+  const built = (position: number, houses: number) => ({ id: `P${position}`, position, houses, hotel: houses === 5, color: ['#3a5a8c', '#b8312f', '#5f7f3a'][position % 3] });
+  const list = [1, 3, 6, 8, 9, 11, 13, 14, 16, 18, 19].map((p, i) => built(p, 1 + (i % 5)));
+  const corners = (o: THREE.Object3D) => {
+    let n = 0;
+    o.traverse((c) => (n += (c as THREE.Mesh).isMesh ? (c as THREE.Mesh).geometry.getAttribute('position').count : 0));
+    return n;
+  };
+  const box = (o: THREE.Object3D) => {
+    o.updateMatrixWorld(true);
+    return new THREE.Box3().setFromObject(o);
+  };
+
+  it('once they have popped up: a mesh for each material, every wall where it was', () => {
+    scene.sync([piece(0)], list);
+    vi.advanceTimersByTime(200);
+    // Still growing: each by itself.
+    expect(inner().town).toBeNull();
+    vi.advanceTimersByTime(3000);
+    const { town, buildings } = inner();
+    const each = [...buildings.values()].map((b) => b.obj);
+    expect(town!.children.length).toBeLessThanOrEqual(3);
+    expect(corners(town!)).toBe(each.reduce((n, o) => n + corners(o), 0));
+    expect(each.every((o) => o.parent === null)).toBe(true);
+    const all = each.reduce((b, o) => b.union(box(o)), new THREE.Box3());
+    const merged = box(town!);
+    for (const k of ['x', 'y', 'z'] as const) {
+      expect(merged.min[k]).toBeCloseTo(all.min[k], 2);
+      expect(merged.max[k]).toBeCloseTo(all.max[k], 2);
+    }
+  });
+
+  it('a building sold leaves it, a new one joins it, and the last one takes it away', () => {
+    scene.sync([piece(0)], list);
+    vi.advanceTimersByTime(3000);
+    const before = corners(inner().town!);
+    scene.sync([piece(0)], list.slice(1));
+    expect(corners(inner().town!)).toBeLessThan(before);
+    scene.sync([piece(0)], list);
+    vi.advanceTimersByTime(3000);
+    expect(corners(inner().town!)).toBe(before);
+    scene.sync([piece(0)], []);
+    expect(inner().town).toBeNull();
+  });
+});
+
+describe('a blow or a jump for joy', () => {
+  it('moves the piece, then leaves it as it stood', () => {
+    vi.advanceTimersByTime(1000);
+    const figure = (scene as unknown as { pieces: Map<string, { figure: THREE.Object3D }> }).pieces.get('a')!.figure;
+    scene.showMood('a', 'cheer');
+    vi.advanceTimersByTime(150);
+    expect(figure.position.y).toBeGreaterThan(0);
+    vi.advanceTimersByTime(1500);
+    expect(figure.position.y).toBe(0);
+    expect(figure.rotation.y).toBe(0);
+    scene.showMood('nobody', 'hurt');
+  });
+});
+
 describe('3D pieces arrive when announced', () => {
   const play = (events: { type: string; [k: string]: unknown }[], to: number) =>
     scene.sync([piece(to)], [], planFromEvents(events, { a: 0 }, JAIL));

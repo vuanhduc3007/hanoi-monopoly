@@ -1354,3 +1354,43 @@ Tiền khởi đầu chỉnh lại bằng mô phỏng tập trung. Mỗi kiểu 
 
 Các bàn khác của ba nhân vật này đã nằm trong khoảng ±3,5 trước khi chỉnh tiền. Chưa đo lại 32 nhân vật còn lại. Ba nhân vật này chỉ chiếm một ghế mỗi ván nên ảnh hưởng tới người khác nhỏ.
 
+## 2026-12-29: Hiệu ứng cho mọi việc trên bàn, và giảm giật
+
+Chủ dự án: mọi hoạt động phải có hiệu ứng rõ ràng, game phải mượt nhất có thể. Chỉ sửa client: luật, máy chủ và giao thức giữ nguyên, nên trang cũ trên itch vẫn chơi chung được.
+
+**Quy tắc.** Mỗi sự kiện của engine hoặc có hiệu ứng trên bàn, hoặc nằm trong danh sách "đã thấy ở chỗ khác" kèm lý do (`client/src/lib/fx.ts`). Mỗi kỹ năng có một cảnh diễn riêng. Test `effects` chặn việc thêm sự kiện, kỹ năng hay thẻ mới mà quên hiệu ứng.
+
+- **Tiền**: đồng xu bay từ người trả tới người nhận (ngân hàng, Quỹ khuyến học); tiền càng lớn càng nhiều xu, tối đa 12. Khoản từ 2% tiền khởi đầu trở lên thì quân cờ người trả giật mình, người nhận nhảy lên. Khoản từ 10% thì con số to hơn.
+- **Bốc bài**: lá bài lật thật từ mặt sau sang mặt trước, có tia sáng phía sau. Dưới lá bài ghi ai được, ai mất bao nhiêu; viền vàng là lá tốt, viền đỏ là lá xấu cho người bốc.
+- **Kỹ năng**: mỗi kỹ năng một cảnh viết riêng (`client/src/lib/scenes.ts`): xe đổ, mũ lăn và nước mắt của Ninja Lead; quang gánh rồi ấm rót trà của Bà trà đá; sóng và cá chép của Thủy Tinh… Tấm thẻ kỹ năng cũng riêng: hình chính, họa tiết viền, màu nền theo chân dung, và cách bước ra (chạy xe vào, mở cửa, lật bài…), khai trong `client/src/art/looks.ts`.
+- **Việc khác**: dấu đóng cho thế chấp, chuộc đất, đấu giá, giao dịch, miễn thuê, ra tù, vía xui, thuế đất bỏ hoang, bán nhà… Dấu trên cùng một ô hiện lần lượt.
+- **Họa tiết Đông Hồ, không dùng emoji.** Chủ dự án chê emoji trong hiệu ứng trông như đồ AI. Hiệu ứng, thẻ bài, băng thông báo, dấu trên ô đất và nút kỹ năng giờ dùng chung một bộ hình khắc gỗ tự vẽ (`client/src/art/prints.ts`): nét mực đậm, mảng màu in hơi lệch nét, viền giấy điệp. Một nguồn hình cho cả canvas lẫn trang. Emoji ở các bảng khác (nhật ký, danh sách, sảnh chờ) chưa đổi.
+- Lá bài vừa bốc có hình theo nội dung; thẻ đưa quân tới một ô thì hiện hình ô đó; thẻ riêng của nhân vật có thêm chân dung nhân vật.
+- Phông tiêu đề dự phòng (lúc Playfair Display chưa tải được) là Noto Serif, Cambria, Times New Roman; bỏ Georgia vì nó tách dấu của "ế, ề, ấ, ố, ắ".
+- Ai bật "giảm chuyển động" trong máy thì chỉ thấy dấu đóng. Máy yếu hoặc màn cảm ứng tự được bớt số hạt.
+
+**Giảm giật.** Nguyên nhân tìm được và cách sửa:
+
+| Nguyên nhân | Cách sửa |
+| --- | --- |
+| Mỗi ô có chủ giữ hai lớp vẽ riêng suốt ván (hoạt ảnh cắm cờ kiểu `both`), cuối ván khoảng 80 lớp | Hoạt ảnh không giữ trạng thái cuối; còn khoảng 15 lớp |
+| Mỗi tòa nhà 3D một lệnh vẽ | Gộp mọi nhà đứng yên thành một khối |
+| Emoji hiện lần đầu làm trang khựng khoảng 4 ms mỗi cái | Hiệu ứng vẽ trên một canvas, hình vẽ sẵn lúc máy rảnh, chỉ của nhân vật đang ở bàn |
+| Dấu đóng viết lại chữ ở mỗi khung hình | Vẽ dấu một lần rồi chỉ di chuyển tấm hình |
+| Dòng nhật ký mới kéo cả trang dàn lại | Khung nhật ký tự dàn riêng |
+| Máy yếu vẫn phải chạy đủ trang trí | Đo nhịp khung hình trong lúc chơi (`client/src/lib/pace.ts`): chậm hai lần liền thì tự sang "bàn nhẹ", tức nửa số hạt, hiệu ứng vẽ nửa nhịp, bỏ hoạt ảnh lặp, bóng mờ và cú giật mình của quân 3D. Chạy ổn lâu thì trả lại như cũ |
+| Canvas hiệu ứng phủ kín bàn cả lúc không có gì: máy không có card đồ họa phải tô lại cả bàn mỗi khung hình | Canvas chỉ to bằng vùng đang diễn, ẩn hẳn khi rảnh |
+| Nhãn, đồng xu hỏi lại vị trí ô đất mỗi lần | Đo một lần, chỉ đo lại khi bàn đổi cỡ |
+| Danh sách người chơi, nhật ký vẽ lại hai lần mỗi nước | Chỉ vẽ lại khi có thay đổi |
+
+Đo ở cuối ván 8 người, chạy xen kẽ bản cũ (418b8b8) và bản mới, lấy trung vị:
+
+| Máy giả lập | Bản cũ: khung hình/giây (khung trên 50 ms) | Bản mới |
+| --- | --- | --- |
+| Không card đồ họa, 2 luồng CPU, chậm 4 lần, 3D, 5 lượt | 59,2 (2) | 58,5 (1) |
+| CPU chậm 10 lần, 3D, 3 lượt | 46,0 (14) | 45,0 (18) |
+| CPU chậm 10 lần, 2D, 3 lượt | 47,8 (15) | 46,2 (16) |
+
+Tức là nhiều hiệu ứng hơn hẳn mà nhịp chỉ ngang bản cũ, không nhanh hơn. Dòng 2D đo trước hai sửa cuối (canvas thu nhỏ, bàn nhẹ bỏ tia sáng); lượt đo 2D sau đó hỏng ở bản cũ vì máy khựng, riêng bản mới được 48,8 (11).
+
+Đã thử vẽ hạt bằng phần tử HTML rồi bỏ: mỗi hạt thành một lớp vẽ, emoji mới làm trang khựng. (Phép so hai cách này làm lúc máy bận nên không ghi con số.) Đo tốc độ phải để máy rảnh và chạy xen kẽ hai bản; lúc máy bận, cùng một bản cho kết quả từ 23 đến 59. Chưa đo trên điện thoại thật.

@@ -511,7 +511,8 @@ select {
   border-radius: var(--radius);
   padding: 8px 10px;
   color: #fff;
-  animation: flip 0.45s ease-out;
+  /* It waits for the big card to leave: the two showed the same thing on top of each other. */
+  animation: flip 0.45s ease-out 3.4s backwards;
   text-align: left;
 }
 .deck-chance {
@@ -708,6 +709,10 @@ select {
   max-height: 180px;
   overflow: auto;
   font-size: 13px;
+}
+/* Hundreds of lines: a new one must not have the rest of the page laid out again. */
+.log .scroll {
+  contain: layout paint;
 }
 .log-line {
   padding: 1px 0;
@@ -906,7 +911,8 @@ select {
 /* ================= Đông Hồ theme (step 5) ================= */
 :root {
   /* Title font: high-contrast serif with full Vietnamese support (GDD §8.3 open item). Swap here. */
-  --font-title: 'Playfair Display', 'Noto Serif', Georgia, serif;
+  /* Stand-ins show until the web font arrives, or for good when it is blocked: each must draw "ế, ề, ấ, ố, ắ" (Georgia splits them). */
+  --font-title: 'Playfair Display', 'Noto Serif', Cambria, 'Times New Roman', serif;
   --shadow-print: 3px 3px 0 rgba(43, 37, 34, 0.85);
 }
 
@@ -1296,6 +1302,14 @@ h3,
   height: 10px;
   border-bottom: 2px solid var(--ink);
 }
+.celebration-skill {
+  margin-top: 6px;
+  padding: 2px 12px;
+  color: #fffaf0;
+  background: var(--red);
+  border-radius: 99px;
+  font-size: 14px;
+}
 .celebration-text {
   font-family: var(--font-title);
   font-weight: 700;
@@ -1360,7 +1374,6 @@ h3,
   display: grid;
   justify-items: center;
   gap: 8px;
-  perspective: 900px;
 }
 .card-big {
   width: clamp(150px, 17vw, 230px);
@@ -1375,7 +1388,6 @@ h3,
   padding: 14px;
   text-align: center;
   color: #fff;
-  transform-style: preserve-3d;
 }
 .card-big.face-down {
   cursor: pointer;
@@ -1389,11 +1401,118 @@ h3,
 .card-big.face-down:hover:not(:disabled) {
   transform: translateY(-4px) rotate(-1.5deg);
 }
+/* Pressed: it lifts off the table until the server says what it is. */
 .card-draw.flipping .card-big {
-  animation: card-flip-out 0.35s ease-in forwards;
+  animation: card-lift 0.3s ease-out forwards;
 }
-.card-big.face-up {
-  animation: card-flip-in 0.5s ease-out both;
+/* A picture turned as a whole. (A mask over a gradient, or a 3D stage, is worked out again for every frame.) */
+.card-rays {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 44%;
+  width: 190%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  color: #e3a72f;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.card-rays.turning {
+  animation: rays-turn 3.7s linear backwards;
+}
+.rays-chance {
+  color: var(--red);
+}
+.rays-event {
+  color: var(--indigo);
+}
+.card-changes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 340px;
+}
+.card-changes span {
+  padding: 3px 10px;
+  background: #fffaf0;
+  border: 2.5px solid;
+  border-radius: 99px;
+  font-weight: 800;
+  font-size: 14px;
+  animation: chip-in 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) 0.65s backwards;
+}
+.card-changes .minus {
+  color: var(--red);
+}
+.card-changes .plus {
+  color: var(--green);
+}
+@keyframes rays-turn {
+  to {
+    transform: rotate(72deg);
+  }
+}
+@keyframes chip-in {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes card-lift {
+  to {
+    transform: translateY(-10px) scale(1.07);
+  }
+}
+@keyframes card-back-away {
+  from {
+    transform: perspective(900px) translateY(-10px) scale(1.07) rotateY(0);
+  }
+  to {
+    transform: perspective(900px) translateY(-6px) scale(1.05) rotateY(90deg);
+  }
+}
+@keyframes card-face-in {
+  from {
+    transform: perspective(900px) translateY(-6px) scale(1.05) rotateY(-90deg);
+  }
+  to {
+    transform: perspective(900px) rotateY(0);
+  }
+}
+@keyframes card-leave {
+  to {
+    transform: translateY(40px) scale(0.4);
+    opacity: 0;
+  }
+}
+/* The card turns over: its back goes, its face comes. At the end it leaves. */
+.card-turn {
+  position: relative;
+  animation: card-leave 0.3s ease-in 3.3s forwards;
+}
+.card-turn .face-up {
+  animation: card-face-in 0.34s cubic-bezier(0.2, 0.8, 0.3, 1.3) 0.22s backwards;
+}
+.card-turn .card-behind {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  visibility: hidden;
+  animation: card-back-away 0.22s ease-in, shown 0.22s;
+}
+@keyframes shown {
+  from,
+  to {
+    visibility: visible;
+  }
+}
+.card-big.card-good {
+  border-color: #ffd75e;
+}
+.card-big.card-bad {
+  border-color: #ff7a6b;
 }
 .card-big.deck-community {
   color: var(--ink);
@@ -1403,6 +1522,27 @@ h3,
   text-transform: uppercase;
   letter-spacing: 0.08em;
   opacity: 0.9;
+}
+/* The picture of the card: a print on paper, with the face of the character it is about. */
+.card-picture {
+  position: relative;
+  width: 62%;
+  aspect-ratio: 1;
+  padding: 6px;
+  background: #f7efdc;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px var(--gold);
+  line-height: 0;
+}
+.deck-community .card-picture {
+  box-shadow: 0 0 0 3px var(--red);
+}
+.card-whose {
+  position: absolute;
+  right: -14px;
+  bottom: -12px;
+  width: 42%;
 }
 .card-title {
   font-family: var(--font-title);
@@ -1435,20 +1575,6 @@ h3,
     transform: rotate(2deg) translateY(-3px);
   }
 }
-@keyframes card-flip-out {
-  to {
-    transform: rotateY(90deg);
-  }
-}
-@keyframes card-flip-in {
-  from {
-    transform: rotateY(-90deg);
-  }
-  to {
-    transform: rotateY(0);
-  }
-}
-
 /* ---- CSGT arrest ---- */
 .arrest {
   position: absolute;
@@ -1471,6 +1597,21 @@ h3,
   font-family: var(--font-title);
   font-size: clamp(18px, 2vw, 26px);
   color: var(--red);
+}
+.arrest .headline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.headline .print {
+  flex: none;
+}
+/* A print among words. */
+.print {
+  overflow: visible;
+}
+.print.in-words {
+  vertical-align: -0.45em;
 }
 /* Nâng đỡ: the banner, both tiles marked, an arrow drawn from one to the other. */
 .pull-layer {
@@ -1530,6 +1671,176 @@ h3,
   text-align: center;
   pointer-events: none;
 }
+/* A card printed for that one character: the skill's picture on the ground of the portrait, words on
+   paper, a strip of its small motif. Each comes in with a movement of its own. */
+.skill-banner {
+  max-width: min(71%, 460px);
+  padding: 0;
+  border-color: var(--ink);
+  background: #f7efdc;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  animation: enter-drop 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+.skill-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(96px, 9vw, 126px);
+  padding: 9px 20px 20px 9px;
+  background: var(--ground);
+  border-right: 3px solid var(--ink);
+  box-shadow: inset 0 0 0 4px var(--ground), inset 0 0 0 5.5px var(--ink);
+}
+.skill-art > .print {
+  max-width: 88px;
+  animation: print-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.12s backwards;
+}
+/* Whose skill it is: the portrait on the player's colour. */
+.skill-face {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  padding: 3px;
+  background: var(--who);
+  border: 2.5px solid var(--ink);
+  border-radius: 50% 0 0 0;
+  line-height: 0;
+}
+.skill-words {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  padding: 12px 14px;
+  border-bottom: 6px solid var(--who);
+}
+.skill-words small {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.skill-motif {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  padding: 4px 5px;
+  background: var(--ground);
+  border-left: 2px solid var(--ink);
+}
+@keyframes print-in {
+  from {
+    transform: scale(0.2) rotate(-25deg);
+  }
+}
+.skill-banner.enter-ride {
+  animation-name: enter-ride;
+}
+.skill-banner.enter-open {
+  animation-name: enter-open;
+}
+.skill-banner.enter-turn {
+  animation-name: enter-turn;
+}
+.skill-banner.enter-rise {
+  animation-name: enter-rise;
+}
+.skill-banner.enter-spin {
+  animation-name: enter-spin;
+}
+.skill-banner.enter-shake {
+  animation: enter-shake 0.6s ease-out backwards;
+}
+.skill-banner.enter-fall {
+  animation: enter-fall 0.7s ease-out backwards;
+}
+.skill-banner.enter-roll {
+  animation: enter-roll 0.7s ease-out backwards;
+}
+.skill-banner.enter-snap {
+  animation: enter-snap 0.3s ease-in backwards;
+}
+@keyframes enter-drop {
+  from {
+    transform: translateY(-140px) scale(1.2);
+    opacity: 0;
+  }
+}
+@keyframes enter-ride {
+  from {
+    transform: translateX(-90%) skewX(-14deg);
+    opacity: 0;
+  }
+}
+@keyframes enter-open {
+  from {
+    transform: scaleX(0.04);
+  }
+}
+@keyframes enter-turn {
+  from {
+    transform: perspective(900px) rotateY(-110deg);
+    opacity: 0;
+  }
+}
+@keyframes enter-rise {
+  from {
+    transform: translateY(90px) scale(0.7);
+    opacity: 0;
+  }
+}
+@keyframes enter-spin {
+  from {
+    transform: rotate(-200deg) scale(0.1);
+    opacity: 0;
+  }
+}
+@keyframes enter-shake {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  25%,
+  65% {
+    transform: rotate(-4deg);
+  }
+  45%,
+  85% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes enter-fall {
+  0% {
+    transform: translateY(-120px) rotate(-16deg);
+    opacity: 0;
+  }
+  45% {
+    transform: rotate(11deg);
+  }
+  70% {
+    transform: translateY(-9px) rotate(-5deg);
+  }
+}
+@keyframes enter-roll {
+  0% {
+    transform: translate(-70%, 24px) rotate(-14deg);
+    opacity: 0;
+  }
+  45% {
+    transform: translate(-22%, -16px) rotate(7deg);
+  }
+  75% {
+    transform: translate(3%, 7px) rotate(-3deg);
+  }
+}
+@keyframes enter-snap {
+  from {
+    transform: scale(1.9) rotate(9deg);
+    opacity: 0;
+  }
+}
 .skill-banner.at-me {
   background: #ffe9c7;
 }
@@ -1571,6 +1882,16 @@ h3,
   }
 }
 
+/* ---- effects (a canvas over the board: lib/fxPlayer.ts draws them) ---- */
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* ---- money changes ---- */
 .money-layer {
   position: absolute;
@@ -1594,6 +1915,13 @@ h3,
 .money-float strong {
   font-size: clamp(15px, 1.5vw, 22px);
   font-weight: 800;
+}
+.money-float.money-big {
+  border-width: 3.5px;
+  z-index: 1;
+}
+.money-float.money-big strong {
+  font-size: clamp(19px, 2vw, 30px);
 }
 .money-float span {
   font-size: 11px;
@@ -1958,7 +2286,9 @@ button.bet {
   width: clamp(10px, calc(100cqw / var(--units) * 0.42), 22px);
   line-height: 0;
   pointer-events: none;
-  animation: flag-plant 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  /* Not `both`: an animation that holds its end keeps a drawing layer of its own, and every owned
+     tile had two of them (flag and signs) for the whole game. */
+  animation: flag-plant 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
   transform-origin: 20% 95%;
 }
 /* A low tile: the pole ends above a name of two lines. */
@@ -3548,7 +3878,8 @@ button.small {
     left: 50%;
     top: 22%;
     transform: translateX(-50%);
-    z-index: 8;
+    /* Under the card that is up (7): it used to hide the top of it. */
+    z-index: 5;
     max-width: 70%;
     padding: 6px 12px;
     border-radius: var(--radius);
@@ -3560,4 +3891,21 @@ button.small {
     pointer-events: none;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
   }
+}
+
+/* ---------------------------------------------------------------- a device that cannot keep up
+   (lib/pace.ts): what runs all the time stands still, soft shadows go. Everything stays readable. */
+.light-table .token-current,
+.light-table .piece-current::after,
+.light-table .drawing,
+.light-table .tile-glow,
+.light-table .tile-owner:not(.mortgaged) .flag path {
+  animation: none;
+}
+.light-table .dice .die,
+.light-table .piece-2d .token {
+  filter: none;
+}
+.light-table .card-rays {
+  display: none;
 }

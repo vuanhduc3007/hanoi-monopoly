@@ -777,3 +777,18 @@ describe('texts and art', () => {
     expect(g).toBeGreaterThan(b * 1.5);
   });
 });
+
+it('phone: the line about the tile stays under the drawn card, whose top it hid', () => {
+  const z = (rule: string) => Number(/z-index: (\d+)/.exec(rule)![1]);
+  const line = css.slice(css.indexOf('@media (max-width: 900px) {\n  .tile-line {')).split('}')[0];
+  const card = css.slice(css.indexOf('\n.card-draw {')).split('}')[0];
+  expect(z(line)).toBeLessThan(z(card));
+});
+
+it('titles stay whole while the web font is missing: Georgia pulls the accent off "Tết", "tiếp"', () => {
+  const fonts = style(':root')['--font-title'].split(',').map((f) => f.trim().replace(/'/g, ''));
+  expect(fonts[0]).toBe('Playfair Display');
+  // Checked by eye on Windows, 2026-12-29: these draw ế, ề, ấ, ố, ắ. Look before adding another.
+  for (const f of fonts.slice(1)) expect(['Noto Serif', 'Cambria', 'Times New Roman', 'serif']).toContain(f);
+  expect(css).not.toMatch(/font-family:[^;]*Georgia/);
+});

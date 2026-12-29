@@ -4,6 +4,7 @@ import { money, pct, t } from '../i18n/vi';
 import { groupColor } from '../lib/board';
 import { forSale, hotelLevel, me, nameOf, ownedBy, skillsOf, traitOf, unmortgageCost } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
+import { Print } from '../art/Print';
 import { SIGN, tileEffects } from '../lib/tileEffects';
 import { sourceName, untilText } from './ActiveEffects';
 import { stallSaid } from './Board';
@@ -154,7 +155,7 @@ export function TileDetail({
             {inForce.map((x) => (
               <tr key={x.active.uid}>
                 <td colSpan={2} className="tile-rush">
-                  {SIGN[x.kind === 'rent' ? (x.factor > 1 ? 'up' : 'down') : x.kind]} {sourceName(x.active)}: {t.tile.inForce[x.kind](x.factor - 1)}{' '}
+                  <Print name={SIGN[x.kind === 'rent' ? (x.factor > 1 ? 'up' : 'down') : x.kind]} size={18} /> {sourceName(x.active)}: {t.tile.inForce[x.kind](x.factor - 1)}{' '}
                   <span className="muted">({untilText(room, x.active)})</span>
                 </td>
               </tr>

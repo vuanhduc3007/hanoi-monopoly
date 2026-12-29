@@ -21,7 +21,10 @@ import {
   type PublicState,
 } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
-import { cardName, describeCard, money, pct, sicboName, t, tileName, VEHICLE_ICON } from '../i18n/vi';
+import { SKILL_LOOK } from '../art/looks';
+import { Print } from '../art/Print';
+import { VEHICLE_PRINT } from '../lib/fx';
+import { cardName, describeCard, money, pct, sicboName, t, tileName } from '../i18n/vi';
 import {
   isMyTurn,
   me,
@@ -410,7 +413,9 @@ function Picking({ state, room, pick, setPick }: { state: PublicState; room: Roo
   }, [byPanel]);
   return (
     <div className="picking-panel">
-      <p className="travel-hint">{pick.from ? t.act.pick.moveTo(tileName(pick.from)) : t.act.pick.hint[pick.skill]}</p>
+      <p className="travel-hint">
+        <SkillPrint skill={pick.skill} />
+        {pick.from ? t.act.pick.moveTo(tileName(pick.from)) : t.act.pick.hint[pick.skill]}</p>
       <div role="status">
         {chosen && <p className="pick-said">{chosen.say}</p>}
         {!chosen && pick.no !== undefined && <p className="pick-refused">{refusal(state, self, pick, pick.no)}</p>}
@@ -451,11 +456,8 @@ function Picking({ state, room, pick, setPick }: { state: PublicState; room: Roo
   );
 }
 
-const SKILL_ICON: Record<string, string> = {
-  travel: '✈', sail: '⛵', flash_sale: '🏷', solar_panel: '☀️', concert: '🎤', raise_rent: '🏘', move_house: '🏠',
-  buyout: '🤝', buy_mortgaged: '📉', free_build: '🔨', flood: '🌊', rent_multiplier: '📢', stroll: '🛺',
-  close_tile: '📋', pk_live: '⚔️', foreclose: '🟥', move_stall: '🍵',
-};
+/** The print of a skill, as on its card. */
+const SkillPrint = ({ skill }: { skill: string }) => (SKILL_LOOK[skill] ? <Print name={SKILL_LOOK[skill].print} size={26} className="in-words" /> : null);
 
 /** One of the player's skills during their own turn: the button, and whatever it has to ask (a target, a tile…). */
 function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: PublicState; room: RoomView; setPick: (mode: PickMode) => void }) {
@@ -476,7 +478,8 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" disabled={none} onClick={() => setPick({ skill: skill.type })}>
-          {t.act.skills}: {SKILL_ICON[skill.type] ?? ''} {skill.name}
+          <SkillPrint skill={skill.type} />
+          {t.act.skills}: {skill.name}
         </button>
         {none && (
           <span className="muted"> {skill.type === 'free_build' ? t.act.noTargetsWhy(freeBuildReason(state, self.id)) : t.act.pick.none[skill.type]}</span>
@@ -489,7 +492,8 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
   const choosing = (label: string, hint: string, choices: ReactNode, disabled = false) => (
     <div className="skill">
       <button data-coach="skill" disabled={disabled} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {t.act.skills}: {label}
+        <SkillPrint skill={skill.type} />
+          {t.act.skills}: {label}
       </button>
       {(open || disabled) && (
         <div className="buttons">
@@ -501,7 +505,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
   );
   if (skill.type === 'pk_live') {
     return choosing(
-      `${SKILL_ICON.pk_live} ${skill.name}`,
+      skill.name,
       t.act.pkPick,
       state.players
         .filter((p) => isOpponent(p.id) && !p.bankrupt)
@@ -530,6 +534,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" disabled={here} title={here ? t.act.tourHere : undefined} onClick={() => use()}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {t.act.tour(skill.name, tourGuestsOf(state, self.id, D).length, money(skill.ticket as number))}
         </button>
       </div>
@@ -539,6 +544,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" onClick={() => use()}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {skill.type === 'overtime' ? t.act.overtime(skill.name) : t.act.selfJail(skill.name)}
         </button>
       </div>
@@ -552,7 +558,8 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
           <p className="muted skill-cooldown">{t.act.promoteWaiting(skill.name)}</p>
         ) : (
           <button data-coach="skill" onClick={() => use()}>
-            {t.act.skills}: {skill.name}
+            <SkillPrint skill={skill.type} />
+          {t.act.skills}: {skill.name}
           </button>
         )}
       </div>
@@ -581,6 +588,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" disabled={targets.length === 0} title={t.act.portalTitle} onClick={() => setOpen(!open)}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {t.act.portal(skill.name)}
         </button>
         {open && targets.length > 0 && (
@@ -605,6 +613,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" onClick={() => use()}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {t.act.scholarship(skill.name, money(amount), fromFund > 0)}
         </button>
       </div>
@@ -618,6 +627,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" disabled={!!why} onClick={() => use()}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {skill.name}
         </button>
         {why && why !== 'notReady' && <span className="muted"> {t.act.rewindWhy[why]}</span>}
@@ -629,6 +639,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" disabled={!!why} onClick={() => use()}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {t.act.market.use(skill.name, sellersNow(state))}
         </button>
         {why && <span className="muted"> {t.act.market.none}</span>}
@@ -641,6 +652,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" onClick={() => use()}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {t.act.parade.use(skill.name)}
         </button>
         <span className="muted"> {reach.length ? t.act.parade.hint(reach.map((id) => nameOf(room, id)).join(', ')) : t.act.parade.nobody}</span>
@@ -653,6 +665,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" onClick={() => use()}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {t.act.burnLuck(skill.name, money(luck * (skill.cash as number)), pct(luck * (skill.rentRate as number)))}
         </button>
       </div>
@@ -667,7 +680,8 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
       t.act.gear.pick,
       garage.stages.slice(0, garage.best).map((v, stage) => (
         <button key={stage} onClick={() => (setOpen(false), use({ stage }))}>
-          {VEHICLE_ICON[stage]} {v.name} · {t.act.gear.reach(v.dice === 1 ? 1 : 2, v.dropLowest ? 12 : v.dice * 6)}
+          <Print name={VEHICLE_PRINT[stage]} size={26} className="in-words" />
+          {v.name} · {t.act.gear.reach(v.dice === 1 ? 1 : 2, v.dropLowest ? 12 : v.dice * 6)}
         </button>
       )),
     );
@@ -684,6 +698,7 @@ function TurnSkill({ own, state, room, setPick }: { own: OwnSkill; state: Public
     return (
       <div className="skill">
         <button data-coach="skill" onClick={() => use()}>
+          <SkillPrint skill={skill.type} />
           {t.act.skills}: {label}
         </button>
       </div>

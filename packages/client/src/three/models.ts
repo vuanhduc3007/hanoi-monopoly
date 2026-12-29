@@ -130,6 +130,52 @@ export function flatten(model: THREE.Object3D): THREE.Group {
   return out;
 }
 
+/**
+ * Flattened models that stand still, as one: a mesh for each material whatever their number.
+ * Their own geometry is left alone (they are drawn by themselves again when one of them changes).
+ */
+export function mergeStill(models: THREE.Group[]): THREE.Group {
+  const kinds = new Map<THREE.Material, { geo: THREE.BufferGeometry; at: THREE.Vector3 }[]>();
+  for (const model of models) {
+    for (const part of model.children as THREE.Mesh[]) {
+      const m = part.material as THREE.Material;
+      if (!kinds.has(m)) kinds.set(m, []);
+      kinds.get(m)!.push({ geo: part.geometry, at: model.position });
+    }
+  }
+  const out = new THREE.Group();
+  for (const [material, parts] of kinds) {
+    const points = parts.reduce((n, p) => n + p.geo.getAttribute('position').count, 0);
+    const corners = parts.reduce((n, p) => n + p.geo.getIndex()!.count, 0);
+    const geo = new THREE.BufferGeometry();
+    const index = new Uint32Array(corners);
+    for (const name of Object.keys(parts[0].geo.attributes)) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(points * 3), 3));
+    let base = 0;
+    let next = 0;
+    for (const { geo: from, at: p } of parts) {
+      for (const name of Object.keys(geo.attributes)) (geo.getAttribute(name).array as Float32Array).set(from.getAttribute(name).array, base * 3);
+      const pos = geo.getAttribute('position').array as Float32Array;
+      const count = from.getAttribute('position').count;
+      for (let i = base * 3; i < (base + count) * 3; i += 3) {
+        pos[i] += p.x;
+        pos[i + 1] += p.y;
+        pos[i + 2] += p.z;
+      }
+      const order = from.getIndex()!;
+      for (let i = 0; i < order.count; i++) index[next++] = base + order.getX(i);
+      base += count;
+    }
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+    const mesh = new THREE.Mesh(geo, material);
+    // It covers the board: always in view, and it never moves.
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    out.add(mesh);
+  }
+  out.matrixAutoUpdate = false;
+  return out;
+}
+
 function at<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T {
   o.position.set(x, y, z);
   return o;

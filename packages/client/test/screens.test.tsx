@@ -278,7 +278,7 @@ describe('screens', () => {
     store.set({ room: seats(2), conn: 'connected' });
     receiveGame({ state: publicView(state), events: [], clock: null });
     render(<App />);
-    const skill = new RegExp(`${t.act.skills}: \\S* Tự tay xây`);
+    const skill = new RegExp(`${t.act.skills}: Tự tay xây`);
     fireEvent.click(screen.getByText(skill));
     expect([...document.querySelectorAll('.tile-pick-on')].map((b) => b.getAttribute('title'))).toEqual(['Đông Anh', 'Hoàng Mai']);
     cleanup();
@@ -334,7 +334,7 @@ describe('screens', () => {
     for (const id of ['P03', 'P04', 'P05']) g.ownables[id] = { owner: 'u1', mortgaged: false, level: 1 };
     receiveGame({ state: publicView(g), events: [], clock: null });
     render(<App />);
-    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: \\S* Dời nhà`)));
+    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: Dời nhà`)));
     fireEvent.click(screen.getByTitle('Đông Anh'));
     expect(screen.getByText(t.act.pick.moveTo('Đông Anh'))).toBeTruthy();
     fireEvent.click(screen.getByTitle('Hoàng Mai'));
@@ -348,7 +348,7 @@ describe('screens', () => {
     store.set({ room: seats(2), conn: 'connected' });
     receiveGame({ state: publicView(state), events: [], clock: null });
     render(<App />);
-    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: 🏷 Flash sale`)));
+    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: Flash sale`)));
     expect(screen.getByText(t.act.pick.hint.flash_sale)).toBeTruthy();
     fireEvent.click(screen.getByTitle('Phố cổ Hà Nội')); // owned: refused, and nothing is bought
     expect(sent.some((m) => m.type === 'action')).toBe(false);
@@ -367,7 +367,7 @@ describe('screens', () => {
     store.set({ room: seats(2), conn: 'connected' });
     receiveGame({ state: publicView(state), events: [], clock: null });
     render(<App />);
-    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: \\S* Mua đứt`)));
+    fireEvent.click(screen.getByText(new RegExp(`${t.act.skills}: Mua đứt`)));
     const offered = [...document.querySelectorAll('.tile-pick-on')].map((b) => b.getAttribute('title') ?? '');
     expect(offered.some((x) => x.startsWith('Mỹ Đình'))).toBe(true);
     expect(offered.some((x) => x.startsWith('Hoàng Mai') || x.startsWith('Hà Đông'))).toBe(false);

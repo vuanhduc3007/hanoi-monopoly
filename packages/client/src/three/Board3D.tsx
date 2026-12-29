@@ -5,10 +5,13 @@ import { t } from '../i18n/vi';
 import { colorOf, currentPlayer, hotelLevel, ownerColorOf, vehicleOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
 import { store } from '../store';
+import { onMood } from '../lib/moods';
+import { pace } from '../lib/pace';
 import { BoardScene, type Anchor, type BuildingView, type PieceView } from './boardScene';
 import { planFromEvents } from './path';
 import { hasWebGL } from './webgl';
-import { worksKind } from './models';
+import { makeHouse, worksKind } from './models';
+import { Showcase } from './showcase';
 import { artFor } from '../art/tileArt';
 
 /** Extra canvas space above the board so tall pieces on the top row are not clipped. */
@@ -20,6 +23,8 @@ export const TOP_BLEED = 0.1;
  */
 const RESTORE_TRIES = 8;
 const RESTORE_MS = 600;
+/** The pop-ups' stage is made ready this long after the board is up, when nothing else is going on. */
+const READY_MS = 2500;
 
 /**
  * Transparent WebGL layer over the 2D board. Calls onActive(true) once it runs, so the
@@ -98,9 +103,20 @@ export function Board3D({
     measure();
     onActive(true);
     store.set({ board3d: true });
+    const ready = setTimeout(() => {
+      try {
+        Showcase.prepare(makeHouse());
+      } catch {
+        // No second context to be had: the pop-ups fall back to 2D art by themselves.
+      }
+    }, READY_MS);
+    // A mood draws the whole 3D board for longer: too much on a device that cannot keep up.
+    const quiet = onMood((player, mood) => !pace.light && s.showMood(player, mood));
     const onVisibility = () => (document.hidden ? s.stop() : s.start());
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      quiet();
+      clearTimeout(ready);
       clearTimeout(retry);
       clearTimeout(healthy);
       ro.disconnect();

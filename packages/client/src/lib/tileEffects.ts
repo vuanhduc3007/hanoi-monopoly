@@ -1,4 +1,5 @@
 import { concertSellsOn, sideOfTile, type PublicState } from '@hanoi-monopoly/engine';
+import type { PrintName } from '../art/prints';
 import { D } from './gameData';
 import { hotelLevel, ownedBySide } from './selectors';
 
@@ -12,7 +13,7 @@ export interface TileEffect {
 }
 
 /** On the board and on the tile's card. */
-export const SIGN = { up: '📈', down: '📉', blocked: '🆓', closed: '🚫' };
+export const SIGN = { up: 'signUp', down: 'signDown', blocked: 'banned', closed: 'barrier' } satisfies Record<string, PrintName>;
 
 /** What is in force on a tile now, besides the concert and Sốt đất which have places of their own. */
 export function tileEffects(state: PublicState, id: string): TileEffect[] {

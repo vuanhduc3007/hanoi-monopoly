@@ -7,6 +7,8 @@ import { nameSize } from '../lib/tileFit';
 import { colorOf, currentPlayer, forSale, hotelLevel, nameOf, ownerColorOf } from '../lib/selectors';
 import type { TileChoice } from '../lib/tilePick';
 import type { RoomView } from '../net/protocol';
+import { Print } from '../art/Print';
+import type { PrintName } from '../art/prints';
 import { SIGN, tileSigns } from '../lib/tileEffects';
 import { useSettled, useStore } from '../store';
 import { CardBack, Flag, Hotel, House, TeaStall, TileIcon, Works } from '../art/icons';
@@ -20,6 +22,7 @@ import { hasWebGL } from '../three/webgl';
 /** three.js comes with the 3D layer only: the 2D board never downloads it. */
 const Board3D = lazy(() => import('../three/Board3D').then((m) => ({ default: m.Board3D })));
 import { BigMoment, Celebration } from './Celebration';
+import { FxLayer } from './FxLayer';
 import { ArrestBanner, CardDraw, DiceResult, LandRushBanner, MoneyFloaters, PairBanner, PullFx, SicboResult, SkillBanner, useMoneyChanges } from './BoardFx';
 
 interface Props {
@@ -145,13 +148,13 @@ const Tile = memo(function Tile(x: TileProps) {
       x.closed && [SIGN.closed, t.tile.closedSign],
       x.blocked && [SIGN.blocked, t.tile.blockedSign],
       x.rent !== undefined && [x.rent > 1 ? SIGN.up : SIGN.down, t.tile.rentSign(x.rent)],
-      x.ticket !== undefined && ['🎤', t.tile.concertSign(money(x.ticket))],
-      x.solar && ['☀️', t.tile.solarSign(x.solar)],
-      (x.rush ?? 1) > 1 && ['🔥', t.tile.landRushOn(x.rush!)],
-      !!x.raises && ['🔼', t.tile.raisedSign(x.raises)],
-    ] as (false | undefined | '' | [string, string])[]
+      x.ticket !== undefined && ['mic', t.tile.concertSign(money(x.ticket))],
+      x.solar && ['sun', t.tile.solarSign(x.solar)],
+      (x.rush ?? 1) > 1 && ['flame', t.tile.landRushOn(x.rush!)],
+      !!x.raises && ['key', t.tile.raisedSign(x.raises)],
+    ] as (false | undefined | '' | [PrintName, string])[]
   )
-    .filter((s): s is [string, string] => !!s)
+    .filter((s): s is [PrintName, string] => !!s)
     .slice(0, MAX_SIGNS);
   const size = nameSize({ name: tile.name, wide: side === 'left' || side === 'right', band: !!def?.group, price: !!def });
   return (
@@ -219,7 +222,7 @@ const Tile = memo(function Tile(x: TileProps) {
           )}
           {signs.map(([icon, title]) => (
             <span key={icon} title={title}>
-              {icon}
+              <Print name={icon} size="1em" />
             </span>
           ))}
         </span>
@@ -310,6 +313,7 @@ export function Board({ state, room, onTile, choices, chosen }: Props) {
       ) : (
         <Pieces2D state={state} room={room} />
       )}
+      <FxLayer room={room} />
       <TileLine state={state} room={room} tapped={tapped} />
       <Celebration state={state} room={room} />
       <BigMoment state={state} room={room} />

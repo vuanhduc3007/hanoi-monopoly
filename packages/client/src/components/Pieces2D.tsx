@@ -4,6 +4,7 @@ import { D } from '../lib/gameData';
 import { t } from '../i18n/vi';
 import { colorOf, currentPlayer, nameOf, vehicleOf } from '../lib/selectors';
 import type { RoomView } from '../net/protocol';
+import { onMood, type Mood } from '../lib/moods';
 import { store } from '../store';
 import { ARREST_MS, PULL_MS, planFromEvents, stepMs, type Step } from '../three/path';
 import { Token } from './Token';
@@ -21,6 +22,13 @@ interface Anchor {
 /** The dice show in the centre for a moment before the pieces set off. */
 const DICE_2D_MS = 450;
 const HOP_MS = 420;
+
+/** A blow or a jump for joy, on the portrait inside the piece (the piece itself is being moved). */
+const MOODS: Record<Mood, Keyframe[]> = {
+  hurt: [0, -9, 9, -7, 6, 0].map((x) => ({ transform: `translateX(${x}%) rotate(${x}deg)` })),
+  cheer: [0, -32, 0, -16, 0].map((y) => ({ transform: `translateY(${y}%)` })),
+};
+const MOOD_MS = 600;
 
 /**
  * Where the i-th of n pieces on one tile stands (tile fractions): two share the tile's
@@ -96,6 +104,14 @@ export function Pieces2D({ state, room }: { state: PublicState; room: RoomView }
   }, []);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(
+    () =>
+      onMood((player, mood) => {
+        const el = layer.current?.querySelector<HTMLElement>(`[data-player="${player}"] .token`);
+        if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el?.animate?.(MOODS[mood], { duration: MOOD_MS, easing: 'ease-out' });
+      }),
+    [],
+  );
 
   // Each server update: play its moves step by step, then end where the server says.
   useEffect(() => {
@@ -159,6 +175,7 @@ export function Pieces2D({ state, room }: { state: PublicState; room: RoomView }
         return (
           <div
             key={p.id}
+            data-player={p.id}
             className={`piece-2d${p.id === current && state.status === 'playing' ? ' piece-current' : ''}${me ? ' piece-me' : ''}${
               p.inJail ? ' piece-jail' : ''
             }`}

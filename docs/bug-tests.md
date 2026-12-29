@@ -133,6 +133,10 @@ Mỗi dòng là một lỗi người chơi đã báo hoặc mô phỏng làm l�
 | Có Sốt đất thì không ai giao dịch; người đủ bộ cứ ôm đất lẻ là thắng | `landrush` (engine) — *Sốt đất and lone land*, *Thuế đầu cơ* |
 | Chỉ nhân đất đủ bộ thì 22% ván bàn 6 người không bao giờ kết thúc (đo bằng bot) | `landrush` (engine) — *it follows some rises later, so that a table where nobody trades ends too* |
 | Càng về cuối ván càng giật ở bàn 3D: mỗi khung hình, trình duyệt vẽ lại cả trang | `regressions` — *the board has a shadow but no outline* |
+| Điện thoại: dòng thông tin ô đất che mất phần trên lá bài vừa bốc | `regressions` — *phone: the line about the tile stays under the drawn card* |
+| Tiêu đề thẻ bị tách dấu ("Tê´t", "tiê´p") khi phông trên mạng chưa tải được: phông dự phòng Georgia không có chữ "ế" | `regressions` — *titles stay whole while the web font is missing* |
+| Mỗi ô có chủ giữ lớp vẽ riêng suốt ván, cuối ván nặng máy | `effects` — *nothing that stays on the board holds the end of its animation* |
+| Canvas hiệu ứng phủ kín bàn cả lúc rảnh, máy không có card đồ họa bị giật | `effects` — *covers only the part of the board where something plays, and is gone in between* |
 | Máy yếu: bàn 3D cứ vẽ đủ nét dù khung hình chậm | `boardScene` — *a device that cannot keep up draws fewer pixels* |
 | Người rút thẻ ⏳ đầu hàng lúc Nghiện Tarot đang chọn Giải hạn: hiệu ứng thẻ kéo dài mãi mãi | `audit` — *ENG-01: a ⏳ event whose drawer surrenders … still lasts one round*; *the same when he leaves his team* |
 | Cò đất ăn hoa hồng khi đồng đội mua đất | `audit` — *ENG-02: Cò đất earns nothing when a teammate buys land* |

@@ -3,17 +3,24 @@
  * (face down → the drawer flips it), being arrested by CSGT, and money
  * changing hands (who pays, how much, why).
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { type GameEvent, type PublicState } from '@hanoi-monopoly/engine';
 import { labelSpot } from '../lib/board';
 import { D } from '../lib/gameData';
-import { CardBack } from '../art/icons';
-import { cardName, describeCard, money, sicboName, t, tileName, worksName } from '../i18n/vi';
+import { Avatar, avatarGround, CardBack, TileIcon } from '../art/icons';
+import { cardLook, lookOf } from '../art/looks';
+import { Print } from '../art/Print';
+import type { PrintName } from '../art/prints';
+import { cardOutcome, characterWith, skillCues, type CardOutcome } from '../lib/fx';
+import { cardName, charName, describeCard, money, sicboName, t, tileName, worksName } from '../i18n/vi';
 import { pairAtWork } from '../lib/pair';
 import { colorOf, nameOf, teammates } from '../lib/selectors';
 import { announcements, type Announcement } from '../lib/skillSays';
+import { spotsOf, type Spot } from '../lib/spots';
 import { stageBusy, useOnStage, useStageBusy } from '../lib/stage';
 import { act } from '../net/connection';
+import { playCues } from './FxLayer';
+import { Token } from './Token';
 import type { RoomView } from '../net/protocol';
 import { play } from '../sound/sound';
 import { store, useAnimSettled, useStore, type MoneyChange } from '../store';
@@ -24,6 +31,8 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 // ---------------------------------------------------------------- cards
 
 const FACE_UP_MS = 3600;
+/** On a card: so many sums, the rest is in the labels on the board. */
+const MOST_CHANGES = 4;
 
 export function CardDraw({ state, room }: { state: PublicState; room: RoomView }) {
   const settled = useAnimSettled();
@@ -33,12 +42,15 @@ export function CardDraw({ state, room }: { state: PublicState; room: RoomView }
   const [shownAt, setShownAt] = useState(0);
   const [now, setNow] = useState(Date.now());
   const pend = state.pending;
+  /** What the card did, from the update that turned it over: the next ones come while it shows. */
+  const [outcome, setOutcome] = useState<CardOutcome | null>(null);
 
   useEffect(() => setFlipping(false), [pend?.type]);
   // A freshly revealed card stays face up for a few seconds.
   useEffect(() => {
     if (!lastCard) return;
     setShownAt(lastCard.at);
+    setOutcome(cardOutcome(store.get().game?.events ?? [], lastCard.cardId, lastCard.player));
     const id = setTimeout(() => setNow(Date.now()), FACE_UP_MS + 50);
     return () => clearTimeout(id);
   }, [lastCard?.at]);
@@ -56,6 +68,7 @@ export function CardDraw({ state, room }: { state: PublicState; room: RoomView }
     const mine = pend.player === room.you;
     return (
       <div className={`card-draw${flipping ? ' flipping' : ''}`} role="dialog" aria-label={t.cardDraw.title}>
+        <CardRays deck={pend.deck} />
         <button
           data-coach="card"
           className={`card-big face-down deck-${pend.deck}`}
@@ -77,13 +90,72 @@ export function CardDraw({ state, room }: { state: PublicState; room: RoomView }
   const deck = D.cards[lastCard.cardId]?.deck ?? 'chance';
   return (
     <div className="card-draw" role="status" onClick={() => setShownAt(0)}>
-      <div className={`card-big face-up deck-${deck}`}>
-        <span className="card-deck">{t.board.deckNames[deck]}</span>
-        <strong className="card-title">{cardName(lastCard.cardId)}</strong>
-        <span className="card-body">{describeCard(lastCard.cardId)}</span>
+      <CardRays deck={deck} turning />
+      <div className="card-turn" key={lastCard.at}>
+        <div className={`card-big face-up deck-${deck}${outcome ? ` card-${outcome.tone}` : ''}`}>
+          <span className="card-deck">{t.board.deckNames[deck]}</span>
+          <CardPicture cardId={lastCard.cardId} />
+          <strong className="card-title">{cardName(lastCard.cardId)}</strong>
+          <span className="card-body">{describeCard(lastCard.cardId)}</span>
+        </div>
+        <div className={`card-big card-behind deck-${deck}`} aria-hidden>
+          <CardBack deck={deck} size={110} />
+        </div>
       </div>
       <div className="card-draw-text">{nameOf(room, lastCard.player)}</div>
+      {!!outcome?.changes.length && (
+        <div className="card-changes">
+          {outcome.changes.slice(0, MOST_CHANGES).map((c) => (
+            <span key={c.player} className={c.delta < 0 ? 'minus' : 'plus'} style={{ borderColor: colorOf(room, c.player) }}>
+              {c.player === room.you ? t.you : nameOf(room, c.player)} {c.delta < 0 ? '−' : '+'}
+              {money(Math.abs(c.delta))}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** What the card is about, in its frame; the face of the character it is about in the corner. */
+function CardPicture({ cardId }: { cardId: string }) {
+  const { tile, print, character } = cardLook(cardId);
+  return (
+    <span className="card-picture" aria-hidden>
+      {tile ? <TileIcon kind={tile} /> : <Print name={print} size="100%" />}
+      {character && (
+        <span className="card-whose">
+          <Avatar character={character} size="100%" />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The big word of a banner, between two pictures. */
+const Headline = ({ print, print2, children }: { print: PrintName; print2?: PrintName; children: ReactNode }) => (
+  <strong className="headline">
+    <Print name={print} size={30} />
+    {children}
+    <Print name={print2 ?? print} size={30} />
+  </strong>
+);
+
+const RAYS = Array.from({ length: 15 }, (_, i) => {
+  const p = (deg: number) => `${(100 + 100 * Math.cos((deg * Math.PI) / 180)).toFixed(1)} ${(100 + 100 * Math.sin((deg * Math.PI) / 180)).toFixed(1)}`;
+  return `M100 100L${p(i * 24)}L${p(i * 24 + 9)}Z`;
+}).join('');
+
+/** Light behind a card that is up; it turns while the card is read. */
+function CardRays({ deck, turning = false }: { deck: string; turning?: boolean }) {
+  return (
+    <svg className={`card-rays rays-${deck}${turning ? ' turning' : ''}`} viewBox="0 0 200 200" aria-hidden>
+      <radialGradient id="card-rays-fade" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="100">
+        <stop offset="0.4" stopColor="currentColor" />
+        <stop offset="0.95" stopColor="currentColor" stopOpacity="0" />
+      </radialGradient>
+      <path d={RAYS} fill="url(#card-rays-fade)" />
+    </svg>
   );
 }
 
@@ -115,7 +187,9 @@ export function ArrestBanner({ room }: { room: RoomView }) {
   return (
     <div className="arrest" role="alert" key={visible.at}>
       <div className="arrest-lights" aria-hidden />
-      <strong>{skill?.skill === 'self_jail' ? t.arrest.selfTitle : t.arrest.title}</strong>
+      <Headline print={skill?.skill === 'self_jail' ? 'hand' : 'siren'} print2={skill?.skill === 'self_jail' ? 'cage' : 'whistle'}>
+        {skill?.skill === 'self_jail' ? t.arrest.selfTitle : t.arrest.title}
+      </Headline>
       <span>
         {skill?.skill === 'self_jail'
           ? t.arrest.self(name)
@@ -148,7 +222,7 @@ export function LandRushBanner() {
   if (!shown) return null;
   return (
     <div className="arrest land-rush" role="status" key={shown.at}>
-      <strong>{t.landRush.title(shown.factor)}</strong>
+      <Headline print="flame">{t.landRush.title(shown.factor)}</Headline>
       <span>{t.landRush.body}</span>
     </div>
   );
@@ -177,7 +251,9 @@ export function PairBanner({ room }: { room: RoomView }) {
   if (!pair) return null;
   return (
     <div className="arrest pair" role="status" key={at}>
-      <strong>{t.pair.title}</strong>
+      <Headline print="bolt" print2="wave">
+        {t.pair.title}
+      </Headline>
       <span>{t.pair.who(pair.players.map((id) => nameOf(room, id)))}</span>
       <span>{capital(t.pair.body(pair.properties.map(tileName).join(', '), pair.multiplier))}</span>
     </div>
@@ -189,18 +265,10 @@ export function PairBanner({ room }: { room: RoomView }) {
 /** Said while the piece waits, and a moment longer once it has landed. */
 const PULL_SHOW_MS = PULL_MS + HOP_MS + 900;
 
-interface Spot {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 /** The tile at a board index, relative to a layer that covers the board. */
 function spotOf(layer: Element, pos: number | undefined): Spot | null {
-  const box = layer.getBoundingClientRect();
-  const r = layer.closest('.board')?.querySelector(`.tile[data-pos="${pos}"]`)?.getBoundingClientRect();
-  return r ? { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height } : null;
+  const board = layer.closest('.board');
+  return (board && pos !== undefined && spotsOf(board).tiles[pos]) || null;
 }
 
 /** Somebody takes a piece elsewhere (MC danh hài's Nâng đỡ, Tiếp viên's airport): who, from where to where and for how much, with an arrow between the tiles. */
@@ -219,11 +287,13 @@ export function PullFx({ room }: { room: RoomView }) {
   useLayoutEffect(() => {
     const el = layer.current;
     if (!shown || !el) return setPath(null);
-    const box = el.getBoundingClientRect();
+    const board = el.closest('.board');
+    if (!board) return setPath(null);
+    const box = spotsOf(board);
     // Nâng đỡ names its tiles, the shuttle gives board indexes.
     const at = (x: unknown) => (typeof x === 'number' ? x : D.ownables[String(x)]?.position);
     const [from, to] = [spotOf(el, at(shown.event.from)), spotOf(el, at(shown.event.propertyId ?? shown.event.to))];
-    setPath(from && to ? { from, to, w: box.width, h: box.height } : null);
+    setPath(from && to ? { from, to, w: box.w, h: box.h } : null);
   }, [shown]);
   useOnStage(!!shown);
   if (!shown) return null;
@@ -257,7 +327,9 @@ export function PullFx({ room }: { room: RoomView }) {
         )}
       </div>
       <div className="arrest pull-banner" role="status" style={{ borderColor: color }}>
-        <strong>{e.type === 'shuttled' ? t.shuttle.title : t.pull.title}</strong>
+        <Headline print={e.type === 'shuttled' ? 'plane' : 'fan'} print2={e.type === 'shuttled' ? 'cloud' : 'mic'}>
+          {e.type === 'shuttled' ? t.shuttle.title : t.pull.title}
+        </Headline>
         <span>
           {e.type === 'shuttled'
             ? capital(t.shuttle.body(host, whom, D.board[e.to as number]?.name ?? ''))
@@ -322,6 +394,9 @@ export function SkillBanner({ room }: { room: RoomView }) {
     if (!next) return;
     setCurrent({ ...next, at: Date.now() });
     play(next.sound);
+    // The pictures come with the words, not before them.
+    const at = store.get().game?.state;
+    if (at && next.event.type === 'skillUsed') playCues(skillCues(next.event, at));
   }, [current, queue, settled, busy]);
   useEffect(() => {
     if (!current) return;
@@ -336,20 +411,42 @@ export function SkillBanner({ room }: { room: RoomView }) {
 
   if (!current) return null;
   const color = colorOf(room, current.player);
+  const face = characterWith(store.get().game?.state, current.player, current.event.skill);
+  const look = lookOf(current.event);
   return (
     <div className="skill-said" key={current.id}>
       {current.tiles.length > 0 && <TileFlash tiles={current.tiles} color={color} />}
-      <div className={`arrest skill-banner${current.aimed ? ' at-me' : ''}`} role="status" style={{ borderColor: color }}>
-        <strong>{current.title}</strong>
-        <span>{current.text}</span>
-        {current.dice?.map((d, i) => (
-          <span key={i} className="skill-dice">
-            {d.name}
-            {d.dice.map((v, j) => (
-              <DieFace key={j} value={v} delay={j * 120} />
-            ))}
-          </span>
-        ))}
+      <div
+        className={`arrest skill-banner enter-${look.enter}${current.aimed ? ' at-me' : ''}`}
+        role="status"
+        style={{ '--who': color, '--ground': avatarGround(face) ?? color } as CSSProperties}
+      >
+        <div className="skill-art">
+          <Print name={look.print} size="100%" />
+          {face && (
+            <span className="skill-face">
+              <Token character={face} name={nameOf(room, current.player)} color={color} size={40} />
+            </span>
+          )}
+        </div>
+        <div className="skill-words">
+          {face && <small>{charName(face)}</small>}
+          <strong>{current.title}</strong>
+          <span>{current.text}</span>
+          {current.dice?.map((d, i) => (
+            <span key={i} className="skill-dice">
+              {d.name}
+              {d.dice.map((v, j) => (
+                <DieFace key={j} value={v} delay={j * 120} />
+              ))}
+            </span>
+          ))}
+        </div>
+        <div className="skill-motif" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <Print key={i} name={look.motif} size={20} />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -484,6 +581,9 @@ export function useMoneyChanges(state: PublicState): void {
   }, [state]);
 }
 
+/** From this share of the starting cash a label is written larger. */
+const BIG_SUM = 0.1;
+
 /** Floating "−200 tỷ" over the player's piece on the board. */
 export function MoneyFloaters({ state, room }: { state: PublicState; room: RoomView }) {
   const changes = useStore((s) => s.money);
@@ -499,6 +599,7 @@ export function MoneyFloaters({ state, room }: { state: PublicState; room: RoomV
   }, [changes]);
   const board = box.current?.parentElement;
   const now = Date.now();
+  const spots = board && changes.length ? spotsOf(board) : null;
   const placeFor = (id: number, pos: number) => {
     const all = places.current;
     for (const old of all.keys()) if (!changes.some((c) => c.id === old)) all.delete(old);
@@ -518,12 +619,13 @@ export function MoneyFloaters({ state, room }: { state: PublicState; room: RoomV
         .map((c) => {
           const p = state.players.find((x) => x.id === c.player);
           const place = placeFor(c.id, p?.position ?? -1);
-          const tile = board?.querySelector<HTMLElement>(`.tile[data-pos="${place.pos}"]`);
-          const b = board?.getBoundingClientRect();
-          const r = tile?.getBoundingClientRect();
-          const style = r && b ? labelSpot(r, b, place.slot) : { left: '50%', top: '45%' };
+          const r = spots?.tiles[place.pos];
+          const style =
+            r && spots
+              ? labelSpot({ left: r.x, top: r.y, width: r.w, height: r.h }, { left: 0, top: 0, width: spots.w, height: spots.h }, place.slot)
+              : { left: '50%', top: '45%' };
           return (
-            <div key={c.id} className={`money-float ${c.delta < 0 ? 'minus' : 'plus'}`} style={{ ...style, borderColor: colorOf(room, c.player) }}>
+            <div key={c.id} className={`money-float ${c.delta < 0 ? 'minus' : 'plus'}${Math.abs(c.delta) >= D.economy.startingCash * BIG_SUM ? ' money-big' : ''}`} style={{ ...style, borderColor: colorOf(room, c.player) }}>
               <strong>
                 {c.delta < 0 ? '−' : '+'}
                 {money(Math.abs(c.delta))}

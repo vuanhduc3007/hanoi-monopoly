@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { memo, type CSSProperties } from 'react';
 import type { PlayerState, PublicState } from '@hanoi-monopoly/engine';
 import { money, number, t, teamName } from '../i18n/vi';
 import { TEAM_COLORS } from '../lib/board';
@@ -13,8 +13,11 @@ import { Token } from './Token';
  * list is in the drawer). Mine comes first, the others follow in turn order; in team games
  * there is one purse per team, because a team shares its wallet.
  */
-export function MoneyStrip({ state: latest, room }: { state: PublicState; room: RoomView }) {
-  const state = useSettled(latest);
+export function MoneyStrip({ state, room }: { state: PublicState; room: RoomView }) {
+  return <Purses state={useSettled(state)} room={room} />;
+}
+
+const Purses = memo(function Purses({ state, room }: { state: PublicState; room: RoomView }) {
   const current = currentPlayer(state).id;
   const mine = (p: PlayerState) => p.id === room.you;
   const teams = [...new Set(state.players.map((p) => p.team).filter((x): x is number => x !== undefined && x !== null))];
@@ -53,4 +56,4 @@ export function MoneyStrip({ state: latest, room }: { state: PublicState; room: 
       })}
     </div>
   );
-}
+});

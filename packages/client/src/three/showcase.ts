@@ -19,6 +19,16 @@ export class Showcase {
     return new Showcase(document.createElement('canvas'));
   }
 
+  /** Opens the stage ahead of the first pop-up and draws one frame, so that the first purchase does not stutter. */
+  static prepare(model: THREE.Object3D): void {
+    if (spare) return;
+    const s = new Showcase(document.createElement('canvas'));
+    s.setSize(16, 16);
+    s.show(model);
+    s.draw();
+    s.release();
+  }
+
   /** Done with it: keep one for next time. */
   release(): void {
     this.stop();
@@ -37,7 +47,7 @@ export class Showcase {
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setClearColor(0x000000, 0);
     this.scene.add(new THREE.HemisphereLight(0xfff6e0, 0x6d625a, 1.7));
     const sun = new THREE.DirectionalLight(0xffffff, 1.7);

@@ -108,9 +108,9 @@ describe('which tiles rise, and thuế đầu cơ', () => {
   const detail = (s: GameState, ref: string) =>
     render(<TileDetail pos={D.board.findIndex((x) => x.ref === ref)} state={publicView(s)} room={room()} onClose={() => undefined} />);
 
-  it('🔥 stands on the full set only; a lone tile says why not, and what its owner pays for keeping it', () => {
+  it('the flame stands on the full set only; a lone tile says why not, and what its owner pays for keeping it', () => {
     show(hoard(rule.fromRound));
-    const fire = [...document.querySelectorAll('.tile')].filter((x) => x.querySelector('.tile-signs')?.textContent?.includes('🔥'));
+    const fire = [...document.querySelectorAll('.tile')].filter((x) => [...x.querySelectorAll('.tile-signs [title]')].some((s) => s.querySelector('.print') && s.getAttribute('title') === t.tile.landRushOn(1 + rule.step)));
     expect(fire.length).toBe(D.groups[D.ownables.P01.group!].properties.length);
     cleanup();
     detail(hoard(rule.fromRound), 'P01');

@@ -907,6 +907,8 @@ function AvatarImpl({ character, size = 40, label, variant }: { character: strin
 }
 
 export const AVATAR_IDS = Object.keys(AVATARS);
+/** The ground a character's portrait stands on. */
+export const avatarGround = (character: string | null | undefined): string | undefined => (character ? AVATARS[character]?.bg : undefined);
 
 // ---------------------------------------------------------------- buildings & cards
 

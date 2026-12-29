@@ -5,7 +5,7 @@
 import { type GameEvent } from '@hanoi-monopoly/engine';
 import { D } from '../lib/gameData';
 
-export type SoundName = 'dice' | 'whistle' | 'bell' | 'ting' | 'drum' | 'flip' | 'fireworks' | 'turn' | 'ask' | 'trade' | 'chat' | 'fanfare' | 'coins' | 'boom';
+export type SoundName = 'dice' | 'whistle' | 'bell' | 'ting' | 'drum' | 'flip' | 'fireworks' | 'turn' | 'ask' | 'trade' | 'chat' | 'fanfare' | 'coins' | 'boom' | 'pay' | 'stamp' | 'whoosh' | 'splash' | 'magic' | 'engine' | 'cheer';
 
 const MUTE_KEY = 'hanoi-monopoly:muted';
 let ctx: AudioContext | null = null;
@@ -61,6 +61,22 @@ export function soundsFor(events: GameEvent[], me: string | null, won?: (e: Game
       case 'salary':
         add('bell');
         break;
+      // Rent, taxes and fees of my own: coins on the table (a big rent has a sound of its own).
+      case 'payment':
+        if (me && (e.from === me || (e.to as { id?: string } | undefined)?.id === me)) add('pay');
+        break;
+      case 'fundCollected':
+        add('coins');
+        break;
+      case 'tradeAccepted':
+      case 'mortgaged':
+      case 'auctionStarted':
+      case 'idleTaxed':
+        add('stamp');
+        break;
+      case 'leftJail':
+        add('whoosh');
+        break;
       case 'purchased':
       case 'mortgageBought':
       case 'forceBought':
@@ -115,8 +131,11 @@ export function unlockAudioOnGesture(): void {
   window.addEventListener('pointerdown', unlock);
 }
 
-function noiseBuffer(a: AudioContext, seconds: number): AudioBuffer {
-  const buf = a.createBuffer(1, Math.ceil(a.sampleRate * seconds), a.sampleRate);
+/** One second of noise, made once: a throw of the dice used to make seven of its own while the board was moving. */
+let hiss: AudioBuffer | null = null;
+function noiseBuffer(a: AudioContext): AudioBuffer {
+  if (hiss?.sampleRate === a.sampleRate) return hiss;
+  const buf = (hiss = a.createBuffer(1, a.sampleRate, a.sampleRate));
   const data = buf.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   return buf;
@@ -143,13 +162,14 @@ function tone(a: AudioContext, t0: number, freq: number, type: OscillatorType, a
 
 function noise(a: AudioContext, t0: number, dur: number, peak: number, filter: BiquadFilterType, freq: number, q = 1) {
   const src = a.createBufferSource();
-  src.buffer = noiseBuffer(a, dur + 0.05);
+  src.buffer = noiseBuffer(a);
+  src.loop = true;
   const f = a.createBiquadFilter();
   f.type = filter;
   f.frequency.value = freq;
   f.Q.value = q;
   src.connect(f).connect(envelope(a, t0, 0.003, dur, peak));
-  src.start(t0);
+  src.start(t0, Math.random());
   src.stop(t0 + dur + 0.05);
 }
 
@@ -259,6 +279,42 @@ const SYNTHS: Record<SoundName, (a: AudioContext, t: number) => void> = {
     o.start(t);
     o.stop(t + 1);
     noise(a, t, 0.25, 0.35, 'lowpass', 500);
+  },
+  // A few coins put down.
+  pay: (a, t) => [2100, 2600, 2300].forEach((f, i) => tone(a, t + i * 0.07, f, 'triangle', 0.002, 0.14, 0.09)),
+  // A seal on paper: thump.
+  stamp: (a, t) => {
+    tone(a, t, 130, 'sine', 0.003, 0.16, 0.5);
+    noise(a, t, 0.05, 0.22, 'lowpass', 1400);
+  },
+  whoosh: (a, t) => {
+    noise(a, t, 0.16, 0.14, 'bandpass', 900, 0.8);
+    noise(a, t + 0.1, 0.22, 0.16, 'bandpass', 1900, 0.8);
+  },
+  // Water: low rush, then drops.
+  splash: (a, t) => {
+    noise(a, t, 0.55, 0.3, 'lowpass', 700);
+    noise(a, t + 0.12, 0.4, 0.12, 'highpass', 2600);
+    [700, 940, 820].forEach((f, i) => tone(a, t + 0.35 + i * 0.09, f, 'sine', 0.004, 0.08, 0.08));
+  },
+  // A run of glassy notes.
+  magic: (a, t) => [659, 880, 1109, 1319, 1760].forEach((f, i) => tone(a, t + i * 0.075, f, 'sine', 0.006, 0.5, 0.1)),
+  // Motorbikes revving past.
+  engine: (a, t) => {
+    for (const [start, low, high] of [[0, 70, 190], [0.28, 80, 240]] as const) {
+      const o = a.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(low, t + start);
+      o.frequency.exponentialRampToValueAtTime(high, t + start + 0.3);
+      o.frequency.exponentialRampToValueAtTime(low, t + start + 0.55);
+      o.connect(envelope(a, t + start, 0.04, 0.5, 0.09));
+      o.start(t + start);
+      o.stop(t + start + 0.6);
+    }
+  },
+  // Clapping hands.
+  cheer: (a, t) => {
+    for (let i = 0; i < 12; i++) noise(a, t + i * 0.05 + Math.random() * 0.03, 0.03, 0.16, 'bandpass', 1300 + Math.random() * 900, 2);
   },
   // A soft pop: a message.
   chat: (a, t) => tone(a, t, 620, 'sine', 0.004, 0.09, 0.14),

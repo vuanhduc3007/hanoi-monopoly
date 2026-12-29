@@ -2,12 +2,18 @@
 import { sideOfTile, type GameEvent } from '@hanoi-monopoly/engine';
 import { SKILL_SAYS, skillName, t } from '../i18n/vi';
 import type { SoundName } from '../sound/sound';
+import { SKILL_SOUND } from './fx';
 import { D } from './gameData';
 
 /** Skills the board shows in another way: a banner of their own, the dice, a pop-up (server: pace.ts waits for the rest). */
 export const SHOWN_OTHERWISE = ['arrest', 'self_jail', 'host_sicbo', 'reroll', 'third_die', 'free_build', 'buyout', 'flash_sale', 'buy_mortgaged'];
 
+/** It gets the skill banner; the others are played as the pieces stand. */
+export const hasBanner = (e: GameEvent): boolean => e.type === 'skillUsed' && !SHOWN_OTHERWISE.includes(String(e.skill));
+
 export interface Announcement {
+  /** What it is about: the pictures that go with the banner. */
+  event: GameEvent;
   player: string;
   title: string;
   text: string;
@@ -57,14 +63,14 @@ export function announcements(
         : e.skill === 'parade'
           ? [{ name: name(player), dice: [e.die as number] }]
           : undefined;
-      const heard = sound ?? (dice ? 'dice' : aimed ? 'ask' : 'flip');
-      out.push({ player, title, text, tiles: tilesOf(e), aimed, sound: heard, ...(dice ? { dice } : {}) });
+      const heard = sound ?? (dice && e.skill !== 'parade' ? 'dice' : (SKILL_SOUND[String(e.skill)] ?? (aimed ? 'ask' : 'flip')));
+      out.push({ event: e, player, title, text, tiles: tilesOf(e), aimed, sound: heard, ...(dice ? { dice } : {}) });
     };
     if (e.type === 'bailout') add(t.rescue.bailoutTitle, t.rescue.bailout(n(player), e.amount as number), 'drum');
     else if (e.type === 'revived') add(t.rescue.revivedTitle, t.rescue.revived(n(player), e.amount as number), 'drum');
     else if (e.type === 'vehicleUpgraded') add(t.vehicle.title, t.vehicle.body(n(player), e.stage as number), 'drum');
     else if (e.type === 'stallCleared') add(t.stall.clearedTitle, t.stall.cleared(n(player), n(e.host)));
-    else if (e.type === 'skillUsed' && !SHOWN_OTHERWISE.includes(String(e.skill))) {
+    else if (hasBanner(e)) {
       const say = SKILL_SAYS[String(e.skill)] ?? SKILL_SAYS.other;
       add(`${skillName(e.skill) || t.rescue.skill}!`, say({ e, events, n, owner: ownerOf(String(e.propertyId)) }));
     }

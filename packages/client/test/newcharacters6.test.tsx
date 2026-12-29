@@ -278,6 +278,7 @@ describe('Dân độ xe', () => {
 
   it('a better vehicle is announced to everybody', () => {
     const [said] = announcements([{ type: 'vehicleUpgraded', player: 'u1', stage: 2 }], 'u2', name);
-    expect(said.text).toContain(VEHICLE_ICON[2]);
+    expect(said.text).toContain(name('u1'));
+    expect(said.text).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 });

@@ -15,9 +15,12 @@ import {
   makeHouse,
   makeWorks,
   makeYouMarker,
+  mergeStill,
   WORKS_STEPS,
   type WorksKind,
 } from './models';
+import type { Mood } from '../lib/moods';
+import { pace } from '../lib/pace';
 import { DICE_MS, easeOutBack, slotOffset, timed, type Step, type TimedStep } from './path';
 
 export interface Anchor {
@@ -68,6 +71,8 @@ interface Piece {
   ring: THREE.Mesh;
   marker: THREE.Group | null;
   beacon: THREE.Group | null;
+  /** Takes a blow or jumps for joy, since then. */
+  mood?: { kind: Mood; at: number };
   /** The last Nâng đỡ announced for this piece: each one is said once. */
   pulled?: Step['pull'];
   tile: number;
@@ -82,6 +87,8 @@ interface Building {
   key: string;
   obj: THREE.Group;
   born: number;
+  /** Done popping up: drawn as part of the town. */
+  still: boolean;
 }
 
 interface Die {
@@ -102,6 +109,7 @@ const DICE_STAY_MS = 3200;
 /** Outer edge of the coloured ring around a piece's feet (model units). */
 const RING_RADIUS = 0.55;
 const BUILD_POP_MS = 520;
+const MOOD_MS = 620;
 /** Device pixels ratio cap: sharper than this costs GPU memory and fill rate for little. */
 const MAX_RATIO = 1.5;
 /**
@@ -111,7 +119,7 @@ const MAX_RATIO = 1.5;
  */
 const MAX_PIXELS = 3_000_000;
 /** Frames slower than this on average, over so many of them: draw fewer pixels from now on. */
-const SLOW_FRAME_MS = 28;
+const SLOW_FRAME_MS = 24;
 const SLOW_FRAMES = 40;
 /** A longer gap is a pause (the page was away), not a slow frame. */
 const PAUSE_MS = 250;
@@ -224,6 +232,8 @@ export class BoardScene {
   private unit = 40;
   private pieces = new Map<string, Piece>();
   private buildings = new Map<string, Building>();
+  /** Every building that stands still, in one mesh or two: a built-up board took one draw call each. */
+  private town: THREE.Group | null = null;
   private lastBuildings: BuildingView[] = [];
   private dice: Die[] = [];
   /** Takes the dice off the table a while after they landed. */
@@ -265,6 +275,7 @@ export class BoardScene {
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(-300, 900, 600);
     this.scene.add(sun);
+    this.warmUp();
   }
 
   /** Canvas size, tile rectangles and board centre (CSS px, relative to the canvas). */
@@ -292,11 +303,7 @@ export class BoardScene {
       this.placeMarker(p);
     }
     const keep = this.lastBuildings;
-    for (const [id, b] of this.buildings) {
-      this.buildings.delete(id);
-      this.scene.remove(b.obj);
-      disposeObject(b.obj);
-    }
+    for (const id of [...this.buildings.keys()]) this.dropBuilding(id);
     this.syncBuildings(keep, false);
     this.render();
   }
@@ -317,6 +324,7 @@ export class BoardScene {
     p.ms += gap;
     if (p.frames < SLOW_FRAMES) return;
     const slow = p.ms / p.frames > SLOW_FRAME_MS;
+    pace.look(p.frames, p.ms);
     p.frames = p.ms = 0;
     if (!slow || this.sharpness <= LEAST) return;
     this.sharpness = Math.max(LEAST, this.sharpness * LESS);
@@ -505,13 +513,9 @@ export class BoardScene {
   private syncBuildings(list: BuildingView[], animate = true): void {
     this.lastBuildings = list;
     const want = new Map(list.map((b) => [b.id, b]));
-    for (const [id, b] of this.buildings) {
+    for (const [id, b] of [...this.buildings]) {
       const v = want.get(id);
-      if (!v || keyOf(v) !== b.key) {
-        this.scene.remove(b.obj);
-        disposeObject(b.obj);
-        this.buildings.delete(id);
-      }
+      if (!v || keyOf(v) !== b.key) this.dropBuilding(id);
     }
     for (const v of list) {
       if (this.buildings.has(v.id) || (!v.hotel && !v.houses && !v.works)) continue;
@@ -535,10 +539,81 @@ export class BoardScene {
         m.scale.setScalar(size * scale);
         street.add(m);
       }
+      // It grows out of its own tile, not from the middle of the board.
+      const foot = this.groundAt(a.x, ground);
+      for (const m of street.children) m.position.sub(foot);
       const group = flatten(street);
+      group.position.copy(foot);
       this.scene.add(group);
-      this.buildings.set(v.id, { key: keyOf(v), obj: group, born: animate ? performance.now() : -1e9 });
+      this.buildings.set(v.id, { key: keyOf(v), obj: group, born: animate ? performance.now() : -1e9, still: false });
     }
+    if (!animate) this.settleTown(performance.now());
+  }
+
+  private dropBuilding(id: string): void {
+    const b = this.buildings.get(id)!;
+    this.buildings.delete(id);
+    this.scene.remove(b.obj);
+    disposeObject(b.obj);
+    if (b.still) this.rebuildTown();
+  }
+
+  /** Buildings that have finished popping up join the others. */
+  private settleTown(now: number): void {
+    let joined = false;
+    for (const b of this.buildings.values()) {
+      if (b.still || now - b.born < BUILD_POP_MS) continue;
+      b.still = joined = true;
+      b.obj.scale.setScalar(1);
+      this.scene.remove(b.obj);
+    }
+    if (joined) this.rebuildTown();
+  }
+
+  private rebuildTown(): void {
+    if (this.town) {
+      this.scene.remove(this.town);
+      disposeObject(this.town);
+      this.town = null;
+    }
+    const still = [...this.buildings.values()].filter((b) => b.still).map((b) => b.obj);
+    if (still.length) this.scene.add((this.town = mergeStill(still)));
+  }
+
+  /** A blow, or a jump for joy (someone paid, or was paid). Walking pieces have no time for it. */
+  showMood(id: string, kind: Mood): void {
+    const p = this.pieces.get(id);
+    if (!p || p.queue.length || this.lost || document.hidden) return;
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    p.mood = { kind, at: performance.now() };
+    this.start();
+  }
+
+  private playMood(p: Piece, now: number): void {
+    const f = p.figure;
+    const t = p.mood ? (now - p.mood.at) / MOOD_MS : 1;
+    if (t >= 1 || p.queue.length) {
+      p.mood = undefined;
+      f.position.set(0, 0, 0);
+      f.rotation.set(0, 0, 0);
+      return;
+    }
+    if (p.mood!.kind === 'hurt') {
+      const shake = Math.sin(t * Math.PI * 7) * (1 - t);
+      f.position.x = shake * 0.16;
+      f.rotation.z = shake * 0.22;
+    } else {
+      f.position.y = Math.abs(Math.sin(t * Math.PI * 2)) * 0.42 * (1 - t * 0.6);
+      f.rotation.y = t * Math.PI * 2;
+    }
+  }
+
+  /** The first throw used to stop the board while the browser built the dice's shader. */
+  private warmUp(): void {
+    const die = makeDie();
+    this.scene.add(die);
+    this.renderer.compile?.(this.scene, this.camera);
+    this.scene.remove(die);
   }
 
   // ---------------------------------------------------------------- dice
@@ -606,7 +681,8 @@ export class BoardScene {
     if (now < this.holdUntil) return true;
     if (this.dice.some((d) => now - d.born < DICE_MS)) return true;
     for (const p of this.pieces.values()) if (p.queue.length) return true;
-    for (const b of this.buildings.values()) if (now - b.born < BUILD_POP_MS + 50) return true;
+    for (const p of this.pieces.values()) if (p.mood) return true;
+    for (const b of this.buildings.values()) if (!b.still) return true;
     return false;
   }
 
@@ -650,8 +726,11 @@ export class BoardScene {
       this.placeMarker(p);
       p.ring.visible = p.view.isCurrent;
       if (!p.queue.length) p.obj.rotation.y = 0;
+      if (p.mood) this.playMood(p, now);
     }
+    this.settleTown(now);
     for (const b of this.buildings.values()) {
+      if (b.still) continue;
       const t = Math.min(1, (now - b.born) / BUILD_POP_MS);
       b.obj.scale.setScalar(Math.max(0.001, easeOutBack(t)));
     }
@@ -730,6 +809,7 @@ export class BoardScene {
     this.canvas.removeEventListener('webglcontextlost', this.handleLost);
     for (const p of this.pieces.values()) disposeObject(p.obj);
     for (const b of this.buildings.values()) disposeObject(b.obj);
+    if (this.town) disposeObject(this.town);
     for (const d of this.dice) disposeObject(d.obj);
     this.pieces.clear();
     this.buildings.clear();

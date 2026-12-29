@@ -215,7 +215,7 @@ describe('the skill banner', () => {
     const texts: string[] = [];
     for (let i = 0; i < 60; i++) {
       expect(document.querySelectorAll('.arrest').length).toBeLessThanOrEqual(1);
-      const text = banner()?.querySelector('span')?.textContent;
+      const text = banner()?.querySelector('.skill-words')?.textContent;
       if (text && text !== texts.at(-1)) texts.push(text);
       later(100);
     }

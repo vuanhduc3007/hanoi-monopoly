@@ -23,25 +23,25 @@ export type Shape = [d: string, fill: string | null, w?: number, ink?: string];
 export const LINE = 2;
 
 const n = (x: number): number => Math.round(x * 10) / 10;
-const c = (x: number, y: number, r: number): string => `M${n(x - r)} ${y}a${r} ${r} 0 1 0 ${n(2 * r)} 0a${r} ${r} 0 1 0 ${n(-2 * r)} 0Z`;
-const oval = (x: number, y: number, a: number, b: number): string => `M${n(x - a)} ${y}a${a} ${b} 0 1 0 ${n(2 * a)} 0a${a} ${b} 0 1 0 ${n(-2 * a)} 0Z`;
-const box = (x: number, y: number, w: number, h: number): string => `M${x} ${y}h${w}v${h}h${-w}Z`;
-const round = (x: number, y: number, w: number, h: number, r: number): string =>
+export const c = (x: number, y: number, r: number): string => `M${n(x - r)} ${y}a${r} ${r} 0 1 0 ${n(2 * r)} 0a${r} ${r} 0 1 0 ${n(-2 * r)} 0Z`;
+export const oval = (x: number, y: number, a: number, b: number): string => `M${n(x - a)} ${y}a${a} ${b} 0 1 0 ${n(2 * a)} 0a${a} ${b} 0 1 0 ${n(-2 * a)} 0Z`;
+export const box = (x: number, y: number, w: number, h: number): string => `M${x} ${y}h${w}v${h}h${-w}Z`;
+export const round = (x: number, y: number, w: number, h: number, r: number): string =>
   `M${x + r} ${y}h${n(w - 2 * r)}q${r} 0 ${r} ${r}v${n(h - 2 * r)}q0 ${r} ${-r} ${r}h${n(2 * r - w)}q${-r} 0 ${-r} ${-r}v${n(2 * r - h)}q0 ${-r} ${r} ${-r}Z`;
 const around = (count: number, f: (a: number, i: number) => string): string =>
   Array.from({ length: count }, (_, i) => f((i / count) * Math.PI * 2 - Math.PI / 2, i)).join('');
 const p = (x: number, y: number, r: number, a: number): string => `${n(x + r * Math.cos(a))} ${n(y + r * Math.sin(a))}`;
-const star = (x: number, y: number, far: number, near: number, points: number): string =>
+export const star = (x: number, y: number, far: number, near: number, points: number): string =>
   around(points * 2, (a, i) => `${i ? 'L' : 'M'}${p(x, y, i % 2 ? near : far, a)}`) + 'Z';
-const petals = (x: number, y: number, r: number, count: number, wide = 0.62): string =>
+export const petals = (x: number, y: number, r: number, count: number, wide = 0.62): string =>
   around(count, (a) => `M${x} ${y}Q${p(x, y, r, a - wide)} ${p(x, y, r, a)}Q${p(x, y, r, a + wide)} ${x} ${y}Z`);
 const rays = (x: number, y: number, from: number, to: number, count: number): string =>
   around(count, (a) => `M${p(x, y, from, a)}L${p(x, y, to, a)}`);
 /** The curl on Đông Hồ pigs, clouds and waves. */
-const curl = (x: number, y: number, r: number): string =>
+export const curl = (x: number, y: number, r: number): string =>
   `M${n(x + r)} ${y}a${r} ${r} 0 1 0 ${-r} ${r}a${n(r * 0.6)} ${n(r * 0.6)} 0 1 0 ${n(-r * 0.5)} ${n(-r * 1.05)}`;
-const line = (d: string, w = 1.4, ink = INK): Shape => [d, null, w, ink];
-const dot = (x: number, y: number, r: number, color = INK): Shape => [c(x, y, r), color, 0];
+export const line = (d: string, w = 1.4, ink = INK): Shape => [d, null, w, ink];
+export const dot = (x: number, y: number, r: number, color = INK): Shape => [c(x, y, r), color, 0];
 const wheel = (x: number, y: number, r: number): Shape[] => [[c(x, y, r), GREY, 2.4], dot(x, y, r * 0.35)];
 const face = (x: number, y: number): Shape[] => [dot(x - 3, y, 1.1), dot(x + 3, y, 1.1), line(`M${x - 3} ${y + 3.4}q3 2.6 6 0`, 1.3)];
 

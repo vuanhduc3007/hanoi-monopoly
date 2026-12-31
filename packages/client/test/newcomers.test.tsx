@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createGame, publicView, type GameEvent } from '@hanoi-monopoly/engine';
 import { App } from '../src/App';
+import { FIGURES } from '../src/art/figures';
 import { bigMomentsFrom } from '../src/components/Celebration';
 import { charName, money, t, tileName } from '../src/i18n/vi';
 import { D } from '../src/lib/gameData';
@@ -54,14 +55,38 @@ const room = (patch: Partial<RoomView> = {}): RoomView => ({
 });
 
 describe('Ván đầu tiên', () => {
-  it('a first visit asks "Bạn muốn làm ai?" with four easy characters; Chơi ngay plays the one chosen', () => {
+  it('a first visit asks "Bạn muốn làm ai?" on four hanging scrolls; Chơi ngay plays the one chosen', () => {
     render(<App />);
     expect(screen.getByText(t.first.who)).toBeTruthy();
     for (const id of D.config.firstGame!.starters) expect(screen.getByText(charName(id))).toBeTruthy();
-    expect(screen.getByRole('radio', { name: new RegExp(charName('C10')) }).getAttribute('aria-checked')).toBe('true');
+    const scroll = (id: string) => screen.getByRole<HTMLInputElement>('radio', { name: new RegExp(charName(id)) });
+    expect(scroll('C10').checked).toBe(true);
     fireEvent.click(screen.getByText(charName('C21')));
-    fireEvent.click(screen.getByText(t.first.play));
+    expect(scroll('C21').checked).toBe(true);
+    expect(scroll('C10').checked).toBe(false);
+    // One tap to play: no name to think of.
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByText(t.first.play(charName('C21'))));
     expect(sent).toContainEqual({ type: 'first', payload: { name: '', character: 'C21' } });
+  });
+
+  it('every character offered has a figure on its scroll and a line about the skill', () => {
+    for (const id of D.config.firstGame!.starters) {
+      expect(FIGURES[id], id).toBeTruthy();
+      expect(t.first.starters[id], id).toBeTruthy();
+    }
+  });
+
+  it('a slow server shows the wait and a way out in place of the button; an error is said', () => {
+    store.set({ conn: 'connecting' });
+    render(<App />);
+    expect(screen.getByText(t.home.giveUp)).toBeTruthy();
+    expect(screen.queryByText(t.first.play(charName('C10')))).toBeNull();
+    cleanup();
+    store.reset();
+    store.set({ error: 'CONNECT' });
+    render(<App />);
+    expect(screen.getByRole('alert').textContent).toBe(t.errors.CONNECT);
   });
 
   it('"Chơi với bạn bè" leads to the usual home page; next visits open there', () => {

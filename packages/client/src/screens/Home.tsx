@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Avatar } from '../art/icons';
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { Figure } from '../art/figures';
+import { avatarGround } from '../art/icons';
+import { Skyline } from '../art/Skyline';
 import { TutorialSetting } from '../components/Coach';
 import { Modal } from '../components/Modal';
 import { charName, t } from '../i18n/vi';
@@ -48,7 +50,6 @@ export function Home() {
     return (
       <FirstVisit
         name={name}
-        setName={setName}
         busy={busy}
         error={error}
         waiting={conn === 'connecting' ? (slow || server === 'waking' ? t.home.waking : t.home.connecting) : null}
@@ -80,6 +81,7 @@ export function Home() {
   );
   return (
     <main className="home">
+      <Skyline />
       <h1>{t.appTitle}</h1>
       <p className="tagline">{t.tagline}</p>
       <div className="panel home-form">
@@ -174,15 +176,11 @@ export function Home() {
 
 const FIRST = D.config.firstGame;
 
-/** Ván đầu tiên: "Bạn muốn làm ai?" — four easy characters, one red button, the rest one tap away. */
-function FirstVisit(p: {
-  name: string;
-  setName: (n: string) => void;
-  busy: boolean;
-  error: string | null;
-  waiting: string | null;
-  onFriends: () => void;
-}) {
+/**
+ * Ván đầu tiên: "Bạn muốn làm ai?" — tranh tứ bình, four hanging scrolls with an easy character on
+ * each, one red button, the rest one tap away.
+ */
+function FirstVisit(p: { name: string; busy: boolean; error: string | null; waiting: string | null; onFriends: () => void }) {
   const starters = FIRST?.starters ?? [];
   const [pick, setPick] = useState(starters[0] ?? '');
   const play = (e: FormEvent) => {
@@ -191,51 +189,56 @@ function FirstVisit(p: {
   };
   return (
     <main className="home first-visit">
-      <h1>{t.appTitle}</h1>
-      <p className="tagline">{t.first.lead}</p>
-      <form className="panel home-form" onSubmit={play}>
-        {p.error && (
-          <p className="home-error" role="alert">
-            {t.errors[p.error] ?? t.errors.CONNECT}
-          </p>
-        )}
+      <Skyline />
+      <header className="first-head">
+        <h1>{t.appTitle}</h1>
+        <p className="tagline">{t.first.lead}</p>
+      </header>
+      <form className="first-form" onSubmit={play}>
         <h2 className="first-who">{t.first.who}</h2>
-        <div className="first-picks" role="radiogroup" aria-label={t.first.who}>
-          {starters.map((id) => (
-            <button
-              type="button"
-              key={id}
-              role="radio"
-              aria-checked={pick === id}
-              className={`first-pick${pick === id ? ' chosen' : ''}`}
-              onClick={() => setPick(id)}
-            >
-              <Avatar character={id} size={56} label="" />
-              <strong>{charName(id)}</strong>
-              <span>{t.first.starters[id] ?? ''}</span>
-            </button>
+        <div className="scrolls" role="radiogroup" aria-label={t.first.who}>
+          {starters.map((id, i) => (
+            <label key={id} className="scroll" style={{ '--ground': avatarGround(id), '--nth': i } as CSSProperties}>
+              <input type="radio" name="starter" value={id} checked={pick === id} onChange={() => setPick(id)} />
+              <span className="scroll-hung">
+                <svg className="scroll-cord" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden>
+                  <path d="M12 16L50 2L88 16" />
+                </svg>
+                <span className="scroll-rod" />
+                <span className="scroll-paper">
+                  <span className="scroll-picture">
+                    <Figure id={id} className="scroll-figure" />
+                  </span>
+                  <span className="scroll-words">
+                    <strong>{charName(id)}</strong>
+                    <span>{t.first.starters[id] ?? ''}</span>
+                  </span>
+                </span>
+                <span className="scroll-rod" />
+              </span>
+            </label>
           ))}
         </div>
-        <input
-          className="first-name"
-          value={p.name}
-          maxLength={20}
-          placeholder={t.first.namePlaceholder}
-          aria-label={t.home.yourName}
-          onChange={(e) => p.setName(e.target.value)}
-        />
-        <button type="submit" className="primary first-play" disabled={p.busy || !pick}>
-          {t.first.play}
-        </button>
-        <p className="muted home-hint">{t.first.gentle(FIRST?.bots ?? 2)}</p>
-        {p.waiting && (
-          <div className="home-wait" role="status">
-            <span>{p.waiting}</span>
-            <button type="button" onClick={() => void leaveRoom()}>
-              {t.home.giveUp}
+        <div className="first-go">
+          {p.error && (
+            <p className="home-error" role="alert">
+              {t.errors[p.error] ?? t.errors.CONNECT}
+            </p>
+          )}
+          {p.waiting ? (
+            <div className="home-wait" role="status">
+              <span>{p.waiting}</span>
+              <button type="button" onClick={() => void leaveRoom()}>
+                {t.home.giveUp}
+              </button>
+            </div>
+          ) : (
+            <button type="submit" className="primary first-play" disabled={p.busy || !pick}>
+              {t.first.play(charName(pick))}
             </button>
-          </div>
-        )}
+          )}
+          <p className="first-hint">{t.first.gentle(FIRST?.bots ?? 2)}</p>
+        </div>
       </form>
       <div className="first-links">
         <button className="link" onClick={p.onFriends}>

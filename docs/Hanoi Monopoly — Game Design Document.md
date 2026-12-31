@@ -599,7 +599,7 @@ Phong cách Đông Hồ hiện đại: nét khắc gỗ, nền giấy dó, màu 
 
 | ID | Màn hình | Nội dung |
 | --- | --- | --- |
-| S1 | Trang chủ | Tạo phòng, Chơi với máy, vào bằng mã, hướng dẫn chơi |
+| S1 | Trang chủ | Tạo phòng, Chơi với máy, vào bằng mã, hướng dẫn chơi. Lần đầu tới: tranh tứ bình bốn nhân vật dễ chơi và một nút vào ván ngay |
 | S2 | Phòng chờ | Người chơi và máy, gửi lời mời, cấu hình phòng, sẵn sàng, chat |
 | S3 | Chọn nhân vật | Lưới nhân vật, mỗi người một dòng tóm tắt; bấm vào để đọc đủ rồi chọn; đếm ngược, thứ tự chọn |
 | S4 | Bàn cờ | 40 ô, quân = avatar nhân vật; giữa bàn: Quỹ khuyến học, thẻ và kỹ năng ⏳ đang hiệu lực (màn hình nhỏ: nằm dưới khung quyết định), xúc xắc; bên cạnh: bảng người chơi, nhật ký, chat |

@@ -1413,3 +1413,15 @@ Cái giá là chờ tới lượt lâu hơn khoảng 60%, rõ nhất ở bàn 8 
 **Chơi đội.** Cả đội chung một ví nên mỗi khoản chỉ hiện một nhãn, mang tên và màu của đội, ở chỗ quân của người gây ra khoản đó. Số tiền dưới lá bài cũng cộng theo đội; tiền giữa hai đồng đội thì không hiện.
 
 **Màn kết thúc.** Trong khung itch (1280 × 720) bảng xếp hạng dài hơn màn hình mà khung lại khóa cuộn, nên các hạng cuối không xem được. Màn hình rộng giờ chia hai cột: chuyện ván của mình bên trái, bảng xếp hạng bên phải, đủ 8 người trong một màn hình. Màn hình hẹp xếp một cột, phần thừa thì cuộn. Emoji ở các dòng chuyện ván thay bằng hình khắc gỗ. Pháo hoa bắn 4 đợt rồi thôi, vì chấm màu cứ bay mãi trên chữ.
+
+## 2027-01-01: Màn đầu cho người mới là tranh tứ bình
+
+Chủ dự án chưa ưng màn "Bạn muốn làm ai?": nhìn như một biểu mẫu, và trong khung itch (1280 × 720) phải cuộn mới thấy hết. Trong ba bản phác (tranh tứ bình, phố Hà Nội, vào thẳng bàn cờ), chủ dự án chọn tranh tứ bình.
+
+| Quyết định | Cách làm |
+| --- | --- |
+| Bốn nhân vật dễ chơi là bốn bức tranh treo, vẽ cả người | `client/src/art/figures.tsx`, cùng nét khắc gỗ với `prints.ts`. Thêm nhân vật vào `firstGame.starters` thì vẽ thêm hình; chưa vẽ thì hiện chân dung tròn, và test báo thiếu |
+| Dải Hà Nội ở chân trang, dùng chung với trang chủ thường | `client/src/art/Skyline.tsx`, hình tĩnh. Giữa dải để trống vì nút và chữ nằm ở đó |
+| Bỏ ô nhập tên khỏi màn người mới | Bấm là chơi. Trong ván họ hiện là "Người chơi 1"; trang chủ thường vẫn hỏi tên |
+| Mọi cỡ tính theo chiều cao cửa sổ | 1280 × 720 thấy hết, không cuộn. Điện thoại dọc xếp 2 × 2, nút chơi luôn nằm trong màn hình đầu, đã trừ thanh địa chỉ của trình duyệt (`svh`) |
+| Không dùng mô hình 3D ở màn này | Người mới dùng máy yếu không phải tải three.js trước khi thấy nút chơi |

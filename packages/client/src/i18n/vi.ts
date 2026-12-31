@@ -1210,11 +1210,10 @@ export const t = {
   first: {
     lead: 'Mua đất Hà Nội, xây nhà, thu tiền thuê.',
     who: 'Bạn muốn làm ai?',
-    play: 'Chơi ngay',
+    play: (who: string) => `Chơi ngay: ${who}`,
     gentle: (bots: number) => `Ván đầu gặp ${bots} máy chơi hiền, khoảng 15 phút`,
     friends: 'Chơi với bạn bè',
     full: (n: number) => `Bàn thường, đủ ${n} nhân vật`,
-    namePlaceholder: 'Tên bạn (không bắt buộc)',
     starters: {
       C10: 'Xây nhà không mất tiền',
       C21: 'Bắt đối thủ vào Bãi giữ xe, thu tiền',
